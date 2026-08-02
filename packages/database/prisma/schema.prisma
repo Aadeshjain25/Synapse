@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RepositoryProvider {
+  GITHUB
+}
+
+enum RepositoryStatus {
+  PENDING
+  SCANNING
+  READY
+  FAILED
+}
+
+model Repository {
+  id             String             @id @default(cuid())
+
+  name           String
+  owner          String
+  fullName       String             @unique
+  provider       RepositoryProvider
+
+  url            String             @unique
+  defaultBranch  String
+
+  status         RepositoryStatus   @default(PENDING)
+
+  externalId     String?            @unique
+  installationId String?
+  description    String?
+  isPrivate      Boolean            @default(true)
+  isArchived     Boolean            @default(false)
+  lastScannedAt  DateTime?
+
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([provider, owner, name])
+  @@index([status])
+}

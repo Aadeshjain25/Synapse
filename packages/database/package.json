@@ -1,0 +1,17 @@
+{
+  "name": "@repo/database",
+  "private": true,
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "prisma:migrate:dev": "prisma migrate dev --schema prisma/schema.prisma",
+    "prisma:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "prisma:studio": "prisma studio --schema prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "6.16.2",
+    "dotenv": "^17.4.2",
+    "prisma": "6.16.2"
+  }
+}
