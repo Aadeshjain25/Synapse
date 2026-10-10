@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Provider {
+  GITHUB
+}
+
+enum OrganizationType {
+  PERSONAL
+  ORGANIZATION
+}
+
+enum RepositoryVisibility {
+  PUBLIC
+  PRIVATE
+  INTERNAL
+}
+
+enum RepositoryStatus {
+  CONNECTED
+  SYNCING
+  READY
+  FAILED
+  ARCHIVED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  avatar    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  providerAccount ProviderAccount?
+  organizations   Organization[]
+
+  @@index([email])
+}
+
+model ProviderAccount {
+  id String @id @default(uuid())
+
+  provider Provider @default(GITHUB)
+
+  providerUserId String @unique
+  username       String
+  avatar         String?
+
+  accessToken     String
+  refreshToken    String?
+  installationId  String?
+
+  userId String @unique
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Organization {
+  id String @id @default(uuid())
+
+  githubId String? @unique
+
+  name   String
+  avatar String?
+
+  type OrganizationType
+
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  repositories Repository[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId])
+}
+
+model Repository {
+  id String @id @default(uuid())
+
+  githubId String? @unique
+
+  name     String
+  fullName String @unique
+
+  description String?
+
+  defaultBranch String
+
+  visibility RepositoryVisibility
+
+  status RepositoryStatus @default(CONNECTED)
+
+  lastSyncedAt DateTime?
+
+  organizationId String
+organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  @@index([organizationId])
+  @@index([status])
+}
