@@ -1,159 +1,77 @@
-# Turborepo starter
+# Synapse
 
-This Turborepo starter is maintained by the Turborepo core team.
+**Engineering intelligence platform.** Synapse builds a persistent, evidence-backed understanding of a
+software system — its code, history, changes and (later) production behaviour — and answers questions
+about it with citations.
 
-## Using this example
+> Status: Phase 1 (Foundation) — see [`docs/baseline.md`](docs/baseline.md).
 
-Run the following command:
+## Stack
 
-```sh
-npx create-turbo@latest
+| Layer | Tech |
+|---|---|
+| Web | Next.js 16, React 19 (`apps/web`) |
+| API | NestJS 11 (`apps/api`) — REST under `/api/v1`, Swagger at `/docs` |
+| Data | PostgreSQL 16 + Prisma 6 (`packages/database`) — source of truth |
+| Later | Neo4j (code graph), Redis + BullMQ (background jobs) |
+| Tooling | pnpm workspaces, Turborepo, Jest, ESLint, Prettier |
+
+## Prerequisites
+
+- Node.js ≥ 20, pnpm 9 (`corepack enable`)
+- Docker Desktop
+
+## Quickstart
+
+```bash
+pnpm install              # also generates the Prisma client
+cp .env.example .env      # Windows: copy .env.example .env
+pnpm db:up                # starts PostgreSQL and waits until healthy
+pnpm db:deploy            # applies migrations
+pnpm dev                  # API → http://localhost:4000/api/v1  ·  Web → http://localhost:3000
 ```
 
-## What's inside?
+Check it works: open http://localhost:4000/api/v1/health → `"status": "ok", "checks": { "database": "up" }`.
+API docs: http://localhost:4000/docs
 
-This Turborepo includes the following packages/apps:
+## Scripts
 
-### Apps and Packages
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Run API and web in watch mode |
+| `pnpm test` | Unit tests across the monorepo |
+| `pnpm --filter api test:e2e` | API end-to-end tests (needs `pnpm db:up`) |
+| `pnpm lint` / `pnpm check-types` | Lint / type-check everything |
+| `pnpm build` | Production build |
+| `pnpm db:up` / `db:up:all` / `db:down` | Start Postgres / start Postgres + Neo4j + Redis / stop all |
+| `pnpm db:generate` | Regenerate the Prisma client after editing `schema.prisma` |
+| `pnpm db:migrate` | Create + apply a migration in development |
+| `pnpm db:deploy` | Apply existing migrations |
+| `pnpm db:reset` | Drop, recreate and re-migrate the local database |
+| `pnpm db:studio` | Browse data in Prisma Studio |
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `eslint-config-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+## Project structure
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo build
+```
+apps/
+  api/              NestJS API (modules: auth, users, organizations→workspaces, github, repositories, health)
+  web/              Next.js app
+packages/
+  database/         Prisma schema, migrations, generated client
+  ui/               Shared React components
+  eslint-config/    Shared lint config
+  typescript-config/
+infra/docker/       docker-compose for local Postgres / Neo4j / Redis
+workers/            Ingestion + indexing workers (Phase 2)
+docs/               Baseline, ADRs, architecture
 ```
 
-Without global `turbo`, use your package manager:
+## Troubleshooting
 
-```sh
-cd my-turborepo
-npx turbo build
-pnpm dlx turbo build
-pnpm exec turbo build
-```
-
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo build --filter=docs
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-```
-
-### Develop
-
-To develop all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo dev
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
-```
-
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+| Problem | Fix |
+|---|---|
+| API exits with `Config validation error` | A required variable is missing in `.env` — compare with `.env.example` |
+| `/health` returns 503 | Postgres isn't running → `pnpm db:up` |
+| `@prisma/client did not initialize` | Run `pnpm db:generate` |
+| Hundreds of `Insert ␍` lint errors | Line endings — the repo enforces LF via `.gitattributes`; run `git add --renormalize .` |
+| Port 5432 already in use | Stop the other Postgres, or change the port in compose + `DATABASE_URL` |

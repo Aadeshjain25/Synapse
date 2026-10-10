@@ -30,9 +30,7 @@ import { RepositoriesService } from './repositories.service';
 @ApiTags('repositories')
 @Controller('repositories')
 export class RepositoriesController {
-  constructor(
-    private readonly repositoriesService: RepositoriesService,
-  ) {}
+  constructor(private readonly repositoriesService: RepositoriesService) {}
 
   @Post()
   @ApiOperation({ summary: 'Create a repository record' })

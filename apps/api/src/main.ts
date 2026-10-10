@@ -1,25 +1,24 @@
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import helmet from 'helmet';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 
 import { AppModule } from './app.module';
+import type { AppConfig } from './config/app.config';
 
-async function bootstrap() {
+async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+  const { port, webUrl } = app.get(ConfigService).getOrThrow<AppConfig>('app');
 
   app.enableShutdownHooks();
   app.use(helmet());
   app.use(compression());
   app.use(cookieParser());
 
-  app.enableCors({
-    origin: 'http://localhost:3000',
-    credentials: true,
-  });
-
+  app.enableCors({ origin: webUrl, credentials: true });
   app.setGlobalPrefix('api/v1');
 
   app.useGlobalPipes(
@@ -30,21 +29,26 @@ async function bootstrap() {
     }),
   );
 
-  const config = new DocumentBuilder()
+  const swaggerConfig = new DocumentBuilder()
     .setTitle('Synapse API')
-    .setDescription('Developer Intelligence Platform')
-    .setVersion('1.0')
+    .setDescription('Engineering intelligence platform')
+    .setVersion('0.1.0')
     .addBearerAuth()
     .build();
+  SwaggerModule.setup(
+    'docs',
+    app,
+    SwaggerModule.createDocument(app, swaggerConfig),
+  );
 
-  const document = SwaggerModule.createDocument(app, config);
+  await app.listen(port);
 
-  SwaggerModule.setup('docs', app, document);
-
-  await app.listen(process.env.PORT ?? 4000);
-
-  console.log('API running on http://localhost:4000');
-  console.log('Swagger: http://localhost:4000/docs');
+  const logger = new Logger('Bootstrap');
+  logger.log(`API running on http://localhost:${port}/api/v1`);
+  logger.log(`Swagger docs on http://localhost:${port}/docs`);
 }
 
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  new Logger('Bootstrap').error(error);
+  process.exit(1);
+});

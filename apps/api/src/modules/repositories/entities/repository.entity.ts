@@ -32,7 +32,9 @@ export class RepositoryEntity {
   @ApiPropertyOptional({ example: '987654321' })
   installationId!: string | null;
 
-  @ApiPropertyOptional({ example: 'AI-powered developer intelligence platform' })
+  @ApiPropertyOptional({
+    example: 'AI-powered developer intelligence platform',
+  })
   description!: string | null;
 
   @ApiProperty({ example: true })

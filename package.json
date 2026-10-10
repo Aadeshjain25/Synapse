@@ -2,11 +2,20 @@
   "name": "synapse",
   "private": true,
   "scripts": {
-    "build": "turbo run build",
     "dev": "turbo run dev",
+    "build": "turbo run build",
     "lint": "turbo run lint",
+    "check-types": "turbo run check-types",
+    "test": "turbo run test",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "check-types": "turbo run check-types"
+    "db:up": "docker compose -f infra/docker/docker-compose.yml up -d --wait postgres",
+    "db:up:all": "docker compose -f infra/docker/docker-compose.yml --profile graph --profile queue up -d --wait",
+    "db:down": "docker compose -f infra/docker/docker-compose.yml --profile graph --profile queue down",
+    "db:generate": "pnpm --filter @repo/database prisma:generate",
+    "db:migrate": "pnpm --filter @repo/database prisma:migrate:dev",
+    "db:deploy": "pnpm --filter @repo/database prisma:migrate:deploy",
+    "db:reset": "pnpm --filter @repo/database prisma:migrate:reset",
+    "db:studio": "pnpm --filter @repo/database prisma:studio"
   },
   "devDependencies": {
     "prettier": "^3.7.4",
@@ -15,6 +24,11 @@
   },
   "packageManager": "pnpm@9.0.0",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
+  },
+  "pnpm": {
+    "overrides": {
+      "typescript": "5.9.2"
+    }
   }
 }

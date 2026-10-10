@@ -1,14 +1,31 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
+import { HealthReport, HealthService } from './health.service';
+
+@ApiTags('health')
 @Controller('health')
 export class HealthController {
+  constructor(private readonly healthService: HealthService) {}
+
   @Get()
-  check() {
-    return {
-      status: 'ok',
-      service: 'Synapse API',
-      version: '0.1.0',
-      timestamp: new Date().toISOString(),
-    };
+  @ApiOperation({ summary: 'Liveness + dependency check' })
+  @ApiOkResponse({ description: 'API and database are up.' })
+  @ApiServiceUnavailableResponse({
+    description: 'A dependency (e.g. the database) is down.',
+  })
+  async check(): Promise<HealthReport> {
+    const report = await this.healthService.check();
+
+    if (report.status !== 'ok') {
+      throw new ServiceUnavailableException(report);
+    }
+
+    return report;
   }
 }

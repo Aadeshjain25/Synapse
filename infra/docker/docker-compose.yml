@@ -1,52 +1,57 @@
-
-
+# Local infrastructure for Synapse.
+#   pnpm db:up       → PostgreSQL only (all Phase 1 needs)
+#   pnpm db:up:all   → PostgreSQL + Neo4j (graph) + Redis (queue)
 services:
   postgres:
     image: postgres:16
     container_name: synapse-postgres
-
     restart: unless-stopped
-
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: synapse
-
     ports:
       - "5432:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d synapse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   neo4j:
     image: neo4j:5
-
     container_name: synapse-neo4j
-
+    profiles: ["graph"]
     restart: unless-stopped
-
+    environment:
+      NEO4J_AUTH: neo4j/password
     ports:
       - "7474:7474"
       - "7687:7687"
-
-    environment:
-      NEO4J_AUTH: neo4j/password
-
     volumes:
       - neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p password 'RETURN 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7
-
     container_name: synapse-redis
-
+    profiles: ["queue"]
     restart: unless-stopped
-
     ports:
       - "6379:6379"
-
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres_data:
