@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -55,7 +56,7 @@ export class RepositoriesController {
   @ApiOperation({ summary: 'Get a repository by id' })
   @ApiOkResponse({ type: RepositoryEntity })
   @ApiNotFoundResponse({ description: 'Repository not found.' })
-  findOne(@Param('id') id: string): Promise<RepositoryEntity> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<RepositoryEntity> {
     return this.repositoriesService.findOne(id);
   }
 
@@ -67,7 +68,7 @@ export class RepositoriesController {
   })
   @ApiNotFoundResponse({ description: 'Repository not found.' })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRepositoryDto,
   ): Promise<RepositoryEntity> {
     return this.repositoriesService.update(id, dto);
@@ -78,7 +79,7 @@ export class RepositoriesController {
   @ApiOperation({ summary: 'Delete a repository' })
   @ApiNoContentResponse({ description: 'Repository deleted successfully.' })
   @ApiNotFoundResponse({ description: 'Repository not found.' })
-  async remove(@Param('id') id: string): Promise<void> {
+  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.repositoriesService.remove(id);
   }
 }

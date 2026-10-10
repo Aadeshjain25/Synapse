@@ -7,9 +7,9 @@ import { PrismaModule } from './core/database/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { GithubModule } from './modules/github/github.module';
 import { HealthModule } from './modules/health/health.module';
-import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { UsersModule } from './modules/users/users.module';
+import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 
 @Module({
   imports: [
@@ -24,7 +24,7 @@ import { UsersModule } from './modules/users/users.module';
     PrismaModule,
     AuthModule,
     UsersModule,
-    OrganizationsModule,
+    WorkspacesModule,
     GithubModule,
     RepositoriesModule,
     HealthModule,

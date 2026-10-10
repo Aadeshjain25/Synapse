@@ -1,3 +1,16 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Synapse — Phase 1 data model
+// Conventions
+//   • Internal IDs: UUID (Postgres `uuid` type).
+//   • GitHub IDs (repo, installation, user): stored as TEXT. They exceed 32-bit
+//     range and JS `bigint` doesn't serialise to JSON — text avoids both issues.
+//   • Tables/columns are snake_case in Postgres (@@map / @map); models stay
+//     PascalCase/camelCase in TypeScript.
+//   • Every customer-owned row is reachable from a Workspace (tenant boundary).
+//   • No third-party access tokens are stored. GitHub App installation tokens
+//     are minted on demand and kept in memory only.
+// ─────────────────────────────────────────────────────────────────────────────
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,40 +20,279 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum RepositoryProvider {
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+
+  @@map("workspace_role")
+}
+
+enum AuthProvider {
   GITHUB
+
+  @@map("auth_provider")
+}
+
+enum InstallationStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+
+  @@map("installation_status")
+}
+
+enum RepositoryVisibility {
+  PUBLIC
+  PRIVATE
+  INTERNAL
+
+  @@map("repository_visibility")
 }
 
 enum RepositoryStatus {
-  PENDING
-  SCANNING
-  READY
-  FAILED
+  ACTIVE // connected and accessible through an installation
+  DISCONNECTED // installation removed or repo access revoked
+  ARCHIVED // archived on GitHub or by a workspace admin
+
+  @@map("repository_status")
 }
 
+enum ScanStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+
+  @@map("scan_status")
+}
+
+enum ScanTrigger {
+  MANUAL
+  WEBHOOK
+  SCHEDULED
+
+  @@map("scan_trigger")
+}
+
+// ─── Identity & sessions ─────────────────────────────────────────────────────
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  /// Always stored lower-cased (normalised in the application layer).
+  email           String    @unique
+  name            String?
+  avatarUrl       String?   @map("avatar_url")
+  /// Argon2id hash. NULL for users who only sign in with GitHub.
+  passwordHash    String?   @map("password_hash")
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  lastLoginAt     DateTime? @map("last_login_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  identities          AuthIdentity[]
+  sessions            Session[]
+  memberships         Membership[]
+  invitationsSent     WorkspaceInvitation[] @relation("InvitationInvitedBy")
+  invitationsAccepted WorkspaceInvitation[] @relation("InvitationAcceptedBy")
+  scansRequested      Scan[]
+
+  @@map("users")
+}
+
+/// A third-party login linked to a user ("Sign in with GitHub"). Stores identity only — no tokens.
+model AuthIdentity {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  provider       AuthProvider
+  /// Provider's stable user id (GitHub numeric id as text).
+  providerUserId String       @map("provider_user_id")
+  username       String?
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@map("auth_identities")
+}
+
+/// One row per refresh token. Rotation creates a new row in the same family;
+/// presenting a revoked token revokes the whole family (theft detection).
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  /// SHA-256 of the refresh token. The raw token is never stored.
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  familyId         String    @map("family_id") @db.Uuid
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  replacedById     String?   @unique @map("replaced_by_id") @db.Uuid
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  lastUsedAt       DateTime? @map("last_used_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy Session? @relation("SessionRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces   Session? @relation("SessionRotation")
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+// ─── Tenancy ─────────────────────────────────────────────────────────────────
+
+model Workspace {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  /// URL-safe unique handle, e.g. "acme-labs".
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  memberships   Membership[]
+  invitations   WorkspaceInvitation[]
+  installations GithubInstallation[]
+  repositories  Repository[]
+
+  @@map("workspaces")
+}
+
+model Membership {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+  @@map("memberships")
+}
+
+model WorkspaceInvitation {
+  id           String        @id @default(uuid()) @db.Uuid
+  workspaceId  String        @map("workspace_id") @db.Uuid
+  /// Lower-cased email of the invitee.
+  email        String
+  role         WorkspaceRole @default(MEMBER)
+  /// SHA-256 of the invitation token sent in the link.
+  tokenHash    String        @unique @map("token_hash")
+  invitedById  String?       @map("invited_by_id") @db.Uuid
+  acceptedById String?       @map("accepted_by_id") @db.Uuid
+  expiresAt    DateTime      @map("expires_at")
+  acceptedAt   DateTime?     @map("accepted_at")
+  revokedAt    DateTime?     @map("revoked_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy  User?     @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedBy User?     @relation("InvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([email])
+  @@map("workspace_invitations")
+}
+
+// ─── GitHub ──────────────────────────────────────────────────────────────────
+
+/// A GitHub App installation linked to a workspace.
+model GithubInstallation {
+  id             String             @id @default(uuid()) @db.Uuid
+  workspaceId    String             @map("workspace_id") @db.Uuid
+  /// GitHub installation id (numeric, stored as text).
+  installationId String             @unique @map("installation_id")
+  /// GitHub user or organisation the app is installed on.
+  accountLogin   String             @map("account_login")
+  accountType    String             @map("account_type")
+  status         InstallationStatus @default(ACTIVE)
+  suspendedAt    DateTime?          @map("suspended_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  repositories Repository[]
+
+  @@index([workspaceId])
+  @@map("github_installations")
+}
+
+/// Idempotency log for GitHub webhooks (X-GitHub-Delivery header).
+model GithubWebhookDelivery {
+  /// X-GitHub-Delivery GUID.
+  id          String    @id
+  event       String
+  action      String?
+  receivedAt  DateTime  @default(now()) @map("received_at")
+  processedAt DateTime? @map("processed_at")
+  error       String?
+
+  @@index([event])
+  @@map("github_webhook_deliveries")
+}
+
+// ─── Code ────────────────────────────────────────────────────────────────────
+
 model Repository {
-  id             String             @id @default(cuid())
-
-  name           String
+  id             String               @id @default(uuid()) @db.Uuid
+  workspaceId    String               @map("workspace_id") @db.Uuid
+  installationId String?              @map("installation_id") @db.Uuid
+  /// GitHub repository id (numeric, stored as text). Stable across renames.
+  githubRepoId   String               @map("github_repo_id")
   owner          String
-  fullName       String             @unique
-  provider       RepositoryProvider
-
-  url            String             @unique
-  defaultBranch  String
-
-  status         RepositoryStatus   @default(PENDING)
-
-  externalId     String?            @unique
-  installationId String?
+  name           String
+  /// "owner/name" — can change when a repo is renamed or transferred.
+  fullName       String               @map("full_name")
   description    String?
-  isPrivate      Boolean            @default(true)
-  isArchived     Boolean            @default(false)
-  lastScannedAt  DateTime?
+  defaultBranch  String               @map("default_branch")
+  visibility     RepositoryVisibility
+  htmlUrl        String?              @map("html_url")
+  status         RepositoryStatus     @default(ACTIVE)
+  lastScannedAt  DateTime?            @map("last_scanned_at")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
 
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  installation GithubInstallation? @relation(fields: [installationId], references: [id], onDelete: SetNull)
+  scans        Scan[]
 
-  @@index([provider, owner, name])
+  /// The same GitHub repo can be connected by different workspaces, once each.
+  @@unique([workspaceId, githubRepoId])
+  @@index([workspaceId, fullName])
+  @@index([installationId])
+  @@map("repositories")
+}
+
+model Scan {
+  id            String      @id @default(uuid()) @db.Uuid
+  repositoryId  String      @map("repository_id") @db.Uuid
+  /// Commit the scan is pinned to (40-char SHA). NULL until resolved from the branch.
+  commitSha     String?     @map("commit_sha") @db.VarChar(40)
+  branch        String?
+  status        ScanStatus  @default(QUEUED)
+  trigger       ScanTrigger @default(MANUAL)
+  requestedById String?     @map("requested_by_id") @db.Uuid
+  error         String?
+  queuedAt      DateTime    @default(now()) @map("queued_at")
+  startedAt     DateTime?   @map("started_at")
+  finishedAt    DateTime?   @map("finished_at")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  repository  Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  requestedBy User?      @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([repositoryId, createdAt(sort: Desc)])
   @@index([status])
+  @@map("scans")
 }

@@ -9,11 +9,17 @@
     "prisma:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "prisma:studio": "prisma studio --schema prisma/schema.prisma",
     "prisma:migrate:reset": "prisma migrate reset --force --schema prisma/schema.prisma",
-    "postinstall": "prisma generate --schema prisma/schema.prisma"
+    "postinstall": "prisma generate --schema prisma/schema.prisma",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@prisma/client": "6.16.2",
     "dotenv": "^17.4.2",
-    "prisma": "6.16.2"
+    "prisma": "6.16.2",
+    "argon2": "^0.44.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.6",
+    "@types/node": "^24.0.0"
   }
 }

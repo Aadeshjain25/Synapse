@@ -1,36 +1,201 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import {
+  Prisma,
+  Repository,
+  RepositoryStatus,
+  RepositoryVisibility,
+} from '@prisma/client';
+
 import { PrismaService } from '../../core/database/prisma.service';
+import { CreateRepositoryDto } from './dto/create-repository.dto';
 import { RepositoriesService } from './repositories.service';
+
+const WORKSPACE_ID = '0b5f8f9e-6d4f-4a43-9a8e-0f6a3f2a1c11';
+const REPO_ID = '7d1c2b3a-1e2f-4a5b-8c9d-0e1f2a3b4c5d';
+
+const makeRepository = (overrides: Partial<Repository> = {}): Repository => ({
+  id: REPO_ID,
+  workspaceId: WORKSPACE_ID,
+  installationId: null,
+  githubRepoId: '123456789',
+  owner: 'acme-labs',
+  name: 'synapse',
+  fullName: 'acme-labs/synapse',
+  description: null,
+  defaultBranch: 'main',
+  visibility: RepositoryVisibility.PRIVATE,
+  htmlUrl: null,
+  status: RepositoryStatus.ACTIVE,
+  lastScannedAt: null,
+  createdAt: new Date('2026-10-10T00:00:00Z'),
+  updatedAt: new Date('2026-10-10T00:00:00Z'),
+  ...overrides,
+});
+
+/** First argument of the first findMany call, typed. */
+const firstFindManyArgs = (mock: jest.Mock) =>
+  (mock.mock.calls as unknown[][])[0][0] as {
+    where: Prisma.RepositoryWhereInput;
+    skip?: number;
+    take?: number;
+  };
+
+const prismaError = (code: string) =>
+  new Prisma.PrismaClientKnownRequestError('db error', {
+    code,
+    clientVersion: 'test',
+  });
 
 describe('RepositoriesService', () => {
   let service: RepositoriesService;
-  const prismaService = {
+
+  const prisma = {
     repository: {
       create: jest.fn(),
       findMany: jest.fn(),
+      count: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
-      count: jest.fn(),
     },
-    $transaction: jest.fn(),
+    $transaction: jest.fn((operations: Promise<unknown>[]) =>
+      Promise.all(operations),
+    ),
+  };
+
+  const createDto: CreateRepositoryDto = {
+    workspaceId: WORKSPACE_ID,
+    githubRepoId: '123456789',
+    owner: 'acme-labs',
+    name: 'synapse',
+    defaultBranch: 'main',
+    visibility: RepositoryVisibility.PRIVATE,
   };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RepositoriesService,
-        {
-          provide: PrismaService,
-          useValue: prismaService,
-        },
+        { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
 
-    service = module.get<RepositoriesService>(RepositoriesService);
+    service = module.get(RepositoriesService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  describe('create', () => {
+    it('derives fullName from owner and name', async () => {
+      prisma.repository.create.mockResolvedValue(makeRepository());
+
+      await service.create(createDto);
+
+      expect(prisma.repository.create).toHaveBeenCalledWith({
+        data: { ...createDto, fullName: 'acme-labs/synapse' },
+      });
+    });
+
+    it('maps a duplicate repository (P2002) to 409 Conflict', async () => {
+      prisma.repository.create.mockRejectedValue(prismaError('P2002'));
+
+      await expect(service.create(createDto)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('maps a missing workspace (P2003) to 400 Bad Request', async () => {
+      prisma.repository.create.mockRejectedValue(prismaError('P2003'));
+
+      await expect(service.create(createDto)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('findAll', () => {
+    it('always filters by workspace and returns pagination meta', async () => {
+      prisma.repository.findMany.mockResolvedValue([makeRepository()]);
+      prisma.repository.count.mockResolvedValue(45);
+
+      const result = await service.findAll({
+        workspaceId: WORKSPACE_ID,
+        page: 2,
+        limit: 20,
+      });
+
+      const args = firstFindManyArgs(prisma.repository.findMany);
+      expect(args.where.workspaceId).toBe(WORKSPACE_ID);
+      expect(args.skip).toBe(20);
+      expect(args.take).toBe(20);
+      expect(result.meta).toEqual({
+        page: 2,
+        limit: 20,
+        total: 45,
+        totalPages: 3,
+      });
+    });
+
+    it('adds a case-insensitive search across name, owner and fullName', async () => {
+      prisma.repository.findMany.mockResolvedValue([]);
+      prisma.repository.count.mockResolvedValue(0);
+
+      const result = await service.findAll({
+        workspaceId: WORKSPACE_ID,
+        search: '  syn  ',
+      });
+
+      const { where } = firstFindManyArgs(prisma.repository.findMany);
+      expect(where.OR).toHaveLength(3);
+      expect(where.OR?.[0]).toEqual({
+        name: { contains: 'syn', mode: 'insensitive' },
+      });
+      expect(result.meta.totalPages).toBe(0);
+    });
+  });
+
+  describe('findOne', () => {
+    it('throws 404 when the repository does not exist', async () => {
+      prisma.repository.findUnique.mockResolvedValue(null);
+
+      await expect(service.findOne(REPO_ID)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('update', () => {
+    it('recomputes fullName when the repository is renamed', async () => {
+      prisma.repository.findUnique.mockResolvedValue(makeRepository());
+      prisma.repository.update.mockResolvedValue(
+        makeRepository({
+          name: 'synapse-core',
+          fullName: 'acme-labs/synapse-core',
+        }),
+      );
+
+      await service.update(REPO_ID, { name: 'synapse-core' });
+
+      expect(prisma.repository.update).toHaveBeenCalledWith({
+        where: { id: REPO_ID },
+        data: { name: 'synapse-core', fullName: 'acme-labs/synapse-core' },
+      });
+    });
+  });
+
+  describe('remove', () => {
+    it('throws 404 and does not delete when the repository is missing', async () => {
+      prisma.repository.findUnique.mockResolvedValue(null);
+
+      await expect(service.remove(REPO_ID)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(prisma.repository.delete).not.toHaveBeenCalled();
+    });
   });
 });

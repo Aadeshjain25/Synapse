@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @repo/database prisma:migrate:dev",
     "db:deploy": "pnpm --filter @repo/database prisma:migrate:deploy",
     "db:reset": "pnpm --filter @repo/database prisma:migrate:reset",
-    "db:studio": "pnpm --filter @repo/database prisma:studio"
+    "db:studio": "pnpm --filter @repo/database prisma:studio",
+    "db:seed": "pnpm --filter @repo/database db:seed"
   },
   "devDependencies": {
     "prettier": "^3.7.4",
