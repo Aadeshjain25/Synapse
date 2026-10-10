@@ -49,7 +49,9 @@ export class CreateRepositoryDto {
   @MaxLength(100)
   installationId?: string;
 
-  @ApiPropertyOptional({ example: 'AI-powered developer intelligence platform' })
+  @ApiPropertyOptional({
+    example: 'AI-powered developer intelligence platform',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(500)

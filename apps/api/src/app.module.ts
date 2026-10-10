@@ -2,14 +2,14 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
 import appConfig from './config/app.config';
-import { validationSchema } from './config/env.validation';
+import { validationOptions, validationSchema } from './config/env.validation';
 import { PrismaModule } from './core/database/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
-import { UsersModule } from './modules/users/users.module';
-import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { GithubModule } from './modules/github/github.module';
-import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { HealthModule } from './modules/health/health.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { RepositoriesModule } from './modules/repositories/repositories.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -18,6 +18,7 @@ import { HealthModule } from './modules/health/health.module';
       envFilePath: ['.env', '../../.env'],
       load: [appConfig],
       validationSchema,
+      validationOptions,
     }),
 
     PrismaModule,
