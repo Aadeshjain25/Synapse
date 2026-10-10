@@ -166,6 +166,7 @@ Paste the last ~10 lines of 3.2, 3.5, 3.6, 3.8 and the `/health` response. Any r
 | `@prisma/client did not initialize yet` | `pnpm db:generate` |
 | `/health` → 503 | Postgres down → `pnpm db:up` |
 | `pnpm dev` only shows `web:dev` | You're on an old commit → check 3.1 |
+| `TypeError: this._moduleMocker.clearMocksOnScope is not a function` (every suite fails) | Jest found an **old** `jest-environment-node` in `C:\Users\ASUS\node_modules` (leftover from a React Native install in your home folder). Fixed by pinning `jest-environment-node` in `apps/api`; also consider deleting/renaming that stray folder |
 | `--wait` flag not recognised | Update Docker Desktop (Compose v2.17+) |
 
 ---
