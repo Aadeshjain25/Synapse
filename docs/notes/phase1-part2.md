@@ -66,15 +66,15 @@ git branch --show-current         # expect: phase1/part2-database-model
 pnpm install
 ```
 
-### 3.3 Reset the DB and generate the new `init` migration
+### 3.3 Reset the DB and generate the new `init` migration (one-time)
 ```powershell
 pnpm db:up
-pnpm db:migrate --name init       # Prisma writes prisma/migrations/<timestamp>_init/migration.sql and applies it
+pnpm --filter @repo/database exec prisma migrate reset --force --skip-seed   # wipe old tables + old migration history
+pnpm db:migrate --name init                                                  # creates + applies prisma/migrations/<timestamp>_init
 ```
-Prisma will notice your database still has the **old** tables and ask
-*"We need to reset the public schema … Do you want to continue? All data will be lost."* → type **y**.
-(Don't run `pnpm db:reset` first this time: with zero migrations it would try to seed an empty database and fail.)
-`db:migrate` may print *"Running seed command"* — that's expected. If it doesn't, run the seed yourself:
+Why two steps: the database still had the old tables, so `migrate dev` wanted to ask "reset? y/n" — and it can't
+show that prompt when run through pnpm, so it cancels (exit code 130). Resetting first avoids the question.
+From now on `pnpm db:reset` works normally (rebuilds from migrations and seeds automatically).
 
 ### 3.4 Seed
 ```powershell
@@ -121,7 +121,7 @@ Paste the output of 3.3 and 3.4. Claude then reviews the generated `migration.sq
 
 | Symptom | Fix |
 |---|---|
-| `db:migrate` says drift detected / asks to reset | Answer **y** (local data only) |
+| `db:migrate` exits with code 130 after "Drift detected" | It wanted a y/n prompt it can't show via pnpm → `pnpm --filter @repo/database exec prisma migrate reset --force` then run `db:migrate` again |
 | `Cannot find module 'argon2'` when seeding | `pnpm install` again; argon2 ships a Windows prebuild |
 | `tsx is not recognized` | `pnpm install` (tsx is a dev dependency of `@repo/database`) |
 | Seed: `Unique constraint failed` | You edited seed data — run `pnpm db:reset` |
@@ -133,10 +133,22 @@ Paste the output of 3.3 and 3.4. Claude then reviews the generated `migration.sq
 - [x] Old migrations removed
 - [x] Idempotent seed
 - [x] API compiles against the new schema; 21 tests
-- [ ] **You:** `init` migration generated and applied
-- [ ] **You:** seed runs twice cleanly; Swagger checks in 3.7 pass
-- [ ] Claude reviews + commits the migration; you merge and push
+- [x] **You:** `init` migration generated and applied (`20261011180015_init`, reviewed by Claude)
+- [x] **You:** seed runs twice cleanly
+- [ ] **You:** Swagger checks in 3.7 pass
+- [x] Claude reviews + commits the migration
+- [ ] **You:** merge and push
 
 ## 6. Next — Part 3: email + password auth
 Signup, login, refresh, logout, `/me`; argon2id; access token (15 min) + rotating refresh token in an
 httpOnly cookie; reuse detection using `sessions.family_id`; login rate limiting; ~10 tests.
+
+## 7. Migration review (`20261011180015_init`, 274 lines)
+
+Checked against the schema: 7 enums · 10 tables · 21 indexes · 13 foreign keys — all as designed.
+- ✅ Every customer table has a `workspace_id` FK with `ON DELETE CASCADE`.
+- ✅ `users` deletion keeps scans/invitations (`SET NULL`), removes sessions/identities/memberships (`CASCADE`).
+- ✅ `memberships (user_id, workspace_id)` unique index also serves "workspaces of a user" lookups (leading column).
+- ℹ️ Timestamps are `TIMESTAMP(3)` (no time zone) — Prisma's default; Prisma always writes UTC, so this is safe.
+  If raw SQL from other tools writes here later, we'd switch to `@db.Timestamptz(3)`.
+- ℹ️ Invitations allow several pending rows for the same email; Part 4 will revoke the old one when re-inviting.
