@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   InternalServerErrorException,
@@ -11,42 +12,36 @@ import { CreateRepositoryDto } from './dto/create-repository.dto';
 import { ListRepositoriesQueryDto } from './dto/list-repositories-query.dto';
 import { UpdateRepositoryDto } from './dto/update-repository.dto';
 
+export interface PaginatedRepositories {
+  data: Repository[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
+
 @Injectable()
 export class RepositoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(createRepositoryDto: CreateRepositoryDto): Promise<Repository> {
+  async create(dto: CreateRepositoryDto): Promise<Repository> {
     try {
       return await this.prisma.repository.create({
-        data: {
-          ...createRepositoryDto,
-          fullName: this.buildFullName(
-            createRepositoryDto.owner,
-            createRepositoryDto.name,
-          ),
-        },
+        data: { ...dto, fullName: this.buildFullName(dto.owner, dto.name) },
       });
     } catch (error) {
-      this.handleRepositoryWriteError(error);
+      this.handleWriteError(error);
     }
   }
 
-  async findAll(query: ListRepositoriesQueryDto): Promise<{
-    data: Repository[];
-    meta: {
-      page: number;
-      limit: number;
-      total: number;
-      totalPages: number;
-    };
-  }> {
+  async findAll(
+    query: ListRepositoriesQueryDto,
+  ): Promise<PaginatedRepositories> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const search = query.search?.trim();
 
     const where: Prisma.RepositoryWhereInput = {
-      provider: query.provider,
+      workspaceId: query.workspaceId,
       status: query.status,
+      visibility: query.visibility,
       ...(search
         ? {
             OR: [
@@ -61,9 +56,7 @@ export class RepositoriesService {
     const [data, total] = await this.prisma.$transaction([
       this.prisma.repository.findMany({
         where,
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -93,25 +86,18 @@ export class RepositoriesService {
     return repository;
   }
 
-  async update(
-    id: string,
-    updateRepositoryDto: UpdateRepositoryDto,
-  ): Promise<Repository> {
-    const existingRepository = await this.findOne(id);
-
-    const nextOwner = updateRepositoryDto.owner ?? existingRepository.owner;
-    const nextName = updateRepositoryDto.name ?? existingRepository.name;
+  async update(id: string, dto: UpdateRepositoryDto): Promise<Repository> {
+    const existing = await this.findOne(id);
+    const owner = dto.owner ?? existing.owner;
+    const name = dto.name ?? existing.name;
 
     try {
       return await this.prisma.repository.update({
         where: { id },
-        data: {
-          ...updateRepositoryDto,
-          fullName: this.buildFullName(nextOwner, nextName),
-        },
+        data: { ...dto, fullName: this.buildFullName(owner, name) },
       });
     } catch (error) {
-      this.handleRepositoryWriteError(error);
+      this.handleWriteError(error);
     }
   }
 
@@ -119,11 +105,9 @@ export class RepositoriesService {
     await this.findOne(id);
 
     try {
-      await this.prisma.repository.delete({
-        where: { id },
-      });
+      await this.prisma.repository.delete({ where: { id } });
     } catch (error) {
-      this.handleRepositoryWriteError(error);
+      this.handleWriteError(error);
     }
   }
 
@@ -131,16 +115,19 @@ export class RepositoriesService {
     return `${owner}/${name}`;
   }
 
-  private handleRepositoryWriteError(error: unknown): never {
+  private handleWriteError(error: unknown): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2002') {
-        throw new ConflictException(
-          'A repository with the same unique identifier already exists.',
-        );
-      }
-
-      if (error.code === 'P2025') {
-        throw new NotFoundException('Repository was not found.');
+      switch (error.code) {
+        case 'P2002': // unique constraint (workspaceId, githubRepoId)
+          throw new ConflictException(
+            'This GitHub repository is already connected to the workspace.',
+          );
+        case 'P2003': // foreign key: workspace or installation doesn't exist
+          throw new BadRequestException(
+            'The referenced workspace or installation does not exist.',
+          );
+        case 'P2025': // record to update/delete not found
+          throw new NotFoundException('Repository was not found.');
       }
     }
 
