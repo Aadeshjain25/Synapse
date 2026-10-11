@@ -1,33 +1,17 @@
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import compression from 'compression';
-import cookieParser from 'cookie-parser';
-import helmet from 'helmet';
 
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 import type { AppConfig } from './config/app.config';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const { port, webUrl } = app.get(ConfigService).getOrThrow<AppConfig>('app');
 
-  app.enableShutdownHooks();
-  app.use(helmet());
-  app.use(compression());
-  app.use(cookieParser());
-
-  app.enableCors({ origin: webUrl, credentials: true });
-  app.setGlobalPrefix('api/v1');
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
+  configureApp(app, webUrl);
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Synapse API')
@@ -39,6 +23,7 @@ async function bootstrap(): Promise<void> {
     'docs',
     app,
     SwaggerModule.createDocument(app, swaggerConfig),
+    { swaggerOptions: { persistAuthorization: true, withCredentials: true } },
   );
 
   await app.listen(port);
