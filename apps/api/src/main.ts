@@ -8,7 +8,8 @@ import { configureApp } from './app.setup';
 import type { AppConfig } from './config/app.config';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: GitHub webhook signatures are computed over the exact bytes received.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const { port, webUrl } = app.get(ConfigService).getOrThrow<AppConfig>('app');
 
   configureApp(app, webUrl);

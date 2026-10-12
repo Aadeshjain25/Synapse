@@ -33,8 +33,22 @@ export const validationSchema = Joi.object({
     .default(900),
   REFRESH_TOKEN_TTL_DAYS: Joi.number().integer().min(1).max(90).default(30),
 
+  // GitHub App (Part 5). All optional: without them GitHub routes return 503.
+  API_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .optional(),
+  GITHUB_APP_ID: Joi.string().pattern(/^\d+$/).allow('').optional(),
+  GITHUB_APP_SLUG: Joi.string()
+    .pattern(/^[a-z0-9-]+$/, 'slug (lower-case, no "github.com/apps/")')
+    .allow('')
+    .optional(),
   GITHUB_CLIENT_ID: Joi.string().allow('').optional(),
   GITHUB_CLIENT_SECRET: Joi.string().allow('').optional(),
+  GITHUB_PRIVATE_KEY: Joi.string().allow('').optional(),
+  GITHUB_PRIVATE_KEY_PATH: Joi.string().allow('').optional(),
+  GITHUB_WEBHOOK_SECRET: Joi.string().min(20).allow('').optional(),
+  GITHUB_WEBHOOK_PROXY_URL: Joi.string().uri().allow('').optional(),
+  SEED_DEMO_PASSWORD: Joi.string().allow('').optional(),
 
   REDIS_URL: Joi.string()
     .uri({ scheme: ['redis', 'rediss'] })
