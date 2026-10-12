@@ -1,5 +1,7 @@
 # Synapse
 
+[![CI](https://github.com/Aadeshjain25/Synapse/actions/workflows/ci.yml/badge.svg)](https://github.com/Aadeshjain25/Synapse/actions/workflows/ci.yml)
+
 **Engineering intelligence platform.** Synapse builds a persistent, evidence-backed understanding of a
 software system — its code, history, changes and (later) production behaviour — and answers questions
 about it with citations.
@@ -49,6 +51,18 @@ API docs: http://localhost:4000/docs
 | `pnpm db:deploy` | Apply existing migrations |
 | `pnpm db:reset` | Drop, recreate and re-migrate the local database |
 | `pnpm db:studio` | Browse data in Prisma Studio |
+
+## Continuous integration
+
+Every pull request and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| Job | What it runs |
+|---|---|
+| `checks` | install → lint → type-check (strict) → unit tests → build |
+| `e2e` | throwaway PostgreSQL 16 → `prisma migrate deploy` → end-to-end tests |
+
+`main` is protected: changes land through pull requests, and both jobs must pass before merging.
+Dependabot opens weekly update PRs, which go through the same checks.
 
 ## Project structure
 
