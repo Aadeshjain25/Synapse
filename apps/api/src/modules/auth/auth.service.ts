@@ -173,6 +173,11 @@ export class AuthService {
     };
   }
 
+  /** Start a new session (new token family) for an already-authenticated user — used by GitHub login. */
+  startSessionFor(user: User, client: ClientInfo): Promise<IssuedSession> {
+    return this.startSession(user, randomUUID(), client);
+  }
+
   // ─── internals ──────────────────────────────────────────────────────────
 
   private async startSession(

@@ -1,0 +1,116 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { generateKeyPairSync } from 'node:crypto';
+
+import type { GithubConfig } from '../../config/github.config';
+import { GithubApiService } from './github-api.service';
+
+const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
+
+const make = (overrides: Partial<GithubConfig> = {}) => {
+  const github: GithubConfig = {
+    enabled: true,
+    appId: '5287159',
+    slug: 'synapsedevapp',
+    clientId: 'Iv23test',
+    clientSecret: 'secret',
+    privateKey,
+    webhookSecret: 'whsec-at-least-20-characters',
+    apiUrl: 'http://localhost:4000',
+    ...overrides,
+  };
+  return new GithubApiService(new JwtService(), {
+    getOrThrow: () => github,
+  } as unknown as ConfigService);
+};
+
+const jsonResponse = (body: unknown, status = 200) =>
+  ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
+  }) as Response;
+
+describe('GithubApiService', () => {
+  let fetchMock: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(global, 'fetch');
+  });
+  afterEach(() => fetchMock.mockRestore());
+
+  it('signs a 9-minute RS256 app JWT with the app id as issuer', () => {
+    const token = make().createAppJwt();
+    const payload = new JwtService().verify<{
+      iss: string;
+      iat: number;
+      exp: number;
+    }>(token, { publicKey, algorithms: ['RS256'] });
+
+    expect(payload.iss).toBe('5287159');
+    expect(payload.exp - payload.iat).toBe(10 * 60); // iat is back-dated 60 s for clock skew
+  });
+
+  it('caches installation tokens until shortly before they expire', async () => {
+    const service = make();
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        token: 'ghs_abc',
+        expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      }),
+    );
+
+    await expect(service.getInstallationToken('42')).resolves.toBe('ghs_abc');
+    await expect(service.getInstallationToken('42')).resolves.toBe('ghs_abc');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('paginates installation repositories', async () => {
+    const service = make();
+    const repo = (id: number) => ({ id, name: `r${id}` });
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          token: 't',
+          expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          total_count: 101,
+          repositories: Array.from({ length: 100 }, (_, i) => repo(i)),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ total_count: 101, repositories: [repo(100)] }),
+      );
+
+    await expect(service.listInstallationRepos('42')).resolves.toHaveLength(
+      101,
+    );
+  });
+
+  it('builds the authorize URL with our callback and the state', () => {
+    const url = new URL(make().authorizeUrl('signed-state'));
+
+    expect(url.origin + url.pathname).toBe(
+      'https://github.com/login/oauth/authorize',
+    );
+    expect(url.searchParams.get('redirect_uri')).toBe(
+      'http://localhost:4000/api/v1/auth/github/callback',
+    );
+    expect(url.searchParams.get('state')).toBe('signed-state');
+  });
+
+  it('refuses to work when GitHub is not configured (503)', () => {
+    expect(() => make({ enabled: false }).assertEnabled()).toThrow(
+      ServiceUnavailableException,
+    );
+  });
+});

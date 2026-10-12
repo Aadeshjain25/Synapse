@@ -20,9 +20,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Membership } from '@prisma/client';
+import { WORKSPACE_ID_PARAM } from './workspace-roles';
 import { WorkspaceRole } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -73,6 +75,7 @@ export class WorkspacesController {
 })
 @ApiForbiddenResponse({ description: 'Your role is too low for this action.' })
 @UseGuards(WorkspaceAccessGuard)
+@ApiParam(WORKSPACE_ID_PARAM)
 @Controller('workspaces/:workspaceId')
 export class WorkspaceController {
   constructor(private readonly workspaces: WorkspacesService) {}

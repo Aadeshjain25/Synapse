@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import appConfig from './config/app.config';
 import authConfig from './config/auth.config';
+import githubConfig from './config/github.config';
 import { validationOptions, validationSchema } from './config/env.validation';
 import { PrismaModule } from './core/database/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -19,7 +20,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
-      load: [appConfig, authConfig],
+      load: [appConfig, authConfig, githubConfig],
       validationSchema,
       validationOptions,
     }),

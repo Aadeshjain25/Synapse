@@ -1,0 +1,224 @@
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+
+import type { GithubConfig } from '../../config/github.config';
+import type {
+  GithubEmail,
+  GithubInstallationResponse,
+  GithubRepo,
+  GithubUser,
+} from './github.types';
+
+const API = 'https://api.github.com';
+const MAX_PAGES = 10; // 1 000 items — plenty for Phase 1
+
+export class GithubApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Thin GitHub REST client built on `fetch` (no SDK — fewer dependencies, and
+ * every call is explicit and easy to mock).
+ *
+ * Three kinds of credentials:
+ *  • App JWT (RS256, 9 min)      — "I am the Synapse app": read installation details
+ *  • Installation token (1 h)    — "act inside this installation": list its repos
+ *  • User token (OAuth, per call) — "act as this GitHub user": identity, emails,
+ *                                   which installations they can access
+ * Installation tokens are cached in memory only; nothing is ever written to the DB.
+ */
+@Injectable()
+export class GithubApiService {
+  private readonly logger = new Logger(GithubApiService.name);
+  private readonly config: GithubConfig;
+  private readonly installationTokens = new Map<
+    string,
+    { token: string; expiresAt: number }
+  >();
+
+  constructor(
+    private readonly jwt: JwtService,
+    configService: ConfigService,
+  ) {
+    this.config = configService.getOrThrow<GithubConfig>('github');
+  }
+
+  get enabled(): boolean {
+    return this.config.enabled;
+  }
+
+  assertEnabled(): void {
+    if (!this.config.enabled) {
+      throw new ServiceUnavailableException(
+        'GitHub integration is not configured on this server.',
+      );
+    }
+  }
+
+  // ─── App-level ──────────────────────────────────────────────────────────
+
+  /** Short-lived JWT proving we are the GitHub App (signed with the app's private key). */
+  createAppJwt(): string {
+    const now = Math.floor(Date.now() / 1000);
+    return this.jwt.sign(
+      { iat: now - 60, exp: now + 9 * 60, iss: this.config.appId },
+      { privateKey: this.config.privateKey, algorithm: 'RS256' },
+    );
+  }
+
+  getInstallation(installationId: string): Promise<GithubInstallationResponse> {
+    return this.request(
+      `/app/installations/${installationId}`,
+      this.createAppJwt(),
+    );
+  }
+
+  /** Installation access token, cached until 5 minutes before it expires. */
+  async getInstallationToken(installationId: string): Promise<string> {
+    const cached = this.installationTokens.get(installationId);
+    if (cached && cached.expiresAt - Date.now() > 5 * 60_000)
+      return cached.token;
+
+    const result = await this.request<{ token: string; expires_at: string }>(
+      `/app/installations/${installationId}/access_tokens`,
+      this.createAppJwt(),
+      'POST',
+    );
+    this.installationTokens.set(installationId, {
+      token: result.token,
+      expiresAt: new Date(result.expires_at).getTime(),
+    });
+    return result.token;
+  }
+
+  async listInstallationRepos(installationId: string): Promise<GithubRepo[]> {
+    const token = await this.getInstallationToken(installationId);
+    const repos: GithubRepo[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const result = await this.request<{
+        total_count: number;
+        repositories: GithubRepo[];
+      }>(`/installation/repositories?per_page=100&page=${page}`, token);
+      repos.push(...result.repositories);
+      if (
+        repos.length >= result.total_count ||
+        result.repositories.length === 0
+      )
+        break;
+    }
+    return repos;
+  }
+
+  // ─── User (OAuth) ───────────────────────────────────────────────────────
+
+  authorizeUrl(state: string): string {
+    const params = new URLSearchParams({
+      client_id: this.config.clientId,
+      redirect_uri: this.oauthRedirectUri(),
+      state,
+    });
+    return `https://github.com/login/oauth/authorize?${params.toString()}`;
+  }
+
+  installUrl(state: string): string {
+    return `https://github.com/apps/${this.config.slug}/installations/new?state=${encodeURIComponent(state)}`;
+  }
+
+  oauthRedirectUri(): string {
+    return `${this.config.apiUrl}/api/v1/auth/github/callback`;
+  }
+
+  /** Exchange the OAuth `code` for a user access token (used once, never stored). */
+  async exchangeCode(code: string): Promise<string> {
+    const response = await fetch(
+      'https://github.com/login/oauth/access_token',
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: this.config.clientId,
+          client_secret: this.config.clientSecret,
+          code,
+          redirect_uri: this.oauthRedirectUri(),
+        }),
+      },
+    );
+    const body = (await response.json()) as {
+      access_token?: string;
+      error?: string;
+      error_description?: string;
+    };
+    if (!response.ok || !body.access_token) {
+      throw new GithubApiError(
+        response.status,
+        body.error_description ?? body.error ?? 'OAuth code exchange failed',
+      );
+    }
+    return body.access_token;
+  }
+
+  getUser(userToken: string): Promise<GithubUser> {
+    return this.request('/user', userToken);
+  }
+
+  getUserEmails(userToken: string): Promise<GithubEmail[]> {
+    return this.request('/user/emails', userToken);
+  }
+
+  /** Ids of the app installations this GitHub user can access. */
+  async getUserInstallationIds(userToken: string): Promise<string[]> {
+    const ids: string[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const result = await this.request<{
+        total_count: number;
+        installations: { id: number }[];
+      }>(`/user/installations?per_page=100&page=${page}`, userToken);
+      ids.push(...result.installations.map((i) => String(i.id)));
+      if (ids.length >= result.total_count || result.installations.length === 0)
+        break;
+    }
+    return ids;
+  }
+
+  // ─── HTTP ───────────────────────────────────────────────────────────────
+
+  private async request<T>(
+    path: string,
+    token: string,
+    method: 'GET' | 'POST' = 'GET',
+  ): Promise<T> {
+    const response = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'synapse-api',
+      },
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      this.logger.warn(
+        `GitHub ${method} ${path} → ${response.status}: ${text.slice(0, 200)}`,
+      );
+      throw new GithubApiError(
+        response.status,
+        `GitHub API ${response.status} on ${path}`,
+      );
+    }
+    return (await response.json()) as T;
+  }
+}

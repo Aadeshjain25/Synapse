@@ -16,10 +16,13 @@
     "db:deploy": "pnpm --filter @repo/database prisma:migrate:deploy",
     "db:reset": "pnpm --filter @repo/database prisma:migrate:reset",
     "db:studio": "pnpm --filter @repo/database prisma:studio",
-    "db:seed": "pnpm --filter @repo/database db:seed"
+    "db:seed": "pnpm --filter @repo/database db:seed",
+    "webhooks:dev": "node scripts/webhook-proxy.mjs"
   },
   "devDependencies": {
+    "dotenv": "^17.4.2",
     "prettier": "^3.7.4",
+    "smee-client": "^4.3.0",
     "turbo": "^2.10.8",
     "typescript": "5.9.2"
   },
