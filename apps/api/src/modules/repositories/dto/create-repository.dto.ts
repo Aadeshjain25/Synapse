@@ -12,15 +12,11 @@ import {
 } from 'class-validator';
 
 /**
- * Temporary shape until Part 4: `workspaceId` is sent by the client.
- * Part 4 takes it from the authenticated membership instead, and Part 5
- * creates repositories from the GitHub App rather than by hand.
+ * The workspace comes from the URL (/workspaces/:workspaceId/repositories),
+ * never from the body. Part 5 creates repositories from the GitHub App
+ * instead of by hand.
  */
 export class CreateRepositoryDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  workspaceId!: string;
-
   @ApiPropertyOptional({
     format: 'uuid',
     description: 'GithubInstallation id',

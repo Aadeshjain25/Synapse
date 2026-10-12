@@ -17,14 +17,26 @@ export interface PaginatedRepositories {
   meta: { page: number; limit: number; total: number; totalPages: number };
 }
 
+/**
+ * Every method takes the workspaceId (from the verified membership) and every
+ * query filters by it — a repository id from another workspace behaves
+ * exactly like one that doesn't exist (404).
+ */
 @Injectable()
 export class RepositoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateRepositoryDto): Promise<Repository> {
+  async create(
+    workspaceId: string,
+    dto: CreateRepositoryDto,
+  ): Promise<Repository> {
     try {
       return await this.prisma.repository.create({
-        data: { ...dto, fullName: this.buildFullName(dto.owner, dto.name) },
+        data: {
+          ...dto,
+          workspaceId,
+          fullName: this.buildFullName(dto.owner, dto.name),
+        },
       });
     } catch (error) {
       this.handleWriteError(error);
@@ -32,6 +44,7 @@ export class RepositoriesService {
   }
 
   async findAll(
+    workspaceId: string,
     query: ListRepositoriesQueryDto,
   ): Promise<PaginatedRepositories> {
     const page = query.page ?? 1;
@@ -39,7 +52,7 @@ export class RepositoriesService {
     const search = query.search?.trim();
 
     const where: Prisma.RepositoryWhereInput = {
-      workspaceId: query.workspaceId,
+      workspaceId,
       status: query.status,
       visibility: query.visibility,
       ...(search
@@ -74,9 +87,9 @@ export class RepositoriesService {
     };
   }
 
-  async findOne(id: string): Promise<Repository> {
-    const repository = await this.prisma.repository.findUnique({
-      where: { id },
+  async findOne(workspaceId: string, id: string): Promise<Repository> {
+    const repository = await this.prisma.repository.findFirst({
+      where: { id, workspaceId },
     });
 
     if (!repository) {
@@ -86,14 +99,18 @@ export class RepositoriesService {
     return repository;
   }
 
-  async update(id: string, dto: UpdateRepositoryDto): Promise<Repository> {
-    const existing = await this.findOne(id);
+  async update(
+    workspaceId: string,
+    id: string,
+    dto: UpdateRepositoryDto,
+  ): Promise<Repository> {
+    const existing = await this.findOne(workspaceId, id);
     const owner = dto.owner ?? existing.owner;
     const name = dto.name ?? existing.name;
 
     try {
       return await this.prisma.repository.update({
-        where: { id },
+        where: { id: existing.id },
         data: { ...dto, fullName: this.buildFullName(owner, name) },
       });
     } catch (error) {
@@ -101,11 +118,11 @@ export class RepositoriesService {
     }
   }
 
-  async remove(id: string): Promise<void> {
-    await this.findOne(id);
+  async remove(workspaceId: string, id: string): Promise<void> {
+    const existing = await this.findOne(workspaceId, id);
 
     try {
-      await this.prisma.repository.delete({ where: { id } });
+      await this.prisma.repository.delete({ where: { id: existing.id } });
     } catch (error) {
       this.handleWriteError(error);
     }
@@ -122,11 +139,11 @@ export class RepositoriesService {
           throw new ConflictException(
             'This GitHub repository is already connected to the workspace.',
           );
-        case 'P2003': // foreign key: workspace or installation doesn't exist
+        case 'P2003': // foreign key: installation doesn't exist
           throw new BadRequestException(
-            'The referenced workspace or installation does not exist.',
+            'The referenced installation does not exist.',
           );
-        case 'P2025': // record to update/delete not found
+        case 'P2025':
           throw new NotFoundException('Repository was not found.');
       }
     }

@@ -4,9 +4,9 @@ import { IsEnum, IsOptional } from 'class-validator';
 
 import { CreateRepositoryDto } from './create-repository.dto';
 
-/** The workspace and GitHub id of a repository never change after creation. */
+/** The GitHub id of a repository never changes after creation. */
 export class UpdateRepositoryDto extends PartialType(
-  OmitType(CreateRepositoryDto, ['workspaceId', 'githubRepoId'] as const),
+  OmitType(CreateRepositoryDto, ['githubRepoId'] as const),
 ) {
   @ApiPropertyOptional({ enum: RepositoryStatus })
   @IsOptional()

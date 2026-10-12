@@ -1,4 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Membership } from '@prisma/client';
+import { WorkspaceRole } from '@prisma/client';
+
+import { WorkspaceAccessGuard } from '../workspaces/guards/workspace-access.guard';
 import { RepositoriesController } from './repositories.controller';
 import { RepositoriesService } from './repositories.service';
 
@@ -12,21 +16,36 @@ describe('RepositoriesController', () => {
     remove: jest.fn(),
   };
 
+  const membership: Membership = {
+    id: 'm-1',
+    userId: 'u-1',
+    workspaceId: 'w-1',
+    role: WorkspaceRole.MEMBER,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RepositoriesController],
       providers: [
-        {
-          provide: RepositoriesService,
-          useValue: repositoriesService,
-        },
+        { provide: RepositoriesService, useValue: repositoriesService },
       ],
-    }).compile();
+    })
+      .overrideGuard(WorkspaceAccessGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
-    controller = module.get<RepositoriesController>(RepositoriesController);
+    controller = module.get(RepositoriesController);
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  it('always passes the workspace from the verified membership, never from the client', async () => {
+    await controller.findAll(membership, { page: 1 });
+    await controller.findOne(membership, 'r-1');
+
+    expect(repositoriesService.findAll).toHaveBeenCalledWith('w-1', {
+      page: 1,
+    });
+    expect(repositoriesService.findOne).toHaveBeenCalledWith('w-1', 'r-1');
   });
 });
