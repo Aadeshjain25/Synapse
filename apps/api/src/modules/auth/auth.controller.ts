@@ -1,4 +1,148 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
+import {
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 
+import type { AuthConfig } from '../../config/auth.config';
+import { REFRESH_TOKEN_COOKIE } from './auth.constants';
+import { clearAuthCookies, setAuthCookies } from './auth.cookies';
+import { AuthService, IssuedSession } from './auth.service';
+import type { AuthenticatedUser, ClientInfo } from './auth.types';
+import { CurrentUser } from './decorators/current-user.decorator';
+import { Public } from './decorators/public.decorator';
+import { AuthResponseDto, MeResponseDto } from './dto/auth-response.dto';
+import { LoginDto, SignupDto } from './dto/signup.dto';
+
+/** 5 attempts per minute per IP on credential endpoints (brute-force protection). */
+const CREDENTIAL_LIMIT = { default: { limit: 5, ttl: 60_000 } };
+
+@ApiTags('auth')
 @Controller('auth')
-export class AuthController {}
+export class AuthController {
+  private readonly config: AuthConfig;
+
+  constructor(
+    private readonly auth: AuthService,
+    configService: ConfigService,
+  ) {
+    this.config = configService.getOrThrow<AuthConfig>('auth');
+  }
+
+  @Public()
+  @Throttle(CREDENTIAL_LIMIT)
+  @Post('signup')
+  @ApiOperation({
+    summary: 'Create an account (+ personal workspace) and log in',
+  })
+  @ApiCreatedResponse({ type: AuthResponseDto })
+  @ApiConflictResponse({ description: 'Email already registered.' })
+  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
+  async signup(
+    @Body() dto: SignupDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    return this.respond(res, await this.auth.signup(dto, this.client(req)));
+  }
+
+  @Public()
+  @Throttle(CREDENTIAL_LIMIT)
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log in with email and password' })
+  @ApiOkResponse({ type: AuthResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Invalid email or password.' })
+  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    return this.respond(res, await this.auth.login(dto, this.client(req)));
+  }
+
+  @Public()
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Rotate the refresh token (cookie) and get a new access token',
+  })
+  @ApiOkResponse({ type: AuthResponseDto })
+  @ApiUnauthorizedResponse({
+    description: 'Missing, invalid, expired or reused refresh token.',
+  })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    try {
+      return this.respond(
+        res,
+        await this.auth.refresh(this.refreshCookie(req), this.client(req)),
+      );
+    } catch (error) {
+      clearAuthCookies(res, this.config.cookieSecure);
+      throw error;
+    }
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Revoke the current session and clear cookies' })
+  @ApiNoContentResponse()
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logout(this.refreshCookie(req));
+    clearAuthCookies(res, this.config.cookieSecure);
+  }
+
+  @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'The logged-in user and their workspaces' })
+  @ApiOkResponse({ type: MeResponseDto })
+  @ApiUnauthorizedResponse()
+  me(@CurrentUser() user: AuthenticatedUser): Promise<MeResponseDto> {
+    return this.auth.me(user.id);
+  }
+
+  private respond(res: Response, issued: IssuedSession): AuthResponseDto {
+    setAuthCookies(res, issued, {
+      secure: this.config.cookieSecure,
+      accessTtlSeconds: issued.expiresIn,
+    });
+    const { user, accessToken, expiresIn } = issued;
+    return { user, accessToken, expiresIn };
+  }
+
+  private refreshCookie(req: Request): string | undefined {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    return cookies?.[REFRESH_TOKEN_COOKIE];
+  }
+
+  private client(req: Request): ClientInfo {
+    return { userAgent: req.headers['user-agent'], ipAddress: req.ip };
+  }
+}

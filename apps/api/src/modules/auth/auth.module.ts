@@ -1,9 +1,17 @@
 import { Module } from '@nestjs/common';
-import { AuthService } from './auth.service';
+import { JwtModule } from '@nestjs/jwt';
+
 import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PasswordService } from './password.service';
+import { TokenService } from './token.service';
 
 @Module({
-  providers: [AuthService],
+  // Secret/expiry are passed per call by TokenService (from validated config).
+  imports: [JwtModule.register({})],
   controllers: [AuthController],
+  providers: [AuthService, PasswordService, TokenService, JwtAuthGuard],
+  exports: [TokenService, JwtAuthGuard],
 })
 export class AuthModule {}

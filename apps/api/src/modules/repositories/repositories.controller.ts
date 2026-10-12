@@ -18,6 +18,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiBearerAuth,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -29,6 +30,7 @@ import { RepositoryEntity } from './entities/repository.entity';
 import { RepositoriesService } from './repositories.service';
 
 @ApiTags('repositories')
+@ApiBearerAuth()
 @Controller('repositories')
 export class RepositoriesController {
   constructor(private readonly repositoriesService: RepositoriesService) {}
