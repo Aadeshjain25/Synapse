@@ -102,9 +102,9 @@ git pull
 - [x] CI workflow (checks + e2e with Postgres), Dependabot, PR template
 - [x] Strict TypeScript, 0 errors; pnpm version pinned
 - [x] CI simulated from a fresh clone with the frozen lockfile — lint, types, 98 tests, build green
-- [ ] **You:** PR opened, both checks ✅ on GitHub
-- [ ] **You:** branch protection on `main` (or noted as plan-limited)
-- [ ] **You:** PR merged, local `main` pulled
+- [x] **You:** PR #1 opened — checks, e2e and GitGuardian all ✅
+- [x] **You:** branch protection — plan-limited on a free private repo; enable after GitHub Pro (Student Pack)
+- [x] **You:** PR #1 merged, local `main` pulled
 
 ## 6. Next — Part 7: UI & docs
 Next.js screens: login (email + GitHub), workspace switcher, members & invites, Connect GitHub, repository list
