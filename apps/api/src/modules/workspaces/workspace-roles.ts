@@ -26,3 +26,14 @@ export const hasAtLeast = (actual: WorkspaceRole, required: WorkspaceRole) =>
  *
  * (*) A workspace must always keep at least one OWNER.
  */
+
+/**
+ * Swagger metadata for the `:workspaceId` path segment. The guard reads it from
+ * the URL (not via @Param), so Swagger can't discover it on its own — without
+ * this, the docs show "No parameters" and you can't fill in the id.
+ */
+export const WORKSPACE_ID_PARAM = {
+  name: 'workspaceId',
+  description: 'Workspace id (from GET /workspaces)',
+  format: 'uuid',
+} as const;

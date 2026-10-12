@@ -20,9 +20,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Membership } from '@prisma/client';
+import { WORKSPACE_ID_PARAM } from './workspace-roles';
 import { WorkspaceRole } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -46,6 +48,7 @@ import { InvitationsService } from './invitations.service';
   description: 'Workspace not found or you are not a member.',
 })
 @ApiForbiddenResponse({ description: 'Requires ADMIN or OWNER.' })
+@ApiParam(WORKSPACE_ID_PARAM)
 @Controller('workspaces/:workspaceId/invitations')
 export class WorkspaceInvitationsController {
   constructor(private readonly invitations: InvitationsService) {}

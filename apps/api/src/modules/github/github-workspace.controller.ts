@@ -14,10 +14,12 @@ import {
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Membership } from '@prisma/client';
+import { WORKSPACE_ID_PARAM } from '../workspaces/workspace-roles';
 import { WorkspaceRole } from '@prisma/client';
 import type { Response } from 'express';
 
@@ -44,6 +46,7 @@ import {
   description: 'GitHub integration not configured.',
 })
 @UseGuards(WorkspaceAccessGuard)
+@ApiParam(WORKSPACE_ID_PARAM)
 @Controller('workspaces/:workspaceId/github')
 export class GithubWorkspaceController {
   constructor(
