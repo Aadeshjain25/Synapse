@@ -15,7 +15,7 @@
   "dependencies": {
     "@prisma/client": "6.16.2",
     "dotenv": "^17.4.2",
-    "prisma": "6.16.2",
+    "prisma": "7.10.0",
     "argon2": "^0.44.0"
   },
   "devDependencies": {
