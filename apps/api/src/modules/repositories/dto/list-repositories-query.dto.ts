@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { RepositoryStatus, RepositoryVisibility } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -6,18 +6,12 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUUID,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 
 export class ListRepositoriesQueryDto {
-  /** Temporary until Part 4 (taken from the authenticated membership). */
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  workspaceId!: string;
-
   @ApiPropertyOptional({ example: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)

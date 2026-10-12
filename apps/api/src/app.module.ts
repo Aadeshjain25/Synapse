@@ -12,7 +12,6 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { GithubModule } from './modules/github/github.module';
 import { HealthModule } from './modules/health/health.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
-import { UsersModule } from './modules/users/users.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 
 @Module({
@@ -29,7 +28,6 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 
     PrismaModule,
     AuthModule,
-    UsersModule,
     WorkspacesModule,
     GithubModule,
     RepositoriesModule,

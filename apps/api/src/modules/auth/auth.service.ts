@@ -6,8 +6,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, Session, User, WorkspaceRole } from '@prisma/client';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
+import { uniqueSlug } from '../../common/slug';
 import { PrismaService } from '../../core/database/prisma.service';
 import { REFRESH_REUSE_GRACE_MS } from './auth.constants';
 import type { ClientInfo } from './auth.types';
@@ -52,7 +53,7 @@ export class AuthService {
         await tx.workspace.create({
           data: {
             name: `${displayName}'s workspace`,
-            slug: this.buildSlug(displayName),
+            slug: uniqueSlug(displayName),
             memberships: {
               create: { userId: created.id, role: WorkspaceRole.OWNER },
             },
@@ -261,17 +262,5 @@ export class AuthService {
       name: user.name,
       avatarUrl: user.avatarUrl,
     };
-  }
-
-  /** "Aadesh Jain" → "aadesh-jain-3f9a1c" (random suffix avoids collisions). */
-  private buildSlug(source: string): string {
-    const base =
-      source
-        .toLowerCase()
-        .normalize('NFKD')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 40) || 'workspace';
-    return `${base}-${randomBytes(3).toString('hex')}`;
   }
 }

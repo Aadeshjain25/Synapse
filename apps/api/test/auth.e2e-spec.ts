@@ -43,7 +43,7 @@ describe('Auth (e2e)', () => {
   it('protects routes by default', async () => {
     await http().get('/api/v1/auth/me').expect(401);
     await http()
-      .get(`/api/v1/repositories?workspaceId=${randomUUID()}`)
+      .get(`/api/v1/workspaces/${randomUUID()}/repositories`)
       .expect(401);
   });
 
