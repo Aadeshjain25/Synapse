@@ -4,21 +4,27 @@
  *   pnpm db:seed
  *
  * Creates:
- *   • owner@synapse.dev   (OWNER of "Synapse Demo")   password: Synapse!2026
- *   • member@synapse.dev  (MEMBER of "Synapse Demo")  password: Synapse!2026
+ *   • owner@synapse.test   (OWNER of "Synapse Demo")
+ *   • member@synapse.test  (MEMBER of "Synapse Demo")
+ *
+ * Password: SEED_DEMO_PASSWORD from .env, or a random one generated and
+ * printed on every run. No credential is ever hard-coded in the repo.
+ * `.test` is a reserved TLD (RFC 2606) — these addresses can never be real.
  *
  * Never run against production: it refuses when NODE_ENV=production.
  */
 import { PrismaClient, WorkspaceRole } from '@prisma/client';
 import argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
 
 const prisma = new PrismaClient();
 
-const DEMO_PASSWORD = 'Synapse!2026';
+const DEMO_PASSWORD =
+  process.env.SEED_DEMO_PASSWORD || randomBytes(12).toString('base64url');
 const WORKSPACE = { name: 'Synapse Demo', slug: 'synapse-demo' };
 const USERS = [
-  { email: 'owner@synapse.dev', name: 'Demo Owner', role: WorkspaceRole.OWNER },
-  { email: 'member@synapse.dev', name: 'Demo Member', role: WorkspaceRole.MEMBER },
+  { email: 'owner@synapse.test', name: 'Demo Owner', role: WorkspaceRole.OWNER },
+  { email: 'member@synapse.test', name: 'Demo Member', role: WorkspaceRole.MEMBER },
 ] as const;
 
 async function main(): Promise<void> {
@@ -37,7 +43,7 @@ async function main(): Promise<void> {
   for (const { email, name, role } of USERS) {
     const user = await prisma.user.upsert({
       where: { email },
-      update: { name },
+      update: { name, passwordHash },
       create: { email, name, passwordHash, emailVerifiedAt: new Date() },
     });
 

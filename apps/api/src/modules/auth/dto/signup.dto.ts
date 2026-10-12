@@ -12,13 +12,13 @@ const normaliseEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 export class SignupDto {
-  @ApiProperty({ example: 'aadesh@example.com' })
+  @ApiProperty({ example: 'you@example.com' })
   @Transform(normaliseEmail)
   @IsEmail()
   @MaxLength(254)
   email!: string;
 
-  @ApiProperty({ example: 'correct-horse-battery', minLength: 10 })
+  @ApiProperty({ example: '<at least 10 characters>', minLength: 10 })
   @IsString()
   @MinLength(10)
   @MaxLength(128)
@@ -36,13 +36,13 @@ export class SignupDto {
 }
 
 export class LoginDto {
-  @ApiProperty({ example: 'owner@synapse.dev' })
+  @ApiProperty({ example: 'owner@synapse.test' })
   @Transform(normaliseEmail)
   @IsEmail()
   @MaxLength(254)
   email!: string;
 
-  @ApiProperty({ example: 'Synapse!2026' })
+  @ApiProperty({ example: '<password printed by pnpm db:seed>' })
   @IsString()
   @MinLength(1)
   @MaxLength(128)

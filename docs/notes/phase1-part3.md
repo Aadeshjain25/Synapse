@@ -110,7 +110,7 @@ pnpm --filter api test:e2e           # expect: 2 suites, 6 tests passed (health 
 ```
 
 ### 4.3 Try it in Swagger — http://localhost:4000/docs  (`pnpm dev` first)
-1. **POST /auth/login** → body `{ "email": "owner@synapse.dev", "password": "Synapse!2026" }` → 200.
+1. **POST /auth/login** → body `{ "email": "owner@synapse.test", "password": "<printed by pnpm db:seed>" }` → 200.
    Copy `accessToken` from the response.
 2. **GET /auth/me** → 200 (the browser sends the cookie) → you see *Synapse Demo* with role OWNER.
 3. Click **Authorize** (top right) → paste the access token → now Bearer auth also works.
@@ -150,3 +150,25 @@ git push origin phase1/part3-email-auth
 Workspace endpoints (create, list, members, invite, change role, remove), a membership guard that takes
 the workspace from the URL and checks your role, repositories moved under `/workspaces/:id/repositories`,
 and isolation tests proving user A can never read workspace B.
+
+## 8. Incident: GitGuardian "Company Email Password" (2026-10-12)
+
+**What it flagged:** the demo seed login (`owner@synapse.dev` + a fixed password) written in the seed, the
+Swagger example and these notes — commit `572254a`, merged in `7f97c29`.
+
+**Real impact: none.** It was a local-only demo account that exists only in your Docker database; it is
+not a password for any real system, and the seed refuses to run in production. Real secrets were checked:
+`.env` has never been committed (it's in `.gitignore`), and the `JWT_ACCESS_SECRET` value appears in
+**0** commits.
+
+**Fix (`fix/remove-demo-credentials`):**
+- No credential is hard-coded anymore: the seed uses `SEED_DEMO_PASSWORD` from `.env`, or generates a random
+  one and prints it on every run.
+- Demo emails moved to `@synapse.test` (reserved TLD — can never be a real company address; `synapse.dev`
+  could belong to someone).
+- Swagger examples and notes no longer contain a password.
+- The old value stays in Git history; that's acceptable because it was never a real credential.
+  In GitGuardian, resolve the incident as **"Test credential / false positive"**.
+
+**Lesson:** treat demo/test credentials like secrets — read them from env or generate them. Scanners
+can't tell a demo password from a real one, and neither can an attacker reading a public repo.
