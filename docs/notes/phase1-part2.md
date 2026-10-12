@@ -12,7 +12,7 @@
 2. **Deleted the two old migrations.** They described the old single-table design; there's no
    production data, so we start clean with **one `init` migration that you generate** (Section 3.3).
 3. **Seed script** `packages/database/prisma/seed.ts` — idempotent; creates workspace *Synapse Demo*
-   with `owner@synapse.dev` (OWNER) and `member@synapse.dev` (MEMBER), password `Synapse!2026`.
+   with `owner@synapse.test` (OWNER) and `member@synapse.test` (MEMBER). Password = `SEED_DEMO_PASSWORD` from `.env`, or a random one printed by the seed.
    Refuses to run with `NODE_ENV=production`. Wired via `prisma.config.ts → migrations.seed`,
    so `pnpm db:reset` re-seeds automatically.
 4. **API adapted:**
@@ -82,8 +82,8 @@ pnpm db:seed
 ```
 Expect:
 ```
-  ✔ OWNER  owner@synapse.dev
-  ✔ MEMBER member@synapse.dev
+  ✔ OWNER  owner@synapse.test
+  ✔ MEMBER member@synapse.test
   ✔ workspace "Synapse Demo" (synapse-demo)
 ```
 Run it a **second time** — same output, no errors (that's idempotency).
