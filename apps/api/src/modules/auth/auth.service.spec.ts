@@ -1,4 +1,8 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Prisma, Session, User, WorkspaceRole } from '@prisma/client';
 
@@ -6,6 +10,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { REFRESH_REUSE_GRACE_MS } from './auth.constants';
 import { AuthService } from './auth.service';
 import { PasswordService } from './password.service';
+import { SignupPolicyService } from './signup-policy.service';
 import { TokenService } from './token.service';
 
 const NOW = new Date('2026-10-12T10:00:00Z');
@@ -65,12 +70,15 @@ describe('AuthService', () => {
     hashToken: jest.fn((t: string) => `h:${t}`),
   };
 
+  const signupPolicy = { assertAllowed: jest.fn() };
+
   const client = { userAgent: 'jest', ipAddress: '127.0.0.1' };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     jest.useFakeTimers({ now: NOW });
     refreshCounter = 0;
+    signupPolicy.assertAllowed.mockResolvedValue(undefined);
     prisma.$transaction.mockImplementation(
       (fn: (tx: typeof prisma) => unknown) => fn(prisma),
     );
@@ -85,6 +93,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: PasswordService, useValue: passwords },
         { provide: TokenService, useValue: tokens },
+        { provide: SignupPolicyService, useValue: signupPolicy },
       ],
     }).compile();
 
@@ -157,6 +166,24 @@ describe('AuthService', () => {
           client,
         ),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('creates nothing when the signup policy rejects the email (invite-only)', async () => {
+      signupPolicy.assertAllowed.mockRejectedValue(
+        new ForbiddenException('invite_only'),
+      );
+
+      await expect(
+        service.signup(
+          { email: 'stranger@example.com', password: 'long-enough-pass' },
+          client,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(signupPolicy.assertAllowed).toHaveBeenCalledWith(
+        'stranger@example.com',
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.session.create).not.toHaveBeenCalled();
     });
   });
 

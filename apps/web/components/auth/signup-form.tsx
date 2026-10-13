@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";
 
@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
-import { authApi } from "@/lib/auth";
+import { authApi, INVITE_ONLY_MESSAGE } from "@/lib/auth";
+import { safeNextPath } from "@/lib/redirect";
 import { ME_QUERY_KEY } from "@/hooks/use-me";
 
 /** Must match the API's SignupDto (MinLength 10). */
@@ -20,12 +21,15 @@ export const MIN_PASSWORD_LENGTH = 10;
 
 export function SignupForm() {
   const router = useRouter();
+  const params = useSearchParams();
+  const next = params.get("next");
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inviteOnly, setInviteOnly] = useState(false);
 
   const passwordTooShort =
     password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
@@ -35,6 +39,7 @@ export function SignupForm() {
     if (password.length < MIN_PASSWORD_LENGTH) return;
     setPending(true);
     setError(null);
+    setInviteOnly(false);
     try {
       await authApi.signup({
         email,
@@ -42,16 +47,20 @@ export function SignupForm() {
         name: name.trim() || undefined,
       });
       await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-      router.replace("/workspaces");
+      router.replace(safeNextPath(next));
     } catch (e) {
+      const blocked = e instanceof ApiError && e.status === 403;
+      setInviteOnly(blocked);
       setError(
-        e instanceof ApiError && e.status === 409
-          ? "An account with this email already exists. Sign in instead."
-          : e instanceof ApiError && e.status === 429
-            ? "Too many attempts. Wait a minute and try again."
-            : e instanceof ApiError
-              ? e.message
-              : "Something went wrong. Please try again.",
+        blocked
+          ? INVITE_ONLY_MESSAGE
+          : e instanceof ApiError && e.status === 409
+            ? "An account with this email already exists. Sign in instead."
+            : e instanceof ApiError && e.status === 429
+              ? "Too many attempts. Wait a minute and try again."
+              : e instanceof ApiError
+                ? e.message
+                : "Something went wrong. Please try again.",
       );
       setPending(false);
     }
@@ -64,7 +73,7 @@ export function SignupForm() {
           Create your account
         </h1>
         <p className="text-sm text-muted-foreground">
-          You&apos;ll get a workspace to connect your repositories.
+          Synapse is in private beta. Use the email your invitation was sent to.
         </p>
       </div>
 
@@ -75,7 +84,17 @@ export function SignupForm() {
         {error && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden />
-            <span>{error}</span>
+            <div className="flex flex-col gap-1.5">
+              <span>{error}</span>
+              {inviteOnly && (
+                <Link
+                  href="/#access"
+                  className="w-fit font-medium text-foreground underline underline-offset-4"
+                >
+                  Join the waitlist
+                </Link>
+              )}
+            </div>
           </Alert>
         )}
         <div className="flex flex-col gap-2">
@@ -136,7 +155,7 @@ export function SignupForm() {
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
         <Link
-          href="/login"
+          href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
           className="text-foreground underline-offset-4 hover:underline"
         >
           Sign in

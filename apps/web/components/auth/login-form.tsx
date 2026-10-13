@@ -102,7 +102,11 @@ export function LoginForm() {
       <p className="text-center text-sm text-muted-foreground">
         New to Synapse?{" "}
         <Link
-          href="/signup"
+          href={
+            params.get("next")
+              ? `/signup?next=${encodeURIComponent(params.get("next") ?? "")}`
+              : "/signup"
+          }
           className="text-foreground underline-offset-4 hover:underline"
         >
           Create an account

@@ -71,6 +71,7 @@ export class GithubAuthService {
         });
         user = existing;
       } else {
+        await this.auth.assertSignupAllowed(email);
         user = await this.createUser(
           email,
           ghUser.name ?? ghUser.login,

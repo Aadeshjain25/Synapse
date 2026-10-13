@@ -33,6 +33,13 @@ export const validationSchema = Joi.object({
     .default(900),
   REFRESH_TOKEN_TTL_DAYS: Joi.number().integer().min(1).max(90).default(30),
 
+  // Access control (Part 7c). Invite-only launch: SIGNUPS_OPEN=false.
+  SIGNUPS_OPEN: Joi.string().valid('true', 'false').default('true'),
+  SIGNUP_ALLOWLIST: Joi.string().allow('').optional(),
+
+  // Hosting (Part 7d). Proxy hops in front of the API (Render/Vercel = 1).
+  TRUST_PROXY: Joi.number().integer().min(0).max(5).default(0),
+
   // GitHub App (Part 5). All optional: without them GitHub routes return 503.
   API_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })

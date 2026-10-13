@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { AuthProvider, User, WorkspaceRole } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
@@ -41,6 +45,7 @@ describe('GithubAuthService', () => {
   };
   const auth = {
     startSessionFor: jest.fn().mockResolvedValue({ accessToken: 'at' }),
+    assertSignupAllowed: jest.fn(),
   };
   const service = new GithubAuthService(
     prisma as unknown as PrismaService,
@@ -51,6 +56,7 @@ describe('GithubAuthService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    auth.assertSignupAllowed.mockResolvedValue(undefined);
     prisma.$transaction.mockImplementation(
       (fn: (tx: typeof prisma) => unknown) => fn(prisma),
     );
@@ -139,6 +145,26 @@ describe('GithubAuthService', () => {
       data: { memberships: { create: { role: WorkspaceRole } } };
     };
     expect(ws.data.memberships.create.role).toBe(WorkspaceRole.OWNER);
+  });
+
+  it('does not create an account for a new GitHub user when signups are invite-only', async () => {
+    prisma.authIdentity.findUnique.mockResolvedValue(null);
+    github.getUserEmails.mockResolvedValue([
+      { email: 'stranger@example.com', primary: true, verified: true },
+    ]);
+    prisma.user.findUnique.mockResolvedValue(null);
+    auth.assertSignupAllowed.mockRejectedValue(
+      new ForbiddenException('invite_only'),
+    );
+
+    await expect(service.login('gho_x', client)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(auth.assertSignupAllowed).toHaveBeenCalledWith(
+      'stranger@example.com',
+    );
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(auth.startSessionFor).not.toHaveBeenCalled();
   });
 
   it('refuses GitHub accounts without any verified email', async () => {

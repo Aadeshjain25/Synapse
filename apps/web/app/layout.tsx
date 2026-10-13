@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+
+import { SITE } from "@/lib/site";
 
 import { Providers } from "./providers";
 import "./globals.css";
@@ -14,9 +16,26 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Synapse", template: "%s · Synapse" },
-  description:
-    "Ask your codebase anything. Get answers with the exact files and lines as evidence.",
+  metadataBase: new URL(SITE.url),
+  title: { default: `Synapse — ${SITE.tagline}`, template: "%s · Synapse" },
+  description: SITE.description,
+  applicationName: SITE.name,
+  openGraph: {
+    type: "website",
+    siteName: SITE.name,
+    title: SITE.tagline,
+    description: SITE.description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE.tagline,
+    description: SITE.description,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#09090b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({

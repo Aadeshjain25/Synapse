@@ -4,6 +4,10 @@ export interface AuthConfig {
   refreshTtlDays: number;
   /** Send cookies only over HTTPS. On in production, off on http://localhost. */
   cookieSecure: boolean;
+  /** false = invite-only: only allow-listed emails or people with a pending invitation can sign up. */
+  signupsOpen: boolean;
+  /** Lower-cased emails ("a@b.com") and domains ("@acme.com") that may always sign up. */
+  signupAllowlist: string[];
 }
 
 export default (): { auth: AuthConfig } => ({
@@ -15,5 +19,10 @@ export default (): { auth: AuthConfig } => ({
     ),
     refreshTtlDays: parseInt(process.env.REFRESH_TOKEN_TTL_DAYS ?? '30', 10),
     cookieSecure: process.env.NODE_ENV === 'production',
+    signupsOpen: process.env.SIGNUPS_OPEN !== 'false',
+    signupAllowlist: (process.env.SIGNUP_ALLOWLIST ?? '')
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
   },
 });

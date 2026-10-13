@@ -10,6 +10,8 @@ const makeService = (overrides: Partial<AuthConfig> = {}) => {
     accessTtlSeconds: 900,
     refreshTtlDays: 30,
     cookieSecure: false,
+    signupsOpen: true,
+    signupAllowlist: [],
     ...overrides,
   };
   const config = { getOrThrow: () => auth } as unknown as ConfigService;

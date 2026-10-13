@@ -3,8 +3,8 @@
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { AppHeader } from "@/components/app/app-header";
 import { FullScreenLoader } from "@/components/app/full-screen-loader";
+import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
 
@@ -16,13 +16,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isPending && me === null) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      // Keep the query string too, e.g. /invite?token=… must survive sign-in.
+      const next = `${pathname}${window.location.search}`;
+      router.replace(`/login?next=${encodeURIComponent(next)}`);
     }
   }, [isPending, me, pathname, router]);
 
   if (isError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+        <LogoMark className="size-10 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">
           Can&apos;t reach the Synapse API. Is it running?
         </p>
@@ -35,10 +38,5 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   if (isPending || !me) return <FullScreenLoader />;
 
-  return (
-    <div className="min-h-screen">
-      <AppHeader me={me} />
-      <main className="mx-auto max-w-6xl px-6 py-10">{children}</main>
-    </div>
-  );
+  return <>{children}</>;
 }

@@ -19,6 +19,7 @@ import type {
 } from './dto/auth-response.dto';
 import type { LoginDto, SignupDto } from './dto/signup.dto';
 import { PasswordService } from './password.service';
+import { SignupPolicyService } from './signup-policy.service';
 import { TokenService } from './token.service';
 
 /** Result of any flow that logs a user in: response body + the raw refresh token for the cookie. */
@@ -37,10 +38,17 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
+    private readonly signupPolicy: SignupPolicyService,
   ) {}
+
+  /** Throws 403 invite_only when new accounts are closed for this email. */
+  assertSignupAllowed(email: string): Promise<void> {
+    return this.signupPolicy.assertAllowed(email);
+  }
 
   /** Create a user, their personal workspace (as OWNER) and a first session — atomically. */
   async signup(dto: SignupDto, client: ClientInfo): Promise<IssuedSession> {
+    await this.signupPolicy.assertAllowed(dto.email);
     const passwordHash = await this.passwords.hash(dto.password);
     const displayName = dto.name ?? dto.email.split('@')[0];
 

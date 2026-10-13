@@ -37,6 +37,9 @@ export const authApi = {
 /** Browser URL that starts "Sign in with GitHub" (the API redirects to GitHub). */
 export const GITHUB_LOGIN_URL = "/api/v1/auth/github/login";
 
+export const INVITE_ONLY_MESSAGE =
+  "Synapse is invite-only right now. Join the waitlist and we'll let you in, or use the email your invitation was sent to.";
+
 /** Friendly text for ?error=… codes the API puts on redirects back to /login. */
 export function loginErrorMessage(code: string | null): string | null {
   if (!code) return null;
@@ -49,6 +52,12 @@ export function loginErrorMessage(code: string | null): string | null {
       return "That sign-in link expired. Please try again.";
     case "conflict":
       return "An account with this email already exists. Sign in with your password.";
+    case "email_exists_unverified":
+      return "An account with this email already exists. Sign in with your password — you can link GitHub afterwards.";
+    case "no_verified_email":
+      return "Your GitHub account has no verified email address. Verify one on GitHub and try again.";
+    case "invite_only":
+      return INVITE_ONLY_MESSAGE;
     default:
       return "GitHub sign-in didn't work. Please try again.";
   }
