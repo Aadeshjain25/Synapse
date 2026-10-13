@@ -1,0 +1,47 @@
+# Render Blueprint for the Synapse API (https://render.com/docs/blueprint-spec).
+# The web app deploys to Vercel; see docs/deploy.md for the whole setup.
+services:
+  - type: web
+    name: synapse-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter api build
+    # Free instances have no pre-deploy step, so migrations run right before boot.
+    # `prisma migrate deploy` only applies pending migrations and is safe to repeat.
+    startCommand: pnpm db:deploy && node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "2" # Render's load balancer + the Vercel proxy
+      - key: SIGNUPS_OPEN
+        value: "false" # invite-only soft launch
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Set these in the Render dashboard (never commit them):
+      - key: DATABASE_URL # Neon pooled connection string, ?sslmode=require
+        sync: false
+      - key: WEB_URL # https://<your-web>.vercel.app or your domain
+        sync: false
+      - key: API_URL # SAME as WEB_URL: OAuth callbacks go through the web proxy
+        sync: false
+      - key: SIGNUP_ALLOWLIST
+        sync: false
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_PRIVATE_KEY # PEM with newlines as \n
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false

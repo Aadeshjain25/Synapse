@@ -13,6 +13,7 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { GithubModule } from './modules/github/github.module';
 import { HealthModule } from './modules/health/health.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
+import { WaitlistModule } from './modules/waitlist/waitlist.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 
 @Module({
@@ -33,6 +34,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     GithubModule,
     RepositoriesModule,
     HealthModule,
+    WaitlistModule,
   ],
   providers: [
     // Order matters: rate-limit first, then authenticate.

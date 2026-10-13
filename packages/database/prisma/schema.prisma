@@ -296,3 +296,21 @@ model Scan {
   @@index([status])
   @@map("scans")
 }
+
+/// Landing-page waitlist / design-partner requests. Not linked to users on purpose.
+model WaitlistEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Lower-cased. Re-submitting the form updates the existing row.
+  email     String   @unique
+  name      String?
+  company   String?
+  role      String?
+  teamSize  String?  @map("team_size")
+  message   String?
+  /// Where the form was submitted from (e.g. "landing", "design-partner").
+  source    String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("waitlist_entries")
+}

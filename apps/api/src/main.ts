@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from './app.module';
@@ -9,8 +10,16 @@ import type { AppConfig } from './config/app.config';
 
 async function bootstrap(): Promise<void> {
   // rawBody: GitHub webhook signatures are computed over the exact bytes received.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
-  const { port, webUrl } = app.get(ConfigService).getOrThrow<AppConfig>('app');
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+  const { port, webUrl, trustProxy } = app
+    .get(ConfigService)
+    .getOrThrow<AppConfig>('app');
+
+  // Behind Render / the Vercel proxy the client IP is in X-Forwarded-For.
+  // Without this every request shares the proxy's IP — and its rate limit.
+  if (trustProxy > 0) app.set('trust proxy', trustProxy);
 
   configureApp(app, webUrl);
 
