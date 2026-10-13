@@ -1,18 +1,84 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/#how", label: "How it works" },
-  { href: "/#product", label: "Product" },
-  { href: "/#security", label: "Security" },
-  { href: "/#access", label: "Early access" },
+  { id: "how", label: "How it works" },
+  { id: "product", label: "Product" },
+  { id: "security", label: "Security" },
+  { id: "access", label: "Early access" },
 ];
 
+/**
+ * Which landing section is under the middle of the viewport. Sections that
+ * aren't on the page (e.g. on /privacy) are simply never active.
+ */
+function useActiveSection() {
+  const [active, setActive] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sections = LINKS.map((l) => document.getElementById(l.id)).filter(
+      (el): el is HTMLElement => !!el,
+    );
+    if (!sections.length) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActive(entry.target.id);
+        }
+      },
+      // A thin band across the middle of the screen decides what's "current".
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+    sections.forEach((s) => io.observe(s));
+
+    // Back at the hero → nothing highlighted.
+    const onScroll = () => {
+      const first = sections[0];
+      if (first && first.getBoundingClientRect().top > window.innerHeight / 2) {
+        setActive(null);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      io.disconnect();
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  return active;
+}
+
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return scrolled;
+}
+
 export function SiteHeader() {
+  const active = useActiveSection();
+  const scrolled = useScrolled();
+
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-800/70 bg-background/70 backdrop-blur-md">
+    <header
+      className={cn(
+        "sticky top-0 z-40 border-b transition-colors duration-300",
+        scrolled
+          ? "border-zinc-800/70 bg-background/70 backdrop-blur-xl backdrop-saturate-150"
+          : "border-transparent bg-transparent",
+      )}
+    >
       <nav
         aria-label="Main"
         className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-6"
@@ -20,16 +86,32 @@ export function SiteHeader() {
         <Link href="/" aria-label="Synapse home">
           <Logo />
         </Link>
-        <div className="hidden gap-8 text-sm text-muted-foreground md:flex">
-          {LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="transition-colors hover:text-foreground"
-            >
-              {link.label}
-            </Link>
-          ))}
+        <div className="hidden items-center gap-1 rounded-full border border-white/[0.06] bg-white/[0.03] p-1 text-sm backdrop-blur md:flex">
+          {LINKS.map((link) => {
+            const isActive = active === link.id;
+            return (
+              <Link
+                key={link.id}
+                href={`/#${link.id}`}
+                aria-current={isActive ? "true" : undefined}
+                className={cn(
+                  "relative rounded-full px-3.5 py-1.5 transition-colors duration-300",
+                  isActive
+                    ? "bg-white/[0.08] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {link.label}
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute inset-x-3 -bottom-[5px] h-px bg-gradient-to-r from-transparent via-brand to-transparent transition-opacity duration-300",
+                    isActive ? "opacity-100" : "opacity-0",
+                  )}
+                />
+              </Link>
+            );
+          })}
         </div>
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm" className="h-9 px-3.5">

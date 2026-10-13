@@ -1,5 +1,6 @@
 import { Activity, Eye, LayoutGrid, ShieldCheck } from "lucide-react";
 
+import { Reveal } from "./reveal";
 import { SectionHeading } from "./section-heading";
 
 const ITEMS = [
@@ -38,14 +39,21 @@ export function Security() {
         title="Built for code you can't afford to leak."
       />
       <div className="mt-14 grid gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-        {ITEMS.map(({ icon: Icon, title, body }) => (
-          <div key={title} className="border-t border-input pt-5">
-            <Icon className="size-[22px] text-zinc-200" aria-hidden />
+        {ITEMS.map(({ icon: Icon, title, body }, i) => (
+          <Reveal
+            key={title}
+            delay={i * 90}
+            className="group border-t border-input pt-5 transition-colors hover:border-brand/60"
+          >
+            <Icon
+              className="size-[22px] text-zinc-200 transition-colors group-hover:text-brand"
+              aria-hidden
+            />
             <h3 className="mt-4 text-[17px] font-semibold">{title}</h3>
             <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted-foreground">
               {body}
             </p>
-          </div>
+          </Reveal>
         ))}
       </div>
     </section>

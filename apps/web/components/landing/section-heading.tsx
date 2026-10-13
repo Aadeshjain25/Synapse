@@ -1,3 +1,5 @@
+import { Reveal } from "./reveal";
+
 export function SectionHeading({
   eyebrow,
   title,
@@ -8,7 +10,7 @@ export function SectionHeading({
   id: string;
 }) {
   return (
-    <div className="flex flex-col gap-3.5">
+    <Reveal className="flex flex-col gap-3.5">
       <p className="font-mono text-[13px] tracking-[0.04em] text-brand">
         {eyebrow}
       </p>
@@ -18,6 +20,6 @@ export function SectionHeading({
       >
         {title}
       </h2>
-    </div>
+    </Reveal>
   );
 }

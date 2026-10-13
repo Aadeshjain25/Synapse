@@ -14,13 +14,51 @@ type Phase = "typing" | "tracing" | "answer" | "reset";
 
 const ROUTES = DEMO_QUESTIONS.map((q) => q.clusters);
 
+const HEADLINE = [
+  { text: "Ask your codebase anything.", muted: false },
+  { text: "Get answers with receipts.", muted: true },
+];
+
+/** Shared "glass" surface for the floating hero UI. */
+const glass =
+  "border border-white/10 bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_80px_-30px_rgba(0,0,0,0.9)] backdrop-blur-xl backdrop-saturate-150";
+
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Headline words rise in one after another on load. */
+function AnimatedHeadline() {
+  let index = 0;
+  return (
+    <h1 className="text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] sm:text-6xl lg:text-[56px]">
+      {HEADLINE.map((line) => (
+        <span
+          key={line.text}
+          className={cn("block", line.muted && "text-zinc-500")}
+        >
+          {line.text.split(" ").map((word) => {
+            const delay = 120 + index++ * 70;
+            return (
+              <span
+                key={`${word}-${delay}`}
+                className="inline-block animate-[word-in_.8s_cubic-bezier(.2,.7,.2,1)_both]"
+                style={{ animationDelay: `${delay}ms` }}
+              >
+                {word}&nbsp;
+              </span>
+            );
+          })}
+        </span>
+      ))}
+    </h1>
+  );
 }
 
 export function Hero() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const graphRef = useRef<NeuralGraph | null>(null);
+  const [ready, setReady] = useState(false);
   const [q, setQ] = useState(0);
   const [phase, setPhase] = useState<Phase>("typing");
   const [typed, setTyped] = useState("");
@@ -36,9 +74,9 @@ export function Hero() {
         try {
           graphRef.current = createNeuralGraph(canvas, {
             routes: ROUTES,
-            still: prefersReducedMotion(),
+            calm: prefersReducedMotion(),
           });
-          if (prefersReducedMotion()) graphRef.current.trace(0, true);
+          setReady(true);
         } catch {
           graphRef.current = null; // No WebGL: the gradient backdrop stays.
         }
@@ -53,12 +91,6 @@ export function Hero() {
 
   // The ask → trace → answer loop.
   useEffect(() => {
-    if (prefersReducedMotion()) {
-      setTyped(DEMO_QUESTIONS[0]!.q);
-      setPhase("answer");
-      return;
-    }
-
     let timer: ReturnType<typeof setTimeout>;
     let alive = true;
     const later = (fn: () => void, ms: number) => {
@@ -89,7 +121,7 @@ export function Hero() {
             }, 1800);
           }, 450);
       };
-      later(typeNext, 700);
+      later(typeNext, 1200);
     };
     run(0);
 
@@ -105,48 +137,54 @@ export function Hero() {
     <section
       id="top"
       aria-label="Ask Synapse demo"
-      className="relative overflow-hidden border-b border-zinc-900 lg:min-h-[800px]"
+      className="relative overflow-hidden border-b border-zinc-900 lg:min-h-[calc(100vh-4rem)]"
     >
       <div
         aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(ellipse_50%_60%_at_72%_45%,rgba(139,92,246,0.16),transparent_70%),radial-gradient(ellipse_30%_40%_at_85%_70%,rgba(34,211,238,0.08),transparent_70%)]"
+        className="absolute inset-0 hidden bg-[radial-gradient(ellipse_50%_60%_at_72%_45%,rgba(139,92,246,0.16),transparent_70%)] lg:block"
       />
       <div
         aria-hidden
-        className="absolute inset-x-0 top-0 h-[400px] lg:inset-0 lg:h-auto"
+        className={cn(
+          "absolute inset-x-0 top-0 h-[420px] transition-opacity duration-[1500ms] lg:inset-0 lg:h-auto",
+          ready ? "opacity-100" : "opacity-0",
+        )}
       >
         <canvas ref={canvasRef} className="absolute inset-0 block size-full" />
       </div>
+      {/* Legibility: darken behind the copy, fade into the page below. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_70%_at_18%_45%,rgba(9,9,11,0.92)_0%,rgba(9,9,11,0.55)_45%,transparent_75%)]"
+        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_55%_70%_at_15%_50%,rgba(9,9,11,0.9)_0%,rgba(9,9,11,0.5)_45%,transparent_75%)] lg:block"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-[300px] h-[120px] bg-gradient-to-b from-transparent to-background lg:hidden"
       />
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-background"
       />
 
-      <div className="relative z-10 mx-auto max-w-6xl px-6 pt-[330px] pb-10 sm:pt-[380px] lg:pt-28 lg:pb-0">
-        <div className="max-w-[640px]">
-          <div className="inline-flex items-center gap-2.5 rounded-full border bg-card/70 py-1.5 pr-3 pl-2.5 text-[13px] text-zinc-300 backdrop-blur">
-            <span className="relative flex size-2">
-              <span className="absolute inset-0 animate-ping rounded-full bg-brand" />
-              <span className="relative size-2 rounded-full bg-brand" />
-            </span>
-            Private beta · design partners wanted
-          </div>
+      <div className="relative z-10 mx-auto max-w-6xl px-6 pt-[360px] pb-10 sm:pt-[400px] lg:flex lg:min-h-[calc(100vh-4rem)] lg:items-center lg:pt-0 lg:pb-24">
+        <div className="max-w-[720px]">
+          <AnimatedHeadline />
 
-          <h1 className="mt-7 text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] text-balance sm:text-6xl lg:text-[58px]">
-            Ask your codebase anything.{" "}
-            <span className="text-zinc-500">Get answers with receipts.</span>
-          </h1>
-
-          <p className="mt-6 max-w-[520px] text-lg leading-relaxed text-muted-foreground">
+          <p
+            className="mt-6 max-w-[520px] animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-lg leading-relaxed text-muted-foreground"
+            style={{ animationDelay: "750ms" }}
+          >
             Synapse maps your repositories into a living graph and answers
             engineering questions with the exact files and lines as evidence.
           </p>
 
-          <div className="mt-9 flex max-w-[560px] items-center gap-3 rounded-[14px] border border-input bg-card/90 py-2 pr-2 pl-4 shadow-[0_0_0_4px_rgba(139,92,246,0.06),0_20px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur">
+          <div
+            className={cn(
+              "mt-9 flex max-w-[560px] animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-3 rounded-2xl py-2 pr-2 pl-4",
+              glass,
+            )}
+            style={{ animationDelay: "900ms" }}
+          >
             <Sparkles className="size-[18px] shrink-0 text-brand" aria-hidden />
             <div
               role="status"
@@ -158,19 +196,22 @@ export function Hero() {
                 <span className="ml-0.5 inline-block h-[18px] w-0.5 animate-[caret_1s_steps(1)_infinite] bg-brand align-[-3px]" />
               )}
             </div>
-            <span className="flex h-10 shrink-0 items-center gap-2 rounded-[9px] border border-input bg-secondary px-3.5 text-sm font-medium text-zinc-200">
+            <span className="flex h-10 shrink-0 items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.06] px-3.5 text-sm font-medium text-zinc-200">
               Ask
               <CornerDownLeft className="size-3 text-zinc-500" aria-hidden />
             </span>
           </div>
 
-          <div className="mt-3.5 flex items-center gap-2">
+          <div
+            className="mt-3.5 flex animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-2"
+            style={{ animationDelay: "1000ms" }}
+          >
             {DEMO_QUESTIONS.map((item, i) => (
               <span
                 key={item.q}
                 className={cn(
-                  "h-[3px] w-[18px] rounded-full transition-colors",
-                  i === q ? "bg-brand" : "bg-zinc-700",
+                  "h-[3px] rounded-full transition-all duration-500",
+                  i === q ? "w-7 bg-brand" : "w-[18px] bg-zinc-700",
                 )}
               />
             ))}
@@ -179,38 +220,56 @@ export function Hero() {
             </span>
           </div>
 
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button asChild size="lg" className="h-12 px-5 font-semibold">
+          <div
+            className="mt-9 flex animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3 sm:flex-row sm:items-center"
+            style={{ animationDelay: "1100ms" }}
+          >
+            <Button
+              asChild
+              size="lg"
+              className="group h-12 px-5 font-semibold shadow-[0_0_40px_-8px_rgba(139,92,246,0.6)]"
+            >
               <Link href="#access">
                 Request early access
-                <ArrowRight aria-hidden />
+                <ArrowRight
+                  aria-hidden
+                  className="transition-transform group-hover:translate-x-0.5"
+                />
               </Link>
             </Button>
             <Button
               asChild
               size="lg"
               variant="outline"
-              className="h-12 bg-background/60 px-5"
+              className={cn("h-12 px-5 hover:bg-white/[0.08]", glass)}
             >
               <Link href="#how">See how it works</Link>
             </Button>
           </div>
-          <p className="mt-5 text-[13px] text-zinc-500">
+          <p
+            className="mt-5 animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-[13px] text-zinc-500"
+            style={{ animationDelay: "1200ms" }}
+          >
             Read-only GitHub App · Your code never trains models
           </p>
         </div>
       </div>
 
-      <div className="relative z-20 mx-auto max-w-6xl px-6 pb-16 lg:absolute lg:right-[max(0px,calc((100%-72rem)/2))] lg:bottom-[72px] lg:w-[488px] lg:p-0 lg:pr-6">
+      <div className="relative z-20 mx-auto max-w-6xl px-6 pb-16 lg:absolute lg:right-[max(0px,calc((100%-72rem)/2))] lg:bottom-[9vh] lg:w-[488px] lg:p-0 lg:pr-6">
         <div className="min-h-[340px] lg:min-h-0" aria-live="polite">
           {phase === "tracing" && (
-            <div className="flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-3 rounded-[14px] border bg-card/90 px-4 py-3.5 text-sm text-zinc-300 backdrop-blur">
+            <div
+              className={cn(
+                "flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-3 rounded-2xl px-4 py-3.5 text-sm text-zinc-200",
+                glass,
+              )}
+            >
               <span className="relative flex size-2.5 shrink-0">
                 <span className="absolute inset-0 animate-ping rounded-full bg-brand" />
                 <span className="relative size-2.5 rounded-full bg-brand" />
               </span>
               Tracing the code graph
-              <span className="ml-auto font-mono text-xs text-zinc-500">
+              <span className="ml-auto font-mono text-xs text-zinc-400">
                 {demo.route}
               </span>
             </div>
@@ -218,10 +277,11 @@ export function Hero() {
           {phase === "answer" && (
             <AnswerCard
               key={q}
+              glass
               answer={demo.a}
               meta={demo.meta}
               cites={demo.cites}
-              className="animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both]"
+              className="animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both]"
             />
           )}
         </div>
