@@ -156,7 +156,7 @@ export class GithubCallbacksController {
         secure: this.auth.cookieSecure,
         accessTtlSeconds: issued.expiresIn,
       });
-      return res.redirect(`${this.webUrl}/`);
+      return res.redirect(`${this.webUrl}/workspaces`);
     } catch (error) {
       this.logger.warn(`GitHub login failed: ${String(error)}`);
       return res.redirect(`${this.webUrl}/login?error=${errorCode(error)}`);
