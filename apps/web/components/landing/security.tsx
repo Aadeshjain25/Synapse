@@ -36,20 +36,28 @@ export function Security() {
       <SectionHeading
         id="security-h"
         eyebrow="SECURITY"
-        title="Built for code you can't afford to leak."
+        title="Built for code you can't afford"
+        accent="to leak."
       />
       <div className="mt-14 grid gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         {ITEMS.map(({ icon: Icon, title, body }, i) => (
           <Reveal
             key={title}
             delay={i * 90}
-            className="group border-t border-input pt-5 transition-colors hover:border-brand/60"
+            className="group rounded-2xl border border-white/[0.06] bg-white/[0.02] p-6 backdrop-blur-sm transition-colors duration-300 hover:border-brand/40"
           >
-            <Icon
-              className="size-[22px] text-zinc-200 transition-colors group-hover:text-brand"
-              aria-hidden
-            />
-            <h3 className="mt-4 text-[17px] font-semibold">{title}</h3>
+            <span className="flex size-11 items-center justify-center rounded-xl border border-white/[0.08] bg-gradient-to-b from-white/[0.08] to-transparent">
+              <Icon
+                className="size-5 text-zinc-200 transition-colors group-hover:text-brand"
+                style={{
+                  animation: `float-y 4s ease-in-out ${i * 0.5}s infinite`,
+                }}
+                aria-hidden
+              />
+            </span>
+            <h3 className="mt-5 font-display text-[17px] font-semibold">
+              {title}
+            </h3>
             <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted-foreground">
               {body}
             </p>

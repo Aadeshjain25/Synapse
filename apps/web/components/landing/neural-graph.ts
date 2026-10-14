@@ -9,7 +9,8 @@
  * - When a question is "asked", a path lights up between two lobes — the route
  *   the answer takes through the code.
  * - The camera orbits slowly, follows the pointer, and dollies in as the page
- *   scrolls. Bloom makes the activity glow.
+ *   scrolls. Each neuron draws its own soft round halo (no post-processing:
+ *   cheaper on laptops, and no blocky bloom artefacts).
  *
  * Plain three.js, no React. Loaded with a dynamic import so it never touches
  * the server bundle or blocks first paint.
@@ -25,14 +26,9 @@ import {
   Points,
   Scene,
   ShaderMaterial,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
 export interface NeuralGraph {
   /** Light up the path for question `index` (lobes from `routes`). */
@@ -104,19 +100,23 @@ void main() {
   float depth = -mv.z;
   vColor = aColor;
   vAlpha = aAlpha * clamp(1.25 - (depth - 12.0) / 16.0, 0.2, 1.0);
-  gl_PointSize = aSize * uPR * (300.0 / depth);
+  // Sprites are drawn larger than the dot so the halo has room to fade out.
+  gl_PointSize = min(aSize * uPR * (560.0 / depth), 96.0);
   gl_Position = projectionMatrix * mv;
 }`;
 
 const POINT_FRAG = /* glsl */ `
 varying vec3 vColor; varying float vAlpha;
 void main() {
-  vec2 c = gl_PointCoord - 0.5; float d = length(c);
-  if (d > 0.5) discard;
-  float glow = pow(1.0 - d * 2.0, 2.4);
-  float core = smoothstep(0.14, 0.0, d);
-  vec3 col = vColor * glow + vec3(1.0) * core * 0.85;
-  gl_FragColor = vec4(col, (glow * 0.8 + core) * vAlpha);
+  // Round by construction: everything fades to exactly 0 before the sprite edge.
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  if (d >= 1.0) discard;
+  float halo = exp(-d * d * 7.0) * (1.0 - d);
+  float body = exp(-d * d * 60.0);
+  float core = exp(-d * d * 260.0);
+  vec3 col = vColor * (halo * 0.55 + body) + vec3(1.0) * core * 0.9;
+  gl_FragColor = vec4(col, (halo * 0.6 + body + core) * vAlpha);
+  #include <colorspace_fragment>
 }`;
 
 const LINE_VERT = /* glsl */ `
@@ -131,7 +131,10 @@ void main() {
 
 const LINE_FRAG = /* glsl */ `
 varying vec3 vColor; varying float vAlpha;
-void main() { gl_FragColor = vec4(vColor, vAlpha); }`;
+void main() {
+  gl_FragColor = vec4(vColor, vAlpha);
+  #include <colorspace_fragment>
+}`;
 
 /** Deterministic PRNG so the network looks the same on every visit. */
 function mulberry32(seed: number) {
@@ -151,7 +154,7 @@ export function createNeuralGraph(
   const host = canvas.parentElement ?? canvas;
   const speed = calm ? 0.4 : 1;
 
-  // ── renderer + post-processing ────────────────────────────────────────
+  // ── renderer ─────────────────────────────────────────────────────────
   const renderer = new WebGLRenderer({
     canvas,
     antialias: true,
@@ -159,21 +162,13 @@ export function createNeuralGraph(
   });
   const pr = Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(pr);
-  // The composer's OutputPass converts to sRGB once more, so hand it the
-  // background in linear space or the page's #09090b comes out grey.
-  renderer.setClearColor(new Color(BACKGROUND).convertSRGBToLinear(), 1);
+  renderer.setClearColor(BACKGROUND, 1);
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(45, 1, 0.1, 120);
   camera.position.set(0, 0, 18);
   const group = new Group();
   scene.add(group);
-
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.85, 0.45, 0.3);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
 
   const rnd = mulberry32(7);
   const gauss = () => {
@@ -575,22 +570,17 @@ export function createNeuralGraph(
     camera.lookAt(0, 0, 0);
     dust.rotation.y = rotY * 0.25;
 
-    composer.render();
+    renderer.render(scene, camera);
   };
 
   const resize = () => {
     const w = host.clientWidth || 1;
     const h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
-    composer.setSize(w, h);
-    bloom.resolution.set(w / 2, h / 2);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     wide = w > 900;
     group.position.set(wide ? 4.8 : 0, wide ? 0.2 : 0.3, 0);
-    // Small screens: softer bloom, or the glow washes over the whole canvas.
-    bloom.strength = wide ? 0.85 : 0.55;
-    bloom.radius = wide ? 0.45 : 0.25;
   };
 
   let raf = 0;
@@ -652,7 +642,6 @@ export function createNeuralGraph(
       window.removeEventListener("scroll", onScroll);
       for (const g of [nGeo, eGeo, sGeo, dGeo]) g.dispose();
       for (const m of [nMat, eMat, sMat, dMat]) m.dispose();
-      composer.dispose();
       renderer.dispose();
     },
   };

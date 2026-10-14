@@ -55,20 +55,34 @@ function useActiveSection() {
   return active;
 }
 
-function useScrolled() {
-  const [scrolled, setScrolled] = useState(false);
+/** Whether the page has scrolled, and how far through it we are (0–1). */
+function useScroll() {
+  const [state, setState] = useState({ scrolled: false, progress: 0 });
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        setState({
+          scrolled: window.scrollY > 8,
+          progress: max > 0 ? Math.min(1, window.scrollY / max) : 0,
+        });
+      });
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
-  return scrolled;
+  return state;
 }
 
 export function SiteHeader() {
   const active = useActiveSection();
-  const scrolled = useScrolled();
+  const { scrolled, progress } = useScroll();
 
   return (
     <header
@@ -122,6 +136,11 @@ export function SiteHeader() {
           </Button>
         </div>
       </nav>
+      <div
+        aria-hidden
+        className="absolute bottom-[-1px] left-0 h-px origin-left bg-gradient-to-r from-brand via-cyan-400 to-brand"
+        style={{ width: "100%", transform: `scaleX(${progress})` }}
+      />
     </header>
   );
 }

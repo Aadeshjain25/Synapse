@@ -2,13 +2,13 @@ import { CodeReceipt } from "@/components/answer/code-receipt";
 import { Reveal } from "./reveal";
 import { SectionHeading } from "./section-heading";
 import { SpotlightCard } from "./spotlight-card";
+import { surface } from "./surface";
 
-const card =
-  "flex min-w-0 flex-col gap-3.5 rounded-2xl border bg-[#0f0f11] p-7 transition-colors hover:border-zinc-700";
+const card = `${surface} flex min-w-0 flex-col gap-3.5 p-7`;
 
 function Tag({ children }: { children: string }) {
   return (
-    <span className="rounded-full border border-input px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+    <span className="rounded-full border border-brand/30 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand">
       {children}
     </span>
   );
@@ -24,25 +24,26 @@ export function Features() {
       <SectionHeading
         id="product-h"
         eyebrow="PRODUCT"
-        title="Context your team usually keeps in its head."
+        title="Context your team usually keeps"
+        accent="in its head."
       />
       <div className="mt-14 grid gap-4 md:grid-cols-3">
         <Reveal delay={0} className="md:col-span-2">
           <SpotlightCard className={`${card} h-full`}>
-            <h3 className="text-[22px] font-semibold tracking-tight">
+            <h3 className="font-display text-[22px] font-semibold tracking-tight">
               Answers with receipts
             </h3>
             <p className="max-w-[520px] text-[15px] leading-relaxed text-muted-foreground">
               Every claim is backed by a file and a line range. When Synapse
               can&apos;t find evidence, it says so instead of guessing.
             </p>
-            <CodeReceipt className="mt-2.5" />
+            <CodeReceipt className="mt-2.5" animated />
           </SpotlightCard>
         </Reveal>
 
         <Reveal delay={90}>
           <SpotlightCard className={`${card} h-full`}>
-            <h3 className="text-xl font-semibold tracking-tight">
+            <h3 className="font-display text-xl font-semibold tracking-tight">
               Living repo map
             </h3>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
@@ -59,7 +60,14 @@ export function Features() {
                 <path d="M40 40 L120 70 L200 35 M120 70 L150 120 L240 110 M40 40 L60 115 L150 120 M200 35 L240 110" />
               </g>
               <circle cx="40" cy="40" r="7" fill="#8b5cf6" />
-              <circle cx="120" cy="70" r="9" fill="#fafafa" />
+              <circle cx="120" cy="70" r="9" fill="#fafafa">
+                <animate
+                  attributeName="r"
+                  values="9;11;9"
+                  dur="2.4s"
+                  repeatCount="indefinite"
+                />
+              </circle>
               <circle cx="200" cy="35" r="6" fill="#22d3ee" />
               <circle cx="150" cy="120" r="7" fill="#34d399" />
               <circle cx="60" cy="115" r="5" fill="#a78bfa" />
@@ -71,7 +79,7 @@ export function Features() {
         <Reveal delay={180}>
           <SpotlightCard className={`${card} h-full`}>
             <div className="flex items-center gap-2.5">
-              <h3 className="text-xl font-semibold tracking-tight">
+              <h3 className="font-display text-xl font-semibold tracking-tight">
                 Change impact
               </h3>
               <Tag>NEXT</Tag>
@@ -85,7 +93,7 @@ export function Features() {
 
         <Reveal delay={270}>
           <SpotlightCard className={`${card} h-full`}>
-            <h3 className="text-xl font-semibold tracking-tight">
+            <h3 className="font-display text-xl font-semibold tracking-tight">
               Onboarding on day one
             </h3>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
@@ -98,7 +106,7 @@ export function Features() {
         <Reveal delay={360}>
           <SpotlightCard className={`${card} h-full`}>
             <div className="flex items-center gap-2.5">
-              <h3 className="text-xl font-semibold tracking-tight">
+              <h3 className="font-display text-xl font-semibold tracking-tight">
                 DevOps signals
               </h3>
               <Tag>ROADMAP</Tag>

@@ -14,9 +14,13 @@ type Phase = "typing" | "tracing" | "answer" | "reset";
 
 const ROUTES = DEMO_QUESTIONS.map((q) => q.clusters);
 
-const HEADLINE = [
-  { text: "Ask your codebase anything.", muted: false },
-  { text: "Get answers with receipts.", muted: true },
+/** Headline words; `accent` words use the serif italic gradient. */
+const HEADLINE: { text: string; muted?: boolean; accent?: boolean }[][] = [
+  [{ text: "Ask your codebase anything." }],
+  [
+    { text: "Get answers with", muted: true },
+    { text: "receipts.", accent: true },
+  ],
 ];
 
 /** Shared "glass" surface for the floating hero UI. */
@@ -31,24 +35,33 @@ function prefersReducedMotion() {
 function AnimatedHeadline() {
   let index = 0;
   return (
-    <h1 className="text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] sm:text-6xl lg:text-[56px]">
-      {HEADLINE.map((line) => (
-        <span
-          key={line.text}
-          className={cn("block", line.muted && "text-zinc-500")}
-        >
-          {line.text.split(" ").map((word) => {
-            const delay = 120 + index++ * 70;
-            return (
-              <span
-                key={`${word}-${delay}`}
-                className="inline-block animate-[word-in_.8s_cubic-bezier(.2,.7,.2,1)_both]"
-                style={{ animationDelay: `${delay}ms` }}
-              >
-                {word}&nbsp;
-              </span>
-            );
-          })}
+    <h1 className="font-display text-[46px] leading-[1.0] font-semibold tracking-[-0.045em] sm:text-[64px] lg:text-[66px]">
+      {HEADLINE.map((line, li) => (
+        <span key={li} className="block">
+          {line.flatMap((part) =>
+            part.text.split(" ").map((word) => {
+              const delay = 120 + index++ * 70;
+              return (
+                <span
+                  key={`${word}-${delay}`}
+                  className={cn(
+                    "inline-block animate-[word-in_.8s_cubic-bezier(.2,.7,.2,1)_both]",
+                    part.muted && "text-zinc-500",
+                  )}
+                  style={{ animationDelay: `${delay}ms` }}
+                >
+                  {part.accent ? (
+                    <span className="accent-serif text-[1.08em] tracking-normal">
+                      {word}
+                    </span>
+                  ) : (
+                    word
+                  )}
+                  &nbsp;
+                </span>
+              );
+            }),
+          )}
         </span>
       ))}
     </h1>
@@ -147,7 +160,7 @@ export function Hero() {
         aria-hidden
         className={cn(
           "absolute inset-x-0 top-0 h-[420px] transition-opacity duration-[1500ms] lg:inset-0 lg:h-auto",
-          ready ? "opacity-100" : "opacity-0",
+          ready ? "opacity-80" : "opacity-0",
         )}
       >
         <canvas ref={canvasRef} className="absolute inset-0 block size-full" />
