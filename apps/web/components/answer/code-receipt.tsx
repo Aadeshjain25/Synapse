@@ -2,7 +2,14 @@ import { DEMO_CODE } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
 /** A cited code excerpt with the cited lines highlighted. */
-export function CodeReceipt({ className }: { className?: string }) {
+export function CodeReceipt({
+  className,
+  animated = false,
+}: {
+  className?: string;
+  /** Highlight the cited lines with a sweep when an ancestor Reveal shows. */
+  animated?: boolean;
+}) {
   const dir = DEMO_CODE.path.slice(0, DEMO_CODE.path.lastIndexOf("/") + 1);
   const file = DEMO_CODE.path.slice(dir.length);
   return (
@@ -23,17 +30,21 @@ export function CodeReceipt({ className }: { className?: string }) {
         {DEMO_CODE.lines.map((line) => (
           <div
             key={line.n}
-            className={cn(
-              "flex min-w-max pr-4 leading-[22px]",
-              "hot" in line &&
-                line.hot &&
-                "bg-brand/[0.12] shadow-[inset_2px_0_0_var(--brand)]",
-            )}
+            className="relative flex min-w-max pr-4 leading-[22px]"
           >
-            <span className="w-11 shrink-0 pr-3.5 text-right text-zinc-600 select-none">
+            {"hot" in line && line.hot && (
+              <span
+                aria-hidden
+                data-static={!animated}
+                className="sweep absolute inset-0 bg-brand/[0.14] shadow-[inset_2px_0_0_var(--brand)]"
+              />
+            )}
+            <span className="relative w-11 shrink-0 pr-3.5 text-right text-zinc-600 select-none">
               {line.n}
             </span>
-            <span className="whitespace-pre text-zinc-300">{line.t}</span>
+            <span className="relative whitespace-pre text-zinc-300">
+              {line.t}
+            </span>
           </div>
         ))}
       </div>

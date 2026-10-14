@@ -14,6 +14,21 @@ const geistMono = localFont({
   src: "./fonts/GeistMonoVF.woff",
   variable: "--font-geist-mono",
 });
+/** Display face for big headings (OFL, from Fontsource). */
+const bricolage = localFont({
+  src: "./fonts/BricolageGrotesqueVF.woff2",
+  variable: "--font-bricolage",
+  weight: "200 800",
+});
+/** Serif italic accent for a word or two in headlines (OFL, from Fontsource). */
+const instrumentSerif = localFont({
+  src: [
+    { path: "./fonts/InstrumentSerif-Regular.woff2", style: "normal" },
+    { path: "./fonts/InstrumentSerif-Italic.woff2", style: "italic" },
+  ],
+  weight: "400",
+  variable: "--font-instrument-serif",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -43,7 +58,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="dark">
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} ${bricolage.variable} ${instrumentSerif.variable}`}
+      >
         <Providers>{children}</Providers>
       </body>
     </html>

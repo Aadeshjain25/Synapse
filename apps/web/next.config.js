@@ -6,11 +6,21 @@
  *
  * API_INTERNAL_URL = where the Next.js server can reach the API (no trailing slash).
  */
+import { fileURLToPath } from "node:url";
+
 const apiUrl = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
+
+/**
+ * The monorepo root. Pinned so Next.js doesn't guess it from a stray lockfile
+ * higher up the disk (e.g. C:\Users\<you>\yarn.lock).
+ */
+const monorepoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  turbopack: { root: monorepoRoot },
+  outputFileTracingRoot: monorepoRoot,
   async headers() {
     return [
       {
