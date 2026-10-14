@@ -7,7 +7,9 @@ services:
     plan: free
     region: singapore
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter api build
+    # --prod=false: NODE_ENV=production is also set at build time, which would
+    # make pnpm skip devDependencies (Nest CLI, TypeScript) and break the build.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter api build
     # Free instances have no pre-deploy step, so migrations run right before boot.
     # `prisma migrate deploy` only applies pending migrations and is safe to repeat.
     startCommand: pnpm db:deploy && node apps/api/dist/main.js
