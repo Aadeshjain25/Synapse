@@ -8,6 +8,8 @@ about it with citations.
 
 > Status: Phase 1 (Foundation) complete — private beta, invite-only. See [`docs/baseline.md`](docs/baseline.md).
 
+**Live:** [asksynapse.in](https://asksynapse.in) · Security reports: [`/.well-known/security.txt`](https://asksynapse.in/.well-known/security.txt)
+
 ## Architecture
 
 ```mermaid
