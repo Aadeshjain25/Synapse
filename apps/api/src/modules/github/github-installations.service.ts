@@ -167,15 +167,14 @@ export class GithubInstallationsService {
       );
     }
 
-    const scanIds: string[] = [];
-    const connected = await this.prisma.$transaction(async (tx) => {
-      const connected: Repository[] = [];
-      for (const id of dto.githubRepoIds) {
+    // One batch for every repository, then one insert for all their scans.
+    const connected = await this.prisma.$transaction(
+      dto.githubRepoIds.map((id) => {
         const data = this.toRepositoryData(
           byId.get(id) as GithubRepo,
           installation.id,
         );
-        const repository = await tx.repository.upsert({
+        return this.prisma.repository.upsert({
           where: {
             workspaceId_githubRepoId: {
               workspaceId: membership.workspaceId,
@@ -189,21 +188,19 @@ export class GithubInstallationsService {
           },
           update: data,
         });
-        const scan = await tx.scan.create({
-          data: {
-            repositoryId: repository.id,
-            branch: repository.defaultBranch,
-            status: ScanStatus.QUEUED,
-            trigger: ScanTrigger.MANUAL,
-            requestedById: membership.userId,
-          },
-        });
-        scanIds.push(scan.id);
-        connected.push(repository);
-      }
-      return connected;
+      }),
+    );
+    const scans = await this.prisma.scan.createManyAndReturn({
+      data: connected.map((repository) => ({
+        repositoryId: repository.id,
+        branch: repository.defaultBranch,
+        status: ScanStatus.QUEUED,
+        trigger: ScanTrigger.MANUAL,
+        requestedById: membership.userId,
+      })),
+      select: { id: true },
     });
-    for (const scanId of scanIds) await this.scans.enqueue(scanId);
+    await Promise.all(scans.map((scan) => this.scans.enqueue(scan.id)));
     return connected;
   }
 

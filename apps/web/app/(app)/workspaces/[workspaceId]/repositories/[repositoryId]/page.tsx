@@ -2,12 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  useParams,
-  usePathname,
-  useRouter,
-  useSearchParams,
-} from "next/navigation";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -22,6 +17,7 @@ import {
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/app/empty-state";
+import { SlowHint } from "@/components/app/slow-hint";
 import { ExploreProvider } from "@/components/explore/explore-context";
 import { FileStory } from "@/components/explore/file-story";
 import { FileTree } from "@/components/explore/file-tree";
@@ -268,7 +264,6 @@ function StartHere({
 function ExploreView() {
   const { workspaceId, canAdmin } = useWorkspace();
   const { repositoryId } = useParams<{ repositoryId: string }>();
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const queryClient = useQueryClient();
@@ -283,7 +278,8 @@ function ExploreView() {
       if (value === null) search.delete(key);
       else search.set(key, value);
     }
-    router.replace(`${pathname}?${search.toString()}`, { scroll: false });
+    // Shallow URL update: no server round trip, so a click shows up instantly.
+    window.history.replaceState(null, "", `${pathname}?${search.toString()}`);
   };
   const openFile = (path: string) => setParams({ file: path, tab: null });
 
@@ -303,11 +299,21 @@ function ExploreView() {
     queryFn: () => exploreApi.files(workspaceId, repositoryId),
     enabled: !!scanId,
   });
+  const storyQuery = (path: string) => ({
+    queryKey: [...exploreKeys.file(repositoryId, path), scanId],
+    queryFn: () => exploreApi.file(workspaceId, repositoryId, path),
+    staleTime: 60_000,
+  });
+  // Start loading a file's story as soon as the pointer rests on it.
+  const prefetchFile = (path: string) => {
+    if (scanId) void queryClient.prefetchQuery(storyQuery(path));
+  };
   const story = useQuery({
     queryKey: [...exploreKeys.file(repositoryId, selected ?? ""), scanId],
     queryFn: () =>
       exploreApi.file(workspaceId, repositoryId, selected as string),
     enabled: !!scanId && !!selected,
+    staleTime: 60_000,
   });
 
   const scanNow = useMutation({
@@ -503,6 +509,7 @@ function ExploreView() {
                     nodes={tree}
                     selected={selected}
                     onSelect={openFile}
+                    onPreview={prefetchFile}
                     expandAll={!!filter.trim()}
                   />
                 )}
@@ -517,9 +524,14 @@ function ExploreView() {
                 <StartHere files={files.data ?? []} onOpen={openFile} />
               ) : story.isPending ? (
                 <div className="flex flex-col gap-3 p-5">
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                    Loading {selected.slice(selected.lastIndexOf("/") + 1)}…
+                  </p>
                   <Skeleton className="h-5 w-72" />
                   <Skeleton className="h-24 w-full" />
                   <Skeleton className="h-24 w-full" />
+                  <SlowHint active />
                 </div>
               ) : story.isError ? (
                 <p className="p-5 text-sm text-destructive">

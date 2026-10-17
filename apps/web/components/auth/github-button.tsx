@@ -1,4 +1,7 @@
-import { Github } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { Github, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { GITHUB_LOGIN_URL } from "@/lib/auth";
@@ -9,11 +12,25 @@ export function GithubButton({
 }: {
   label?: string;
 }) {
+  const [pending, setPending] = useState(false);
   return (
-    <Button asChild variant="outline" size="lg" className="w-full">
-      <a href={GITHUB_LOGIN_URL}>
-        <Github aria-hidden />
-        {label}
+    <Button
+      asChild
+      variant="outline"
+      size="lg"
+      className="w-full gap-2.5 border-white/15 bg-white/[0.03] font-medium hover:bg-white/[0.08] [&_svg]:size-[18px]"
+    >
+      <a
+        href={GITHUB_LOGIN_URL}
+        onClick={() => setPending(true)}
+        aria-busy={pending}
+      >
+        {pending ? (
+          <Loader2 className="animate-spin" aria-hidden />
+        ) : (
+          <Github aria-hidden strokeWidth={2.25} />
+        )}
+        {pending ? "Opening GitHub…" : label}
       </a>
     </Button>
   );
@@ -21,7 +38,7 @@ export function GithubButton({
 
 export function OrDivider() {
   return (
-    <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
+    <div className="flex items-center gap-3 font-mono text-[11px] tracking-widest text-muted-foreground">
       <span className="h-px flex-1 bg-border" />
       OR
       <span className="h-px flex-1 bg-border" />

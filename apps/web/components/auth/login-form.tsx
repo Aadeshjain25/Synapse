@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";
 
+import { startNavigationProgress } from "@/components/app/navigation-progress";
+import { SlowHint } from "@/components/app/slow-hint";
 import { GithubButton, OrDivider } from "@/components/auth/github-button";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -34,6 +36,7 @@ export function LoginForm() {
     try {
       await authApi.login({ email, password });
       await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+      startNavigationProgress();
       router.replace(safeNextPath(params.get("next")));
     } catch (e) {
       setError(
@@ -97,6 +100,7 @@ export function LoginForm() {
           {pending && <Loader2 className="animate-spin" aria-hidden />}
           Sign in
         </Button>
+        <SlowHint active={pending} />
       </form>
 
       <p className="text-center text-sm text-muted-foreground">

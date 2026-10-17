@@ -29,6 +29,19 @@ describe('findApiCalls', () => {
     ).toEqual(['repeat:axios.get']);
   });
 
+  it('treats queries batched in one $transaction as a single round trip', () => {
+    expect(
+      hits(`async function f(ids, rows) {
+        await this.prisma.$transaction(ids.map((id) => this.prisma.user.upsert({ where: { id } })));
+        await this.prisma.$transaction([
+          this.prisma.link.deleteMany({}),
+          ...rows.map((r) => this.prisma.row.create({ data: r })),
+        ]);
+        for (const id of ids) { await this.prisma.$transaction([this.prisma.user.delete({ where: { id } })]); }
+      }`),
+    ).toEqual(['loop:prisma.user.delete']);
+  });
+
   it('ignores ordinary calls and single requests', () => {
     expect(
       hits(`async function f(items) {

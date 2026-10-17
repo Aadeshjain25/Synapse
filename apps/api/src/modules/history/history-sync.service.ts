@@ -17,6 +17,7 @@ import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
 import { GithubApiError, GithubApiService } from '../github/github-api.service';
 import {
   extractDecisions,
+  type DecisionDraft,
   linkedIssueNumbers,
   revertedNumber,
 } from './decisions';
@@ -279,29 +280,50 @@ export class HistorySyncService implements OnApplicationBootstrap {
       });
     }
 
-    for (const number of linkedIssueNumbers(
+    // Linked issues: fetch them together, then save them in one batch.
+    const numbers = linkedIssueNumbers(
       `${pull.title}\n${pull.body ?? ''}`,
       repo.fullName,
-    ).slice(0, HISTORY_LIMITS.issuesPerPull)) {
-      const issue = await this.optional<GhIssue>(
-        installationId,
-        `${base(repo)}/issues/${number}`,
+    ).slice(0, HISTORY_LIMITS.issuesPerPull);
+    const issues = (
+      await Promise.all(
+        numbers.map((number) =>
+          this.optional<GhIssue>(
+            installationId,
+            `${base(repo)}/issues/${number}`,
+          ),
+        ),
+      )
+    ).filter((issue): issue is GhIssue => !!issue && !issue.pull_request);
+    if (issues.length) {
+      const syncedAt = new Date();
+      const rows = await this.prisma.$transaction(
+        issues.map((issue) => {
+          const issueData = {
+            title: issue.title.slice(0, 1000),
+            body: issue.body,
+            state: issue.state,
+            htmlUrl: issue.html_url,
+            syncedAt,
+          };
+          return this.prisma.issueRef.upsert({
+            where: {
+              repositoryId_number: {
+                repositoryId: repo.id,
+                number: issue.number,
+              },
+            },
+            create: {
+              repositoryId: repo.id,
+              number: issue.number,
+              ...issueData,
+            },
+            update: issueData,
+          });
+        }),
       );
-      if (!issue || issue.pull_request) continue;
-      const issueData = {
-        title: issue.title.slice(0, 1000),
-        body: issue.body,
-        state: issue.state,
-        htmlUrl: issue.html_url,
-        syncedAt: new Date(),
-      };
-      const row = await this.prisma.issueRef.upsert({
-        where: { repositoryId_number: { repositoryId: repo.id, number } },
-        create: { repositoryId: repo.id, number, ...issueData },
-        update: issueData,
-      });
       await this.prisma.pullRequestIssue.createMany({
-        data: [{ pullRequestId: pr.id, issueId: row.id }],
+        data: rows.map((row) => ({ pullRequestId: pr.id, issueId: row.id })),
         skipDuplicates: true,
       });
     }
@@ -349,7 +371,10 @@ export class HistorySyncService implements OnApplicationBootstrap {
     );
     const seen = new Set<string>();
 
-    let created = 0;
+    // Decide what to do with each draft first, then write it all at once.
+    const refresh: { id: string; draft: DecisionDraft }[] = [];
+    const create: { draft: DecisionDraft; reviewCommentId: string | null }[] =
+      [];
     for (const draft of drafts) {
       const reviewCommentId = draft.githubCommentId
         ? (commentId.get(draft.githubCommentId) ?? null)
@@ -358,42 +383,45 @@ export class HistorySyncService implements OnApplicationBootstrap {
       if (seen.has(key)) continue;
       seen.add(key);
       const current = byKey.get(key);
-      if (current) {
-        // Refresh suggestions with the latest rules; never touch what a human decided.
-        if (current.status === DecisionStatus.CANDIDATE) {
-          await this.prisma.$transaction([
-            this.prisma.decisionLink.deleteMany({
-              where: { decisionId: current.id },
-            }),
-            this.prisma.decision.update({
-              where: { id: current.id },
-              data: {
-                summary: draft.summary,
-                rationale: draft.rationale,
-                sourceUrl: draft.sourceUrl,
-                links: { create: draft.links },
-              },
-            }),
-          ]);
-        }
-        continue;
-      }
-      await this.prisma.decision.create({
-        data: {
-          repositoryId,
-          pullRequestId,
-          reviewCommentId,
-          source: draft.source,
-          status: DecisionStatus.CANDIDATE,
-          summary: draft.summary,
-          rationale: draft.rationale,
-          sourceUrl: draft.sourceUrl,
-          links: { create: draft.links },
-        },
-      });
-      created++;
+      // Refresh suggestions with the latest rules; never touch what a human decided.
+      if (current?.status === DecisionStatus.CANDIDATE)
+        refresh.push({ id: current.id, draft });
+      else if (!current) create.push({ draft, reviewCommentId });
     }
-    return created;
+    if (!refresh.length && !create.length) return 0;
+
+    await this.prisma.$transaction([
+      this.prisma.decisionLink.deleteMany({
+        where: { decisionId: { in: refresh.map((r) => r.id) } },
+      }),
+      ...refresh.map(({ id, draft }) =>
+        this.prisma.decision.update({
+          where: { id },
+          data: {
+            summary: draft.summary,
+            rationale: draft.rationale,
+            sourceUrl: draft.sourceUrl,
+            links: { create: draft.links },
+          },
+        }),
+      ),
+      ...create.map(({ draft, reviewCommentId }) =>
+        this.prisma.decision.create({
+          data: {
+            repositoryId,
+            pullRequestId,
+            reviewCommentId,
+            source: draft.source,
+            status: DecisionStatus.CANDIDATE,
+            summary: draft.summary,
+            rationale: draft.rationale,
+            sourceUrl: draft.sourceUrl,
+            links: { create: draft.links },
+          },
+        }),
+      ),
+    ]);
+    return create.length;
   }
 
   // ─── helpers ────────────────────────────────────────────────────────────

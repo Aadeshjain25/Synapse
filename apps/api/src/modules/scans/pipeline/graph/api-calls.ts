@@ -107,6 +107,12 @@ export function classifyCall(call: ts.CallExpression): string | null {
   return null;
 }
 
+/** `prisma.$transaction(...)` / `tx.$transaction(...)` */
+function isTransaction(call: ts.CallExpression): boolean {
+  const parts = chain(call.expression);
+  return !!parts && parts[parts.length - 1] === '$transaction';
+}
+
 /**
  * Static checks for wasteful API/database calls inside one function body:
  *  - a call inside a loop or an iterating callback (N+1: one call per item);
@@ -141,6 +147,14 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
       loop = true;
     }
 
+    // prisma.$transaction([...items.map((i) => prisma.x.upsert(...))]) sends
+    // the queries as one batch, so the per-item callbacks aren't an N+1.
+    if (ts.isCallExpression(node) && isTransaction(node)) {
+      visit(node.expression, loop);
+      for (const arg of node.arguments) visitBatch(arg, loop);
+      return;
+    }
+
     if (ts.isCallExpression(node)) {
       const callee = classifyCall(node);
       if (callee) {
@@ -168,6 +182,24 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
     }
     ts.forEachChild(node, (child) => visit(child, loop));
   };
+  const visitBatch = (node: ts.Node, inLoop: boolean): void => {
+    if (ts.isArrayLiteralExpression(node)) {
+      for (const el of node.elements)
+        visitBatch(ts.isSpreadElement(el) ? el.expression : el, inLoop);
+      return;
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ITERATING_METHODS.has(node.expression.name.text)
+    ) {
+      visit(node.expression, inLoop);
+      for (const arg of node.arguments) visit(arg, inLoop);
+      return;
+    }
+    visit(node, inLoop);
+  };
+
   visit(body, false);
 
   for (const entry of seen.values()) {

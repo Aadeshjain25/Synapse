@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
+import { AppBackdrop } from "@/components/app/app-backdrop";
 import { FullScreenLoader } from "@/components/app/full-screen-loader";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -38,5 +39,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   if (isPending || !me) return <FullScreenLoader />;
 
-  return <>{children}</>;
+  return (
+    <>
+      <AppBackdrop />
+      {children}
+    </>
+  );
 }
