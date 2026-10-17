@@ -1,0 +1,356 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { FindingConfidence, PullRequestState, Scan } from '@prisma/client';
+
+import { PrismaService } from '../../core/database/prisma.service';
+import { ScansService, toScanDto } from '../scans/scans.service';
+import type {
+  CallerDto,
+  DecisionDto,
+  ExploreFileDto,
+  ExploreOverviewDto,
+  FileStoryDto,
+  FindingDto,
+  FindingsQueryDto,
+} from './explore.dto';
+
+const RANK: Record<FindingConfidence, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+
+/**
+ * Read side of Phase 2: everything the Explore page shows, from the newest
+ * successful scan (graph + findings) and the repository's history (PRs,
+ * decisions). Every method is scoped to the caller's workspace.
+ */
+@Injectable()
+export class ExploreService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scans: ScansService,
+  ) {}
+
+  async overview(
+    workspaceId: string,
+    repositoryId: string,
+  ): Promise<ExploreOverviewDto> {
+    const repo = await this.repository(workspaceId, repositoryId);
+    const [scan, latest, pullRequests, decisions] = await Promise.all([
+      this.scans.latestSucceeded(repositoryId),
+      this.prisma.scan.findFirst({
+        where: { repositoryId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.pullRequest.count({ where: { repositoryId } }),
+      this.prisma.decision.count({
+        where: { repositoryId, status: { not: 'REJECTED' } },
+      }),
+    ]);
+    const findings = scan
+      ? await this.prisma.finding.groupBy({
+          by: ['type'],
+          where: { scanId: scan.id },
+          _count: { _all: true },
+        })
+      : [];
+    return {
+      scan: scan ? toScanDto(scan) : null,
+      latest: latest ? toScanDto(latest) : null,
+      findings: Object.fromEntries(
+        findings.map((f) => [f.type, f._count._all]),
+      ),
+      pullRequests,
+      decisions,
+      historySyncedAt: repo.historySyncedAt,
+      historySyncError: repo.historySyncError,
+    };
+  }
+
+  async files(
+    workspaceId: string,
+    repositoryId: string,
+  ): Promise<ExploreFileDto[]> {
+    const scan = await this.scanFor(workspaceId, repositoryId);
+    if (!scan) return [];
+    const [files, symbols, findings] = await Promise.all([
+      this.prisma.sourceFile.findMany({
+        where: { scanId: scan.id },
+        select: { id: true, path: true, language: true, loc: true },
+        orderBy: { path: 'asc' },
+      }),
+      this.prisma.codeSymbol.groupBy({
+        by: ['fileId'],
+        where: { scanId: scan.id },
+        _count: { _all: true },
+      }),
+      this.prisma.finding.groupBy({
+        by: ['fileId'],
+        where: { scanId: scan.id },
+        _count: { _all: true },
+      }),
+    ]);
+    const symbolCount = new Map(symbols.map((s) => [s.fileId, s._count._all]));
+    const findingCount = new Map(
+      findings.map((f) => [f.fileId, f._count._all]),
+    );
+    return files.map((f) => ({
+      path: f.path,
+      language: f.language,
+      loc: f.loc,
+      symbols: symbolCount.get(f.id) ?? 0,
+      findings: findingCount.get(f.id) ?? 0,
+    }));
+  }
+
+  async file(
+    workspaceId: string,
+    repositoryId: string,
+    path: string,
+  ): Promise<FileStoryDto> {
+    const scan = await this.scanFor(workspaceId, repositoryId);
+    if (!scan)
+      throw new NotFoundException(
+        'This repository has no successful scan yet.',
+      );
+    const file = await this.prisma.sourceFile.findUnique({
+      where: { scanId_path: { scanId: scan.id, path } },
+    });
+    if (!file)
+      throw new NotFoundException('File not found in the latest scan.');
+
+    const symbols = await this.prisma.codeSymbol.findMany({
+      where: { fileId: file.id },
+      orderBy: { startLine: 'asc' },
+    });
+    const ids = symbols.map((s) => s.id);
+    const [
+      incoming,
+      outgoing,
+      imports,
+      importedBy,
+      findings,
+      symbolCount,
+      findingCount,
+    ] = await Promise.all([
+      this.prisma.symbolEdge.findMany({
+        where: { toSymbolId: { in: ids } },
+        include: {
+          fromSymbol: { include: { file: { select: { path: true } } } },
+        },
+      }),
+      this.prisma.symbolEdge.groupBy({
+        by: ['fromSymbolId'],
+        where: { fromSymbolId: { in: ids } },
+        _count: { _all: true },
+      }),
+      this.prisma.fileImport.findMany({
+        where: { fromFileId: file.id },
+        include: { toFile: { select: { path: true } } },
+      }),
+      this.prisma.fileImport.findMany({
+        where: { toFileId: file.id },
+        include: { fromFile: { select: { path: true } } },
+      }),
+      this.findingsWhere({ scanId: scan.id, fileId: file.id }),
+      this.prisma.codeSymbol.count({ where: { fileId: file.id } }),
+      this.prisma.finding.count({ where: { fileId: file.id } }),
+    ]);
+
+    const byId = new Map(symbols.map((s) => [s.id, s]));
+    const usedBy = new Map<string, Set<string>>();
+    for (const edge of incoming) {
+      const set = usedBy.get(edge.toSymbolId) ?? new Set<string>();
+      set.add(edge.fromSymbolId);
+      usedBy.set(edge.toSymbolId, set);
+    }
+    const uses = new Map(outgoing.map((o) => [o.fromSymbolId, o._count._all]));
+    const callers: CallerDto[] = incoming
+      .filter((e) => e.fromSymbol.fileId !== file.id)
+      .map((e) => ({
+        symbol: e.fromSymbol.qualifiedName,
+        path: e.fromSymbol.file.path,
+        line: e.line ?? e.fromSymbol.startLine,
+        kind: e.kind,
+        target: byId.get(e.toSymbolId)?.qualifiedName ?? '',
+      }))
+      .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line)
+      .slice(0, 50);
+
+    const history = await this.history(repositoryId, path);
+
+    return {
+      file: {
+        path: file.path,
+        language: file.language,
+        loc: file.loc,
+        symbols: symbolCount,
+        findings: findingCount,
+      },
+      symbols: symbols.map((s) => ({
+        id: s.id,
+        name: s.name,
+        qualifiedName: s.qualifiedName,
+        kind: s.kind,
+        startLine: s.startLine,
+        endLine: s.endLine,
+        exported: s.exported,
+        usedBy: usedBy.get(s.id)?.size ?? 0,
+        uses: uses.get(s.id) ?? 0,
+      })),
+      usedBy: callers,
+      imports: imports.map((i) => i.toFile.path).sort(),
+      importedBy: importedBy.map((i) => i.fromFile.path).sort(),
+      findings,
+      ...history,
+    };
+  }
+
+  async findings(
+    workspaceId: string,
+    repositoryId: string,
+    query: FindingsQueryDto,
+  ): Promise<FindingDto[]> {
+    const scan = await this.scanFor(workspaceId, repositoryId);
+    if (!scan) return [];
+    return this.findingsWhere({
+      scanId: scan.id,
+      ...(query.type ? { type: query.type } : {}),
+      ...(query.confidence ? { confidence: query.confidence } : {}),
+    });
+  }
+
+  // ─── internals ──────────────────────────────────────────────────────────
+
+  private async findingsWhere(where: {
+    scanId: string;
+    fileId?: string;
+    type?: FindingDto['type'];
+    confidence?: FindingDto['confidence'];
+  }): Promise<FindingDto[]> {
+    const rows = await this.prisma.finding.findMany({
+      where,
+      include: {
+        file: { select: { path: true } },
+        symbol: { select: { qualifiedName: true, startLine: true } },
+        relatedSymbol: {
+          select: { startLine: true, file: { select: { path: true } } },
+        },
+      },
+      take: 500,
+    });
+    return rows
+      .map((f) => ({
+        id: f.id,
+        type: f.type,
+        confidence: f.confidence,
+        message: f.message,
+        path: f.file?.path ?? null,
+        // API-call findings point at the call itself, not the function start.
+        line: detailLine(f.details) ?? f.symbol?.startLine ?? null,
+        symbol: f.symbol?.qualifiedName ?? null,
+        similarity: f.similarity,
+        relatedPath: f.relatedSymbol?.file.path ?? null,
+        relatedLine: f.relatedSymbol?.startLine ?? null,
+      }))
+      .sort(
+        (a, b) =>
+          RANK[a.confidence] - RANK[b.confidence] ||
+          (a.path ?? '').localeCompare(b.path ?? '') ||
+          (a.line ?? 0) - (b.line ?? 0),
+      );
+  }
+
+  /** Decisions, owners and recent PRs for one path (survive rescans). */
+  private async history(repositoryId: string, path: string) {
+    const [links, touched] = await Promise.all([
+      this.prisma.decisionLink.findMany({
+        where: {
+          path,
+          decision: { repositoryId, status: { not: 'REJECTED' } },
+        },
+        include: {
+          decision: { include: { pullRequest: { select: { number: true } } } },
+        },
+        take: 50,
+      }),
+      this.prisma.pullRequestFile.findMany({
+        where: { repositoryId, path },
+        include: { pullRequest: true },
+        take: 200,
+      }),
+    ]);
+
+    const sorted = [...links].sort(
+      (a, b) =>
+        // Confirmed first, then newest.
+        Number(b.decision.status === 'CONFIRMED') -
+          Number(a.decision.status === 'CONFIRMED') ||
+        b.decision.createdAt.getTime() - a.decision.createdAt.getTime(),
+    );
+    const decisions: DecisionDto[] = sorted.map((l) => ({
+      id: l.decision.id,
+      summary: l.decision.summary,
+      rationale: l.decision.rationale,
+      source: l.decision.source,
+      status: l.decision.status,
+      startLine: l.startLine,
+      endLine: l.endLine,
+      pullRequest: l.decision.pullRequest?.number ?? null,
+      url: l.decision.sourceUrl,
+    }));
+
+    const prs = touched
+      .map((t) => t.pullRequest)
+      .sort(
+        (a, b) =>
+          (b.mergedAt ?? b.githubCreatedAt).getTime() -
+          (a.mergedAt ?? a.githubCreatedAt).getTime(),
+      );
+    const counts = new Map<string, number>();
+    for (const pr of prs) {
+      if (
+        pr.state === PullRequestState.MERGED &&
+        pr.authorLogin &&
+        !pr.authorLogin.endsWith('[bot]')
+      ) {
+        counts.set(pr.authorLogin, (counts.get(pr.authorLogin) ?? 0) + 1);
+      }
+    }
+    return {
+      decisions,
+      owners: [...counts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([login, pullRequests]) => ({ login, pullRequests })),
+      pullRequests: prs.slice(0, 15).map((pr) => ({
+        number: pr.number,
+        title: pr.title,
+        state: pr.state,
+        author: pr.authorLogin,
+        mergedAt: pr.mergedAt,
+        url: pr.htmlUrl,
+      })),
+    };
+  }
+
+  private async repository(workspaceId: string, repositoryId: string) {
+    const repo = await this.prisma.repository.findFirst({
+      where: { id: repositoryId, workspaceId },
+    });
+    if (!repo) throw new NotFoundException('Repository not found.');
+    return repo;
+  }
+
+  private async scanFor(
+    workspaceId: string,
+    repositoryId: string,
+  ): Promise<Scan | null> {
+    await this.repository(workspaceId, repositoryId);
+    return this.scans.latestSucceeded(repositoryId);
+  }
+}
+
+function detailLine(details: unknown): number | null {
+  if (details && typeof details === 'object' && 'line' in details) {
+    const line = (details as { line: unknown }).line;
+    return typeof line === 'number' ? line : null;
+  }
+  return null;
+}

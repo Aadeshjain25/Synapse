@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useDeferredValue, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   keepPreviousData,
@@ -151,10 +152,13 @@ function RepositoryRow({
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-mono text-sm">
+            <Link
+              href={`/workspaces/${repo.workspaceId}/repositories/${repo.id}`}
+              className="truncate font-mono text-sm hover:underline"
+            >
               <span className="text-muted-foreground">{repo.owner}/</span>
               <span className="font-medium">{repo.name}</span>
-            </span>
+            </Link>
             {repo.visibility !== "PUBLIC" && (
               <Lock
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -194,6 +198,14 @@ function RepositoryRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <Link
+                href={`/workspaces/${repo.workspaceId}/repositories/${repo.id}`}
+              >
+                <FolderGit2 aria-hidden />
+                Explore
+              </Link>
+            </DropdownMenuItem>
             {repo.htmlUrl && (
               <DropdownMenuItem asChild>
                 <a href={repo.htmlUrl} target="_blank" rel="noreferrer">
