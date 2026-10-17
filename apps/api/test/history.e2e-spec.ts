@@ -237,6 +237,34 @@ describe('History sync (e2e)', () => {
     ).toBe(2);
   });
 
+  it('a full re-sync refreshes candidate decisions but never confirmed ones', async () => {
+    const [candidate, confirmed] = await prisma.decision.findMany({
+      where: {
+        repositoryId,
+        source: { in: ['PULL_REQUEST', 'REVIEW_COMMENT'] },
+      },
+      orderBy: { source: 'asc' },
+    });
+    await prisma.decisionLink.deleteMany({
+      where: { decisionId: candidate.id },
+    });
+    await prisma.decision.update({
+      where: { id: confirmed.id },
+      data: { status: 'CONFIRMED', summary: 'Edited by a human' },
+    });
+
+    await app.get(HistorySyncService).syncRepository(repositoryId, true);
+
+    expect(
+      await prisma.decisionLink.count({ where: { decisionId: candidate.id } }),
+    ).toBe(1);
+    const kept = await prisma.decision.findUniqueOrThrow({
+      where: { id: confirmed.id },
+    });
+    expect(kept.summary).toBe('Edited by a human');
+    expect(await prisma.decision.count({ where: { repositoryId } })).toBe(3);
+  });
+
   it('the next sync is incremental: it stops at PRs older than the last sync', async () => {
     calls.length = 0;
     await prisma.repository.update({
@@ -259,7 +287,7 @@ describe('History sync (e2e)', () => {
       .expect(200);
     expect(res.body).toMatchObject({
       pullRequests: 2,
-      decisions: { CANDIDATE: 3 },
+      decisions: { CANDIDATE: 2, CONFIRMED: 1 },
       historySyncError: null,
     });
   });

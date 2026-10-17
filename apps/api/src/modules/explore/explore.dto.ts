@@ -91,13 +91,21 @@ export class SymbolSummaryDto {
   uses!: number;
 }
 
-export class CallerDto {
-  @ApiProperty() symbol!: string;
-  @ApiProperty() path!: string;
+export class CallSiteDto {
+  @ApiProperty({ example: 'AuthController.refresh' }) symbol!: string;
+  @ApiProperty({
+    description: 'The symbol in this file it uses',
+    example: 'AuthService.refresh',
+  })
+  target!: string;
   @ApiProperty() line!: number;
   @ApiProperty({ enum: SymbolEdgeKind }) kind!: SymbolEdgeKind;
-  @ApiProperty({ description: 'The symbol in this file it uses' })
-  target!: string;
+}
+
+export class CallerFileDto {
+  @ApiProperty({ example: 'apps/api/src/modules/auth/auth.controller.ts' })
+  path!: string;
+  @ApiProperty({ type: [CallSiteDto] }) calls!: CallSiteDto[];
 }
 
 export class FindingDto {
@@ -105,6 +113,12 @@ export class FindingDto {
   @ApiProperty({ enum: FindingType }) type!: FindingType;
   @ApiProperty({ enum: FindingConfidence }) confidence!: FindingConfidence;
   @ApiProperty() message!: string;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    example: 'call_in_loop',
+  })
+  reason!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String }) path!: string | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) line!: number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) symbol!: string | null;
@@ -126,6 +140,12 @@ export class PullRequestSummaryDto {
   @ApiPropertyOptional({ nullable: true, type: String }) author!: string | null;
   @ApiPropertyOptional({ nullable: true, type: Date }) mergedAt!: Date | null;
   @ApiPropertyOptional({ nullable: true, type: String }) url!: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: "The PR's own words: its Why section or first paragraph",
+  })
+  excerpt!: string | null;
 }
 
 export class OwnerDto {
@@ -158,10 +178,12 @@ export class FileStoryDto {
   @ApiProperty({ type: ExploreFileDto }) file!: ExploreFileDto;
   @ApiProperty({ type: [SymbolSummaryDto] }) symbols!: SymbolSummaryDto[];
   @ApiProperty({
-    type: [CallerDto],
-    description: 'Who uses this file, from other files',
+    type: [CallerFileDto],
+    description: 'Blast radius: call sites in other files, grouped by file',
   })
-  usedBy!: CallerDto[];
+  usedBy!: CallerFileDto[];
+  @ApiProperty({ description: 'Number of call sites in other files' })
+  usedByPlaces!: number;
   @ApiProperty({ type: [String] }) imports!: string[];
   @ApiProperty({ type: [String] }) importedBy!: string[];
   @ApiProperty({ type: [FindingDto] }) findings!: FindingDto[];
@@ -177,4 +199,16 @@ export class FileStoryDto {
   owners!: OwnerDto[];
   @ApiProperty({ type: [PullRequestSummaryDto] })
   pullRequests!: PullRequestSummaryDto[];
+}
+
+export class SourceDto {
+  @ApiProperty() path!: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) commitSha!:
+    | string
+    | null;
+  @ApiProperty({
+    type: [String],
+    description: 'File contents, one entry per line',
+  })
+  lines!: string[];
 }

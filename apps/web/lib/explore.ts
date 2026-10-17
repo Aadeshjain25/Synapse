@@ -46,6 +46,7 @@ export interface Finding {
   type: FindingType;
   confidence: Confidence;
   message: string;
+  reason: string | null;
   path: string | null;
   line: number | null;
   symbol: string | null;
@@ -68,12 +69,10 @@ export interface FileStory {
     uses: number;
   }[];
   usedBy: {
-    symbol: string;
     path: string;
-    line: number;
-    kind: string;
-    target: string;
+    calls: { symbol: string; target: string; line: number; kind: string }[];
   }[];
+  usedByPlaces: number;
   imports: string[];
   importedBy: string[];
   findings: Finding[];
@@ -96,7 +95,14 @@ export interface FileStory {
     author: string | null;
     mergedAt: string | null;
     url: string | null;
+    excerpt: string | null;
   }[];
+}
+
+export interface Source {
+  path: string;
+  commitSha: string | null;
+  lines: string[];
 }
 
 const base = (workspaceId: string, repositoryId: string) =>
@@ -111,6 +117,10 @@ export const exploreApi = {
     api.get<FileStory>(
       `${base(w, r)}/explore/file?path=${encodeURIComponent(path)}`,
     ),
+  source: (w: string, r: string, path: string) =>
+    api.get<Source>(
+      `${base(w, r)}/explore/source?path=${encodeURIComponent(path)}`,
+    ),
   findings: (w: string, r: string) =>
     api.get<Finding[]>(`${base(w, r)}/explore/findings`),
   scanNow: (w: string, r: string) => api.post<Scan>(`${base(w, r)}/scans`),
@@ -124,6 +134,8 @@ export const exploreKeys = {
   files: (r: string) => ["explore", r, "files"] as const,
   file: (r: string, path: string) => ["explore", r, "file", path] as const,
   findings: (r: string) => ["explore", r, "findings"] as const,
+  source: (r: string, sha: string, path: string) =>
+    ["explore", r, "source", sha, path] as const,
 };
 
 /** A scan that is still going: poll until it settles. */
@@ -135,3 +147,33 @@ export const FINDING_LABEL: Record<FindingType, string> = {
   DUPLICATE: "Duplicates",
   API_CALL: "Wasteful calls",
 };
+
+/** Short, scannable titles for findings (the full message stays one click away). */
+export function findingTitle(finding: Finding): string {
+  if (finding.type === "DUPLICATE") {
+    return finding.similarity === 1
+      ? "Duplicate logic"
+      : "Near-duplicate logic";
+  }
+  switch (finding.reason) {
+    case "call_in_loop":
+      return "Call inside a loop (N+1)";
+    case "repeated_call":
+      return "Same call made twice";
+    case "unused":
+      return "Never used";
+    case "unused_export":
+      return "Exported, never imported";
+    case "unimported_file":
+      return "File is never imported";
+    case "only_used_in_tests":
+    case "only_imported_by_tests":
+      return "Only used by tests";
+    case "unused_private_method":
+      return "Private method never called";
+    case "unused_public_method":
+      return "No callers found";
+    default:
+      return FINDING_LABEL[finding.type];
+  }
+}

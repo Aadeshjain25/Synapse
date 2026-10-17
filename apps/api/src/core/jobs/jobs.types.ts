@@ -6,7 +6,7 @@ export interface JobPayloads {
   /** Run the scan pipeline for one Scan row. */
   'scan-run': { scanId: string };
   /** Sync a repository's GitHub history (PRs, reviews, commits, issues). */
-  'history-sync': { repositoryId: string };
+  'history-sync': { repositoryId: string; full?: boolean };
   /** Sync one pull request (webhook: opened, edited, merged…). */
   'history-sync-pr': { repositoryId: string; number: number };
 }

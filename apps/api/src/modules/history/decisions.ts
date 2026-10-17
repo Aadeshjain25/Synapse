@@ -38,7 +38,8 @@ const WHY_HEADING =
 const NOISY_FILE =
   /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb|Cargo\.lock|poetry\.lock)$|\.snap$|\.min\.(js|css)$|(^|\/)(dist|build|generated)\//;
 
-const MAX_LINKS = 15;
+/** Big PRs touch many files; every changed source file gets the link (bounded). */
+const MAX_LINKS = 200;
 const MAX_RATIONALE = 1200;
 
 /**
