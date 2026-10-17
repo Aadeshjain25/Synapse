@@ -15,6 +15,11 @@ describe('ScanRunnerService', () => {
       findMany: jest.fn(),
     },
     repository: { update: jest.fn() },
+    finding: { deleteMany: jest.fn() },
+    fileImport: { deleteMany: jest.fn() },
+    symbolEdge: { deleteMany: jest.fn() },
+    codeSymbol: { deleteMany: jest.fn() },
+    sourceFile: { deleteMany: jest.fn() },
     $transaction: jest.fn(),
   };
   const scans = { enqueue: jest.fn() };
@@ -37,6 +42,7 @@ describe('ScanRunnerService', () => {
       repository: { id: 'r-1', installation: null },
     });
     prisma.$transaction.mockResolvedValue([]);
+    prisma.scan.findMany.mockResolvedValue([]);
   });
 
   it('does nothing when the scan was already claimed', async () => {
@@ -168,5 +174,39 @@ describe('ScanRunnerService', () => {
     );
     await disabled.onApplicationBootstrap();
     expect(jobs.process).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the newest graphs after a successful scan', async () => {
+    prisma.scan.findMany.mockResolvedValueOnce([
+      { id: 'old-1' },
+      { id: 'old-2' },
+    ]);
+
+    await runner.run('s-1');
+
+    expect(prisma.scan.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 3,
+        where: expect.objectContaining({
+          status: ScanStatus.SUCCEEDED,
+        }) as unknown,
+      }),
+    );
+    expect(prisma.sourceFile.deleteMany).toHaveBeenCalledWith({
+      where: { scanId: { in: ['old-1', 'old-2'] } },
+    });
+  });
+
+  it('purges the half-written graph of a failed scan', async () => {
+    steps.push({
+      name: 'parse',
+      run: () => Promise.reject(new ScanError('boom')),
+    });
+
+    await runner.run('s-1');
+
+    expect(prisma.codeSymbol.deleteMany).toHaveBeenCalledWith({
+      where: { scanId: { in: ['s-1'] } },
+    });
   });
 });

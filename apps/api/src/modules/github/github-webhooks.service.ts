@@ -1,15 +1,48 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InstallationStatus, Prisma, RepositoryStatus } from '@prisma/client';
+import {
+  InstallationStatus,
+  Prisma,
+  RepositoryStatus,
+  ScanTrigger,
+} from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import type { GithubConfig } from '../../config/github.config';
 import { PrismaService } from '../../core/database/prisma.service';
+import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
+import { ScansService } from '../scans/scans.service';
 
 interface InstallationEvent {
   action: string;
   installation: { id: number };
 }
+
+interface PushEvent extends InstallationEvent {
+  ref: string;
+  deleted?: boolean;
+  repository: { id: number; default_branch: string };
+}
+
+interface PullRequestEvent extends InstallationEvent {
+  number: number;
+  repository: { id: number };
+}
+
+/** pull_request actions that change what we store about the PR. */
+const PR_ACTIONS = new Set([
+  'opened',
+  'edited',
+  'closed',
+  'reopened',
+  'synchronize',
+  'ready_for_review',
+]);
 
 interface InstallationRepositoriesEvent extends InstallationEvent {
   repositories_added?: { id: number }[];
@@ -26,6 +59,8 @@ export class GithubWebhooksService {
   constructor(
     private readonly prisma: PrismaService,
     configService: ConfigService,
+    private readonly scans: ScansService,
+    @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
   ) {
     this.secret =
       configService.getOrThrow<GithubConfig>('github').webhookSecret;
@@ -107,6 +142,10 @@ export class GithubWebhooksService {
         return this.onInstallationRepositories(
           payload as unknown as InstallationRepositoriesEvent,
         );
+      case 'push':
+        return this.onPush(payload as unknown as PushEvent);
+      case 'pull_request':
+        return this.onPullRequest(payload as unknown as PullRequestEvent);
       default:
         return Promise.resolve(false);
     }
@@ -192,6 +231,50 @@ export class GithubWebhooksService {
       }),
     ]);
     return true;
+  }
+
+  /** A push to the default branch rescans every workspace's copy of that repository. */
+  private async onPush(event: PushEvent): Promise<boolean> {
+    if (event.deleted) return false;
+    if (event.ref !== `refs/heads/${event.repository.default_branch}`)
+      return false;
+    const repos = await this.findConnectedRepositories(event);
+    for (const repo of repos) {
+      await this.scans.request(repo.id, ScanTrigger.WEBHOOK);
+    }
+    return repos.length > 0;
+  }
+
+  /** PR opened/edited/merged… → re-sync just that PR's history (and its decisions). */
+  private async onPullRequest(event: PullRequestEvent): Promise<boolean> {
+    if (!PR_ACTIONS.has(event.action)) return false;
+    const repos = await this.findConnectedRepositories(event);
+    for (const repo of repos) {
+      await this.jobs.enqueue(
+        'history-sync-pr',
+        { repositoryId: repo.id, number: event.number },
+        { singletonKey: `${repo.id}:${event.number}` },
+      );
+    }
+    return repos.length > 0;
+  }
+
+  /** Active repositories connected through this installation (one per workspace). */
+  private findConnectedRepositories(event: {
+    installation: { id: number };
+    repository: { id: number };
+  }) {
+    return this.prisma.repository.findMany({
+      where: {
+        githubRepoId: String(event.repository.id),
+        status: RepositoryStatus.ACTIVE,
+        installation: {
+          installationId: String(event.installation.id),
+          status: InstallationStatus.ACTIVE,
+        },
+      },
+      select: { id: true },
+    });
   }
 
   private findLinked(githubInstallationId: number) {

@@ -18,6 +18,8 @@ import { ScansService } from './scans.service';
 
 /** A RUNNING scan older than this was cut off by a restart or crash. */
 const STUCK_AFTER_MS = 30 * 60_000;
+/** Successful scans whose graph is kept; older ones keep only their row + stats. */
+export const KEEP_GRAPHS = 3;
 
 /**
  * The worker: claims a QUEUED scan, runs the pipeline steps in order, and
@@ -96,6 +98,7 @@ export class ScanRunnerService implements OnApplicationBootstrap {
           { singletonKey: repository.id },
         );
       }
+      await this.pruneOldGraphs(repository.id);
     } catch (error) {
       const message =
         error instanceof ScanError
@@ -113,7 +116,34 @@ export class ScanRunnerService implements OnApplicationBootstrap {
           commitSha: context.commitSha ?? scan.commitSha,
         },
       });
+      // Don't leave a half-written graph behind.
+      await this.purgeGraph([scanId]).catch((purgeError: unknown) =>
+        this.logger.warn(`scan ${scanId}: purge failed: ${String(purgeError)}`),
+      );
     }
+  }
+
+  /** Keeps the graph of the newest KEEP_GRAPHS successful scans only. */
+  async pruneOldGraphs(repositoryId: string): Promise<void> {
+    const old = await this.prisma.scan.findMany({
+      where: { repositoryId, status: ScanStatus.SUCCEEDED },
+      orderBy: { finishedAt: 'desc' },
+      skip: KEEP_GRAPHS,
+      select: { id: true },
+    });
+    if (old.length) await this.purgeGraph(old.map((s) => s.id));
+  }
+
+  /** Deletes the graph rows of these scans (the scan rows and stats stay). */
+  async purgeGraph(scanIds: string[]): Promise<void> {
+    const where = { scanId: { in: scanIds } };
+    await this.prisma.$transaction([
+      this.prisma.finding.deleteMany({ where }),
+      this.prisma.fileImport.deleteMany({ where }),
+      this.prisma.symbolEdge.deleteMany({ where }),
+      this.prisma.codeSymbol.deleteMany({ where }),
+      this.prisma.sourceFile.deleteMany({ where }),
+    ]);
   }
 
   /**
