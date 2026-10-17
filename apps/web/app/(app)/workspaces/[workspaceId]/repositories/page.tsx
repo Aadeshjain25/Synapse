@@ -194,7 +194,7 @@ function RepositoryRow({
           <GitBranch className="size-3.5" aria-hidden />
           {repo.defaultBranch}
         </span>
-        <span className="w-32">
+        <span className="sm:w-32">
           {repo.lastScannedAt
             ? `Scanned ${relativeTime(repo.lastScannedAt)}`
             : "Not scanned yet"}
@@ -206,7 +206,7 @@ function RepositoryRow({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="-my-1 ml-auto size-8 sm:ml-0"
               aria-label={`Actions for ${repo.fullName}`}
             >
               <MoreHorizontal aria-hidden />

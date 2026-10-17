@@ -63,7 +63,7 @@ export default function AskPage() {
         <CodeReceipt />
       </div>
 
-      <div className="mx-auto grid w-full max-w-2xl gap-3 sm:grid-cols-2">
+      <div className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-xl border bg-card p-5">
           <p className="text-sm font-medium">What you&apos;ll be able to ask</p>
           <ul className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">

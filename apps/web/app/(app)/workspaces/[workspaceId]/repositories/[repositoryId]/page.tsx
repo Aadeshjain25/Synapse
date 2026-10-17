@@ -7,7 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
+  ChevronDown,
   FileSearch,
+  FolderTree,
   History,
   Loader2,
   RefreshCw,
@@ -133,7 +135,7 @@ function CleanupTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {(Object.keys(FINDING_LABEL) as FindingType[]).map((t) => (
           <button
             key={t}
@@ -230,7 +232,7 @@ function StartHere({
           <p className="text-xs font-medium text-muted-foreground">
             Start with the core of this codebase
           </p>
-          <ul className="grid gap-2 xl:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
             {core.map((f) => {
               const dir = f.path.slice(0, f.path.lastIndexOf("/") + 1);
               return (
@@ -268,6 +270,7 @@ function ExploreView() {
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("");
+  const [treeOpen, setTreeOpen] = useState(false);
 
   const tab: Tab = params.get("tab") === "cleanup" ? "cleanup" : "explore";
   const selected = params.get("file");
@@ -281,7 +284,10 @@ function ExploreView() {
     // Shallow URL update: no server round trip, so a click shows up instantly.
     window.history.replaceState(null, "", `${pathname}?${search.toString()}`);
   };
-  const openFile = (path: string) => setParams({ file: path, tab: null });
+  const openFile = (path: string) => {
+    setTreeOpen(false);
+    setParams({ file: path, tab: null });
+  };
 
   const repository = useQuery({
     queryKey: ["repository", repositoryId],
@@ -479,40 +485,71 @@ function ExploreView() {
         ) : (
           <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[280px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
             <aside className="flex flex-col gap-3 lg:min-h-0">
-              <div className="relative">
-                <Search
-                  aria-hidden
-                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  aria-label="Filter files"
-                  placeholder="Filter files"
-                  className="h-9 pl-9"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                />
-              </div>
-              <div className="scroll-thin max-h-80 min-h-48 overflow-y-auto rounded-xl border bg-card p-1.5 lg:max-h-none lg:min-h-0 lg:flex-1">
-                {files.isPending ? (
-                  <div className="flex flex-col gap-2 p-2">
-                    {Array.from({ length: 6 }, (_, i) => (
-                      <Skeleton key={i} className="h-4 w-full" />
-                    ))}
-                  </div>
-                ) : tree.length === 0 ? (
-                  <p className="p-3 text-xs text-muted-foreground">
-                    No files match.
-                  </p>
-                ) : (
-                  <FileTree
-                    key={scanId}
-                    nodes={tree}
-                    selected={selected}
-                    onSelect={openFile}
-                    onPreview={prefetchFile}
-                    expandAll={!!filter.trim()}
+              {/* Phones: once a file is open, the tree folds away so the story comes first. */}
+              {selected && (
+                <button
+                  type="button"
+                  onClick={() => setTreeOpen(!treeOpen)}
+                  aria-expanded={treeOpen}
+                  className="flex items-center justify-between rounded-xl border bg-card px-3 py-2.5 text-sm lg:hidden"
+                >
+                  <span className="flex items-center gap-2">
+                    <FolderTree
+                      className="size-4 text-muted-foreground"
+                      aria-hidden
+                    />
+                    {treeOpen ? "Hide files" : "Browse files"}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "size-4 text-muted-foreground transition-transform",
+                      treeOpen && "rotate-180",
+                    )}
+                    aria-hidden
                   />
+                </button>
+              )}
+              <div
+                className={cn(
+                  "flex flex-col gap-3 lg:flex lg:min-h-0 lg:flex-1",
+                  selected && !treeOpen && "hidden",
                 )}
+              >
+                <div className="relative">
+                  <Search
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  />
+                  <Input
+                    aria-label="Filter files"
+                    placeholder="Filter files"
+                    className="h-9 pl-9"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  />
+                </div>
+                <div className="scroll-thin max-h-80 min-h-48 overflow-y-auto rounded-xl border bg-card p-1.5 lg:max-h-none lg:min-h-0 lg:flex-1">
+                  {files.isPending ? (
+                    <div className="flex flex-col gap-2 p-2">
+                      {Array.from({ length: 6 }, (_, i) => (
+                        <Skeleton key={i} className="h-4 w-full" />
+                      ))}
+                    </div>
+                  ) : tree.length === 0 ? (
+                    <p className="p-3 text-xs text-muted-foreground">
+                      No files match.
+                    </p>
+                  ) : (
+                    <FileTree
+                      key={scanId}
+                      nodes={tree}
+                      selected={selected}
+                      onSelect={openFile}
+                      onPreview={prefetchFile}
+                      expandAll={!!filter.trim()}
+                    />
+                  )}
+                </div>
               </div>
             </aside>
 

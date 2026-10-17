@@ -39,7 +39,7 @@ export function Security() {
         title="Built for code you can't afford"
         accent="to leak."
       />
-      <div className="mt-14 grid gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-14 grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         {ITEMS.map(({ icon: Icon, title, body }, i) => (
           <Reveal
             key={title}
