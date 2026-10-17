@@ -1,0 +1,71 @@
+/** Test, story and fixture files: usage from here doesn't count as production use. */
+export function isTestPath(path: string): boolean {
+  return (
+    /(^|\/)(__tests__|__mocks__|__fixtures__|test|tests|e2e|cypress|playwright|fixtures)\//.test(
+      path,
+    ) || /\.(test|spec|e2e-spec|e2e|stories|story)\.[cm]?[jt]sx?$/.test(path)
+  );
+}
+
+/** Tool configuration and type declarations: loaded by tools, never imported. */
+export function isConfigPath(path: string): boolean {
+  return (
+    path.endsWith('.d.ts') ||
+    /(^|\/)[^/]+\.config\.[cm]?[jt]s$/.test(path) ||
+    /(^|\/)(\.eslintrc|\.prettierrc|babel\.config|jest\.setup|vitest\.setup|setupTests|commitlint)[^/]*$/.test(
+      path,
+    )
+  );
+}
+
+const NEXT_SPECIAL =
+  /(^|\/)app\/(.*\/)?(page|layout|template|loading|error|global-error|not-found|default|route|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.[cm]?[jt]sx?$/;
+
+/**
+ * Files a framework or runtime loads by convention (Next.js routes, entry
+ * points, scripts). Their exports are used even though nothing imports them.
+ */
+export function isConventionalEntry(path: string): boolean {
+  return (
+    NEXT_SPECIAL.test(path) ||
+    /(^|\/)pages\//.test(path) ||
+    /(^|\/)(middleware|instrumentation)\.[cm]?[jt]s$/.test(path) ||
+    /(^|\/)(scripts|bin|seeds?)\//.test(path) ||
+    /(^|\/)prisma\/seed\.[cm]?[jt]s$/.test(path) ||
+    /(^|\/)(main|server)\.[cm]?[jt]sx?$/.test(path)
+  );
+}
+
+/** Methods frameworks call for you (NestJS, React classes, Angular, Express…). */
+export const LIFECYCLE_METHODS = new Set([
+  'onModuleInit',
+  'onModuleDestroy',
+  'onApplicationBootstrap',
+  'onApplicationShutdown',
+  'beforeApplicationShutdown',
+  'canActivate',
+  'intercept',
+  'transform',
+  'catch',
+  'use',
+  'validate',
+  'handle',
+  'resolve',
+  'render',
+  'componentDidMount',
+  'componentDidUpdate',
+  'componentWillUnmount',
+  'shouldComponentUpdate',
+  'getDerivedStateFromProps',
+  'getDerivedStateFromError',
+  'componentDidCatch',
+  'ngOnInit',
+  'ngOnDestroy',
+  'ngOnChanges',
+  'ngAfterViewInit',
+  'toJSON',
+  'toString',
+  'valueOf',
+  'connectedCallback',
+  'disconnectedCallback',
+]);

@@ -4,6 +4,7 @@ import { App } from 'supertest/types';
 
 import { PrismaService } from '../src/core/database/prisma.service';
 import { countLoc } from '../src/modules/scans/pipeline/archive';
+import { CleanupStep } from '../src/modules/scans/pipeline/cleanup.step';
 import { ParseGraphStep } from '../src/modules/scans/pipeline/parse-graph.step';
 import type { ScanContext } from '../src/modules/scans/pipeline/scan-context';
 import { createTestApp } from './utils/create-test-app';
@@ -24,6 +25,7 @@ describe('Scan pipeline → database (e2e)', () => {
       '  find() { return format(); }',
       '}',
       'function format() { return 1; }',
+      'function unusedHelper() { return 2; }',
     ].join('\n'),
     'src/users.controller.ts': [
       "import { UsersService } from './users.service';",
@@ -102,6 +104,7 @@ describe('Scan pipeline → database (e2e)', () => {
       'UsersService',
       'UsersService.find',
       'format',
+      'unusedHelper',
     ]);
 
     const list = symbols.find(
@@ -116,9 +119,29 @@ describe('Scan pipeline → database (e2e)', () => {
     expect(await prisma.fileImport.count({ where: { scanId } })).toBe(2);
     expect(context.stats).toMatchObject({
       parsedFiles: 3,
-      symbols: 5,
+      symbols: 6,
       imports: 2,
     });
+  });
+
+  it('cleanup step stores findings linked to the symbol', async () => {
+    await app.get(CleanupStep).run(context);
+
+    const findings = await prisma.finding.findMany({
+      where: { scanId: context.scan.id },
+      include: { symbol: true },
+    });
+    const high = findings.filter((f) => f.confidence === 'HIGH');
+    expect(high).toHaveLength(1);
+    expect(high[0]).toMatchObject({
+      type: 'DEAD_CODE',
+      symbol: expect.objectContaining({ name: 'unusedHelper' }) as unknown,
+    });
+    // UsersController.list has no callers in this mini repo → LOW, not HIGH
+    expect(findings.find((f) => f.symbol?.name === 'list')?.confidence).toBe(
+      'LOW',
+    );
+    expect(context.stats).toMatchObject({ findings: 2, deadCode: 2 });
   });
 
   it('deleting the repository cascades to the whole graph', async () => {

@@ -34,12 +34,22 @@ export interface CodeGraph {
   symbols: GraphSymbol[];
   edges: GraphEdge[];
   imports: GraphImport[];
-  /** Symbols used from module-level code (top-level calls, exports of objects…). */
-  usedAtTopLevel: Set<string>;
+  /** Symbol id → ids of files whose module-level code uses it (top-level calls, describe() blocks…). */
+  usedAtTopLevel: Map<string, Set<string>>;
   /** Files whose whole module object is used (dynamic import, namespace passed around). */
   wholeModuleUsed: Set<string>;
   /** Number of references that pointed at a symbol in this repo. */
   resolvedReferences: number;
+  /** `export … from` links: what a barrel/entry file re-publishes (names null = everything). */
+  reExports: { fromFileId: string; toFileId: string; names: string[] | null }[];
+  /** Possibly wasteful network/database calls, by symbol. */
+  apiCalls: {
+    symbolId: string;
+    kind: 'loop' | 'repeat';
+    callee: string;
+    line: number;
+    count?: number;
+  }[];
 }
 
 interface FileIndex {
@@ -234,6 +244,12 @@ export function buildGraph(
           ? memberOfClass(cls.symbol, target.member)
           : null;
       }
+      case 'typed': {
+        const cls = resolveName(index, target.typeName);
+        return cls && 'symbol' in cls
+          ? memberOfClass(cls.symbol, target.member)
+          : null;
+      }
       case 'member': {
         const object = resolveName(index, target.object);
         if (!object) return null;
@@ -247,7 +263,7 @@ export function buildGraph(
   };
 
   const edges = new Map<string, GraphEdge>();
-  const usedAtTopLevel = new Set<string>();
+  const usedAtTopLevel = new Map<string, Set<string>>();
   let resolvedReferences = 0;
 
   for (const index of byPath.values()) {
@@ -258,7 +274,9 @@ export function buildGraph(
       if (!to || to === fromId) continue;
       resolvedReferences++;
       if (!fromId) {
-        usedAtTopLevel.add(to);
+        let users = usedAtTopLevel.get(to);
+        if (!users) usedAtTopLevel.set(to, (users = new Set()));
+        users.add(index.file.id);
         continue;
       }
       const key = `${fromId}>${to}>${ref.kind}`;
@@ -273,8 +291,49 @@ export function buildGraph(
     }
   }
 
+  const apiCalls: CodeGraph['apiCalls'] = [];
+  for (const index of byPath.values()) {
+    for (const call of index.file.analysis.apiCalls) {
+      const symbolId = index.symbolIds[call.symbol];
+      if (symbolId) {
+        apiCalls.push({
+          symbolId,
+          kind: call.kind,
+          callee: call.callee,
+          line: call.line,
+          count: call.count,
+        });
+      }
+    }
+  }
+
+  const reExports: CodeGraph['reExports'] = [];
+  for (const index of byPath.values()) {
+    for (const re of index.file.analysis.reExports) {
+      const target = resolver.resolve(index.file.path, re.specifier);
+      const targetIndex = target ? byPath.get(target) : undefined;
+      if (!targetIndex) continue;
+      reExports.push({
+        fromFileId: index.file.id,
+        toFileId: targetIndex.file.id,
+        names: re.names
+          ? re.names.filter((n) => n.imported !== '*').map((n) => n.imported)
+          : null,
+      });
+      if (re.names?.some((n) => n.imported === '*')) {
+        reExports.push({
+          fromFileId: index.file.id,
+          toFileId: targetIndex.file.id,
+          names: null,
+        });
+      }
+    }
+  }
+
   return {
     symbols,
+    apiCalls,
+    reExports,
     edges: [...edges.values()],
     imports,
     usedAtTopLevel,

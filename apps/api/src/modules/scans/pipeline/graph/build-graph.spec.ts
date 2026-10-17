@@ -75,7 +75,8 @@ describe('buildGraph', () => {
       'b.ts': 'export function b() {}',
     });
     expect(g.imports).toHaveLength(1);
-    expect([...g.usedAtTopLevel].map(name)).toEqual(['b']);
+    expect([...g.usedAtTopLevel.keys()].map(name)).toEqual(['b']);
+    expect([...(g.usedAtTopLevel.values().next().value ?? [])]).toEqual(['f0']);
   });
 
   it('marks modules used dynamically as wholly used', () => {

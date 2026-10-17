@@ -1,6 +1,8 @@
 import { CodeSymbolKind, SymbolEdgeKind } from '@prisma/client';
 import ts from 'typescript';
 
+import { findApiCalls } from './api-calls';
+import { fingerprint } from './fingerprint';
 import type {
   FileAnalysis,
   ImportBinding,
@@ -57,6 +59,32 @@ const isFunctionLike = (
 ): node is ts.ArrowFunction | ts.FunctionExpression =>
   !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
 
+/** The executable body of a function-like declaration, if any. */
+function bodyOf(node: ts.Node): ts.Node | undefined {
+  if (
+    ts.isFunctionDeclaration(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node)
+  ) {
+    return node.body;
+  }
+  if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) {
+    const init = node.initializer;
+    if (isFunctionLike(init)) return init.body;
+    if (init && ts.isCallExpression(init)) {
+      const fn = init.arguments.find((a) => isFunctionLike(a));
+      return fn ? (fn as ts.ArrowFunction).body : undefined;
+    }
+  }
+  if (ts.isBinaryExpression(node) && isFunctionLike(node.right)) {
+    return node.right.body;
+  }
+  return undefined;
+}
+
 class FileParser {
   private readonly analysis: FileAnalysis = {
     symbols: [],
@@ -65,6 +93,7 @@ class FileParser {
     exportAliases: new Map(),
     references: [],
     fieldTypes: new Map(),
+    apiCalls: [],
     hadErrors: false,
   };
 
@@ -390,7 +419,20 @@ class FileParser {
 
   /** Walks `node` and records every reference it makes, attributed to `from`. */
   private collect(node: ts.Node, from: number | null): void {
+    // Locals and parameters with a known class type: `const s = new Foo()`, `(s: Foo) =>`.
+    const localTypes = new Map<string, string>();
     const visit = (n: ts.Node): void => {
+      if (
+        (ts.isVariableDeclaration(n) || ts.isParameter(n)) &&
+        ts.isIdentifier(n.name)
+      ) {
+        const declared =
+          this.typeName(n.type) ??
+          (n.initializer && ts.isNewExpression(n.initializer)
+            ? this.typeNameOfExpression(n.initializer.expression)
+            : null);
+        if (declared) localTypes.set(n.name.text, declared);
+      }
       if (
         ts.isCallExpression(n) &&
         n.expression.kind === ts.SyntaxKind.ImportKeyword
@@ -435,6 +477,11 @@ class FileParser {
           return;
         }
         if (ts.isIdentifier(object)) {
+          const typeName = localTypes.get(object.text);
+          if (typeName) {
+            this.ref(from, { type: 'typed', typeName, member }, n, kind);
+            return;
+          }
           this.ref(
             from,
             { type: 'member', object: object.text, member },
@@ -448,6 +495,12 @@ class FileParser {
             SymbolEdgeKind.REFERENCES,
           );
           return;
+        }
+        if (ts.isNewExpression(object)) {
+          // new Foo().bar()
+          const typeName = this.typeNameOfExpression(object.expression);
+          if (typeName)
+            this.ref(from, { type: 'typed', typeName, member }, n, kind);
         }
         visit(object);
         return;
@@ -573,7 +626,21 @@ class FileParser {
       isPrivate: extra.isPrivate ?? false,
     };
     this.analysis.symbols.push(symbol);
-    return this.analysis.symbols.length - 1;
+    const index = this.analysis.symbols.length - 1;
+
+    if (kind === CodeSymbolKind.FUNCTION || kind === CodeSymbolKind.METHOD) {
+      const body = bodyOf(node);
+      if (body) {
+        const print = fingerprint(body);
+        symbol.fingerprint = print.hash;
+        symbol.tokenCount = print.tokenCount;
+        symbol.shingles = print.shingles;
+        for (const hit of findApiCalls(body, this.sf)) {
+          this.analysis.apiCalls.push({ symbol: index, ...hit });
+        }
+      }
+    }
+    return index;
   }
 
   private line(node: ts.Node): number {
