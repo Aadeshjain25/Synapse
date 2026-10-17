@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight, FileCode2, Folder } from "lucide-react";
 
 import type { TreeNode } from "@/lib/file-tree";
@@ -13,6 +13,7 @@ function Node({
   open,
   toggle,
   onSelect,
+  onPreview,
 }: {
   node: TreeNode;
   depth: number;
@@ -20,6 +21,7 @@ function Node({
   open: Set<string>;
   toggle: (path: string) => void;
   onSelect: (path: string) => void;
+  onPreview?: (path: string) => void;
 }) {
   const indent = { paddingLeft: `${depth * 12 + 8}px` };
 
@@ -29,6 +31,8 @@ function Node({
         <button
           type="button"
           onClick={() => onSelect(node.path)}
+          onMouseEnter={() => onPreview?.(node.path)}
+          onFocus={() => onPreview?.(node.path)}
           aria-current={selected === node.path ? "true" : undefined}
           style={indent}
           className={cn(
@@ -88,6 +92,7 @@ function Node({
               open={open}
               toggle={toggle}
               onSelect={onSelect}
+              onPreview={onPreview}
             />
           ))}
         </ul>
@@ -101,11 +106,14 @@ export function FileTree({
   nodes,
   selected,
   onSelect,
+  onPreview,
   expandAll = false,
 }: {
   nodes: TreeNode[];
   selected: string | null;
   onSelect: (path: string) => void;
+  /** Hover/focus on a file: a chance to start loading it early. */
+  onPreview?: (path: string) => void;
   /** Open everything (used while filtering). */
   expandAll?: boolean;
 }) {
@@ -116,6 +124,20 @@ export function FileTree({
       if (node.kind === "folder") initial.add(node.path);
     return initial;
   });
+
+  // Opening a file from elsewhere (search, a link) reveals it in the tree.
+  useEffect(() => {
+    if (!selected) return;
+    const parts = selected.split("/");
+    const ancestors = parts
+      .slice(0, -1)
+      .map((_, i) => parts.slice(0, i + 1).join("/"));
+    setOpen((prev) =>
+      ancestors.every((a) => prev.has(a))
+        ? prev
+        : new Set([...prev, ...ancestors]),
+    );
+  }, [selected]);
 
   const allFolders = (list: TreeNode[], out = new Set<string>()) => {
     for (const n of list) {
@@ -147,6 +169,7 @@ export function FileTree({
           open={effective}
           toggle={toggle}
           onSelect={onSelect}
+          onPreview={onPreview}
         />
       ))}
     </ul>

@@ -46,7 +46,7 @@ describe('GithubInstallationsService', () => {
       upsert: jest.fn(),
     },
     repository: { upsert: jest.fn(), findMany: jest.fn() },
-    scan: { create: jest.fn() },
+    scan: { createManyAndReturn: jest.fn() },
     $transaction: jest.fn(),
   };
   const github = {
@@ -63,8 +63,10 @@ describe('GithubInstallationsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Array form (a batch) or callback form (interactive transaction).
     prisma.$transaction.mockImplementation(
-      (fn: (tx: typeof prisma) => unknown) => fn(prisma),
+      (arg: unknown[] | ((tx: typeof prisma) => unknown)) =>
+        Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
     );
   });
 
@@ -149,9 +151,11 @@ describe('GithubInstallationsService', () => {
           create: { githubRepoId: string; defaultBranch: string };
         }) => Promise.resolve({ id: `r-${create.githubRepoId}`, ...create }),
       );
-      prisma.scan.create.mockImplementation(
-        ({ data }: { data: { repositoryId: string } }) =>
-          Promise.resolve({ id: data.repositoryId.replace('r-', 's-') }),
+      prisma.scan.createManyAndReturn.mockImplementation(
+        ({ data }: { data: { repositoryId: string }[] }) =>
+          Promise.resolve(
+            data.map((d) => ({ id: d.repositoryId.replace('r-', 's-') })),
+          ),
       );
     });
 
@@ -184,12 +188,15 @@ describe('GithubInstallationsService', () => {
           }) as unknown,
         }),
       );
-      expect(prisma.scan.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          repositoryId: 'r-2',
-          status: ScanStatus.QUEUED,
-          requestedById: 'u-1',
-        }) as unknown,
+      expect(prisma.scan.createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            repositoryId: 'r-2',
+            status: ScanStatus.QUEUED,
+            requestedById: 'u-1',
+          }),
+        ],
+        select: { id: true },
       });
       // handed to the worker only after the transaction committed
       expect(scans.enqueue).toHaveBeenCalledWith('s-2');

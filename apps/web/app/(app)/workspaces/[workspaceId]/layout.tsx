@@ -44,7 +44,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r bg-card/40 md:block">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r bg-background/50 backdrop-blur-xl md:block">
         <AppSidebar me={me} current={current} />
       </aside>
 
