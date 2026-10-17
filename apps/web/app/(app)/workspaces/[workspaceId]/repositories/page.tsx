@@ -333,7 +333,7 @@ function RepositoriesView() {
           title="Connect GitHub to get started"
           description={
             canAdmin
-              ? "Install the read-only Synapse GitHub App and choose which repositories it can see. Nothing is ever written to your code."
+              ? "Install the Synapse GitHub App and choose which repositories it can see. Nothing is ever written to your code."
               : "An admin of this workspace needs to connect GitHub first."
           }
           action={

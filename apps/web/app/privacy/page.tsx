@@ -58,8 +58,9 @@ export default function PrivacyPage() {
           </p>
           <p>
             <strong>Repository data</strong> — for repositories you connect, the
-            read-only GitHub App reads metadata and file contents so Synapse can
-            map and answer questions about them.
+            GitHub App reads metadata and file contents so Synapse can map and
+            answer questions about them. Its only write is a context comment on
+            pull requests, which you can turn off per repository.
           </p>
         </Section>
 

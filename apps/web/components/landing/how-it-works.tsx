@@ -52,7 +52,7 @@ export function HowItWorks() {
       <SectionHeading
         id="how-h"
         eyebrow="HOW IT WORKS"
-        title="From repository to cited answer"
+        title="From repository to cited context"
         accent="in three steps."
       />
 
@@ -66,8 +66,8 @@ export function HowItWorks() {
                 Connect GitHub
               </h3>
               <p className="text-[15px] leading-relaxed text-muted-foreground">
-                Install the read-only Synapse GitHub App and choose exactly
-                which repositories it can see.
+                Install the Synapse GitHub App and choose exactly which
+                repositories it can see. It never writes to your code.
               </p>
               <div className="mt-auto flex flex-col gap-2 font-mono text-[12.5px]">
                 {["synapse-api", "synapse-web"].map((repo, i) => (
@@ -125,11 +125,11 @@ export function HowItWorks() {
             <SpotlightCard className={card}>
               <StepNumber n="03" className="md:hidden" />
               <h3 className="font-display text-xl font-semibold tracking-tight">
-                Ask, get evidence
+                Get the why, everywhere
               </h3>
               <p className="text-[15px] leading-relaxed text-muted-foreground">
-                Ask in plain English. Every answer links to the files and line
-                ranges it is built on.
+                In every file, on every pull request, and inside Claude Code or
+                Cursor. Every answer links to the files and lines behind it.
               </p>
               <div className="mt-auto">
                 <CitationChip
