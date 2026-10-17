@@ -7,6 +7,7 @@ import type { Membership } from '@prisma/client';
 import { InstallationStatus, ScanStatus, WorkspaceRole } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
+import { ScansService } from '../scans/scans.service';
 import { GithubApiService } from './github-api.service';
 import { GithubInstallationsService } from './github-installations.service';
 import type { GithubRepo } from './github.types';
@@ -53,9 +54,11 @@ describe('GithubInstallationsService', () => {
     getInstallation: jest.fn(),
     listInstallationRepos: jest.fn(),
   };
+  const scans = { enqueue: jest.fn() };
   const service = new GithubInstallationsService(
     prisma as unknown as PrismaService,
     github as unknown as GithubApiService,
+    scans as unknown as ScansService,
   );
 
   beforeEach(() => {
@@ -146,6 +149,10 @@ describe('GithubInstallationsService', () => {
           create: { githubRepoId: string; defaultBranch: string };
         }) => Promise.resolve({ id: `r-${create.githubRepoId}`, ...create }),
       );
+      prisma.scan.create.mockImplementation(
+        ({ data }: { data: { repositoryId: string } }) =>
+          Promise.resolve({ id: data.repositoryId.replace('r-', 's-') }),
+      );
     });
 
     it('rejects repository ids the installation cannot see', async () => {
@@ -184,6 +191,8 @@ describe('GithubInstallationsService', () => {
           requestedById: 'u-1',
         }) as unknown,
       });
+      // handed to the worker only after the transaction committed
+      expect(scans.enqueue).toHaveBeenCalledWith('s-2');
     });
 
     it('refuses a suspended installation (409)', async () => {
