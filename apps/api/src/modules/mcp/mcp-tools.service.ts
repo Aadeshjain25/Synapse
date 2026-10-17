@@ -1,7 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   FindingType,
   RepositoryStatus,
+  type GithubInstallation,
   type Repository,
   type Scan,
 } from '@prisma/client';
@@ -9,101 +14,28 @@ import {
 import { PrismaService } from '../../core/database/prisma.service';
 import { ExploreService } from '../explore/explore.service';
 import { ScansService } from '../scans/scans.service';
-import { buildPlan, findSymbols, type PlanSymbol } from './plan';
+import {
+  keyLines,
+  lineAt,
+  MAX_SNIPPET_LINES,
+  numbered,
+  outline,
+  signatureOf,
+} from './code';
+import { CommitHistoryService, formatCommit } from './commit-history.service';
+import { buildPlan, findSymbols, testsFor, type PlanSymbol } from './plan';
 
-/** An MCP tool: name, description for the agent, JSON Schema for its input. */
-export interface McpTool {
-  name: string;
-  title: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
-
-const REPOSITORY_ARG = {
-  type: 'string',
-  description:
-    'Repository as "owner/name" (or just "name"). Optional when the workspace has one repository.',
+type RepoWithInstallation = Repository & {
+  installation: GithubInstallation | null;
 };
 
-export const MCP_TOOLS: McpTool[] = [
-  {
-    name: 'plan_change',
-    title: 'Plan a code change',
-    description:
-      "Call this BEFORE writing code for a task. Returns the files and line ranges most likely to change, existing functions to reuse instead of writing new ones, past decisions and guardrails not to break, what depends on those files, tests to run, and the task split into small, safe steps. Locations come from Synapse's code graph of the repository, not guesses.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: {
-          type: 'string',
-          description:
-            'What you are about to do, in plain words (e.g. "add rate limiting to the refresh token endpoint").',
-        },
-        repository: REPOSITORY_ARG,
-        paths: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Files or folders you already know are involved.',
-        },
-      },
-      required: ['task'],
-    },
-  },
-  {
-    name: 'why',
-    title: 'Why is this code like this?',
-    description:
-      'The reasons behind a file or a specific line: decisions from past pull requests, review comments and reverts (with the PR), the function at that line, and who knows the code. Use it before changing or deleting code that looks odd.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'Repo-relative file path.' },
-        line: { type: 'number', description: 'Optional line number.' },
-        repository: REPOSITORY_ARG,
-      },
-      required: ['path'],
-    },
-  },
-  {
-    name: 'blast_radius',
-    title: 'What breaks if this changes',
-    description:
-      'Every caller (file and line) of a file or one of its functions, the files that import it, and the tests that cover it. Use it before changing a signature or deleting code.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'Repo-relative file path.' },
-        symbol: {
-          type: 'string',
-          description: 'Optional function/class/method name in that file.',
-        },
-        repository: REPOSITORY_ARG,
-      },
-      required: ['path'],
-    },
-  },
-  {
-    name: 'find_existing',
-    title: 'Find existing code to reuse',
-    description:
-      'Search the repository for existing functions, classes and methods by what they do (e.g. "format currency", "get user by id"). Use it before writing a new helper so you reuse instead of duplicating.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'What the code should do.' },
-        repository: REPOSITORY_ARG,
-      },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'list_repositories',
-    title: 'List repositories',
-    description:
-      'Repositories connected to this Synapse workspace, with when each was last scanned.',
-    inputSchema: { type: 'object', properties: {} },
-  },
-];
+/** Files whose code plan_change quotes (signature + key lines). */
+const PLAN_CODE_FILES = 4;
+const PLAN_CODE_SYMBOLS = 2;
+/** Caller files whose lines blast_radius quotes. */
+const BLAST_CODE_FILES = 10;
+
+export { MCP_TOOLS, type McpTool } from './mcp-tools.definitions';
 
 export class ToolInputError extends Error {}
 
@@ -123,6 +55,7 @@ export class McpToolsService {
     private readonly prisma: PrismaService,
     private readonly scans: ScansService,
     private readonly explore: ExploreService,
+    private readonly commits: CommitHistoryService,
   ) {}
 
   async call(
@@ -139,6 +72,10 @@ export class McpToolsService {
         return this.blastRadius(workspaceId, args);
       case 'find_existing':
         return this.findExisting(workspaceId, args);
+      case 'read_code':
+        return this.readCode(workspaceId, args);
+      case 'tests_for':
+        return this.testsFor(workspaceId, args);
       case 'list_repositories':
         return this.listRepositories(workspaceId);
       default:
@@ -217,16 +154,41 @@ export class McpToolsService {
       return out.join('\n');
     }
 
+    // Quote the signature and the lines that mention the task for the top
+    // files, so the agent can plan without opening them.
+    const code = new Map<string, string[] | null>();
+    await Promise.all(
+      plan.files
+        .slice(0, PLAN_CODE_FILES)
+        .map(async (f) =>
+          code.set(f.path, await this.source(workspaceId, repo, f.path)),
+        ),
+    );
+
     out.push('## Files to touch (most relevant first)');
     plan.files.forEach((f, i) => {
       out.push(
-        `${i + 1}. ${f.path}  (matched: ${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents} file${f.dependents === 1 ? '' : 's'}` : ''})`,
+        `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]`,
       );
-      for (const sym of f.symbols) {
+      const text = code.get(f.path);
+      f.symbols.forEach((sym, k) => {
         out.push(
           `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)} (${sym.kind.toLowerCase()}${sym.usedBy ? `, used by ${sym.usedBy}` : ''})`,
         );
-      }
+        if (!text || k >= PLAN_CODE_SYMBOLS) return;
+        out.push(
+          `       ${sym.startLine}: ${signatureOf(text, sym.startLine)}`,
+        );
+        // A class's body is its members, already listed on their own.
+        if (sym.kind === 'CLASS') return;
+        for (const key of keyLines(
+          text,
+          sym.startLine,
+          sym.endLine,
+          plan.keywords,
+        ))
+          out.push(`       ${key.line}: ${key.text}`);
+      });
       for (const d of f.decisions) {
         out.push(
           `   - why: "${d.summary}"${d.startLine ? ` ${lines(d.startLine, d.endLine)}` : ''}${d.pullRequest ? ` (PR #${d.pullRequest})` : ''}${d.confirmed ? ' [confirmed]' : ''}`,
@@ -261,7 +223,7 @@ export class McpToolsService {
     out.push(
       `${plan.steps.length + 1}. Run the tests above; check callers of anything whose signature changed (use blast_radius).`,
       '',
-      'Line numbers are from the last scan; re-read the files before editing.',
+      'Need more of a function? read_code with its name returns just that function. Line numbers are from the last scan.',
     );
     return out.join('\n');
   }
@@ -273,7 +235,7 @@ export class McpToolsService {
     const path = str(args.path)?.replace(/^\.?\//, '');
     if (!path) throw new ToolInputError('"path" is required.');
     const line = typeof args.line === 'number' ? Math.floor(args.line) : null;
-    const { repo } = await this.context(workspaceId, args.repository);
+    const { repo, scan } = await this.context(workspaceId, args.repository);
     const story = await this.fileStory(workspaceId, repo.id, path);
 
     const out = [`# Why ${path}${line ? ` L${line}` : ''}`];
@@ -286,18 +248,57 @@ export class McpToolsService {
           `Line ${line} is in ${at.qualifiedName} (${lines(at.startLine, at.endLine)}, used by ${at.usedBy}).`,
         );
     }
-    const decisions = [...story.decisions].sort((a, b) => {
-      const hit = (d: typeof a) =>
-        line &&
-        d.startLine &&
-        d.startLine <= line &&
-        (d.endLine ?? d.startLine) >= line
-          ? 1
-          : 0;
-      return hit(b) - hit(a);
-    });
+    const covers = (d: (typeof story.decisions)[number]) =>
+      !!line &&
+      !!d.startLine &&
+      d.startLine <= line &&
+      (d.endLine ?? d.startLine) >= line;
+    const decisions = [...story.decisions].sort(
+      (a, b) => Number(covers(b)) - Number(covers(a)),
+    );
+    const atLine = line ? decisions.filter(covers) : decisions;
+
+    // Commit messages explain code that never went through a PR.
+    const commitLines: string[] = [];
+    if (repo.installation && scan.commitSha && (line || !atLine.length)) {
+      const { installationId } = repo.installation;
+      if (line) {
+        const commit = await this.commits.blameLine(
+          installationId,
+          repo.owner,
+          repo.name,
+          scan.commitSha,
+          path,
+          line,
+        );
+        if (commit)
+          commitLines.push(
+            `## Commit that last changed line ${line}`,
+            ...formatCommit(commit),
+          );
+      } else {
+        const list = await this.commits.fileCommits(
+          installationId,
+          repo.owner,
+          repo.name,
+          scan.commitSha,
+          path,
+        );
+        if (list.length)
+          commitLines.push(
+            '## Latest commits to this file',
+            ...list.flatMap(formatCommit),
+          );
+      }
+    }
+
     if (decisions.length) {
-      out.push('', '## Decisions');
+      out.push(
+        '',
+        line && !atLine.length
+          ? `## Decisions elsewhere in this file (none cover line ${line})`
+          : '## Decisions',
+      );
       for (const d of decisions.slice(0, 6)) {
         out.push(
           `- ${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}${d.pullRequest ? ` · PR #${d.pullRequest}` : ''}${d.status === 'CONFIRMED' ? ' · confirmed' : ''}`,
@@ -308,15 +309,21 @@ export class McpToolsService {
       }
     } else {
       const words = story.pullRequests.filter((p) => p.excerpt).slice(0, 3);
-      out.push(
-        '',
-        words.length
-          ? '## No recorded decision; what the PRs that changed it said'
-          : 'No recorded decisions or PR descriptions for this file. Treat odd-looking code as intentional until you can confirm otherwise.',
-      );
-      for (const pr of words)
-        out.push(`- PR #${pr.number} ${pr.title}: ${pr.excerpt}`);
+      if (words.length) {
+        out.push(
+          '',
+          '## No recorded decision; what the PRs that changed it said',
+        );
+        for (const pr of words)
+          out.push(`- PR #${pr.number} ${pr.title}: ${pr.excerpt}`);
+      } else if (!commitLines.length) {
+        out.push(
+          '',
+          'No recorded decisions, PRs or commit messages for this file. Treat odd-looking code as intentional until you can confirm otherwise.',
+        );
+      }
     }
+    if (commitLines.length) out.push('', ...commitLines);
     if (story.owners.length) {
       out.push(
         '',
@@ -348,6 +355,15 @@ export class McpToolsService {
       }))
       .filter((g) => g.calls.length);
     const places = groups.reduce((n, g) => n + g.calls.length, 0);
+    // The calling line itself, so the agent rarely has to open each caller.
+    const callerCode = new Map<string, string[] | null>();
+    await Promise.all(
+      groups
+        .slice(0, BLAST_CODE_FILES)
+        .map(async (g) =>
+          callerCode.set(g.path, await this.source(workspaceId, repo, g.path)),
+        ),
+    );
     const out = [
       `# Blast radius of ${path}${symbol ? ` → ${args.symbol as string}` : ''}`,
       places
@@ -356,8 +372,12 @@ export class McpToolsService {
     ];
     for (const g of groups) {
       out.push(`- ${g.path}`);
-      for (const c of g.calls.slice(0, 10))
-        out.push(`  - L${c.line}: ${c.symbol} → ${c.target}`);
+      for (const c of g.calls.slice(0, 10)) {
+        const text = lineAt(callerCode.get(g.path) ?? null, c.line);
+        out.push(
+          `  - L${c.line} in ${c.symbol} → ${c.target}${text ? `: ${text}` : ''}`,
+        );
+      }
       if (g.calls.length > 10) out.push(`  - …${g.calls.length - 10} more`);
     }
     if (!symbol && story.importedBy.length) {
@@ -399,17 +419,202 @@ export class McpToolsService {
     ].join('\n');
   }
 
+  private async readCode(
+    workspaceId: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const path = str(args.path)?.replace(/^\.?\//, '');
+    if (!path) throw new ToolInputError('"path" is required.');
+    const wanted = str(args.symbol);
+    const { repo, scan } = await this.context(workspaceId, args.repository);
+    const file = await this.prisma.sourceFile.findUnique({
+      where: { scanId_path: { scanId: scan.id, path } },
+      select: { id: true, loc: true },
+    });
+    if (!file)
+      throw new ToolInputError(
+        `${path} isn't in the latest scan (only TypeScript/JavaScript files are mapped). Check the path, or use find_existing.`,
+      );
+    const symbols = await this.fileSymbols(file.id);
+    const text = await this.source(workspaceId, repo, path);
+
+    if (!wanted) {
+      const out = [
+        `# ${path} · outline (${file.loc} lines of code, ${symbols.length} declarations)`,
+        ...outline(symbols, text),
+      ];
+      if (!symbols.length) out.push('No declarations found in this file.');
+      out.push(
+        '',
+        'read_code with symbol="<name>" returns one of these in full.',
+      );
+      return out.join('\n');
+    }
+
+    const needle = wanted.toLowerCase();
+    const candidates = symbols.filter((s) => {
+      const q = s.qualifiedName.toLowerCase();
+      return (
+        q === needle ||
+        s.name.toLowerCase() === needle ||
+        q.endsWith(`.${needle}`)
+      );
+    });
+    const exact = candidates.filter(
+      (s) => s.qualifiedName.toLowerCase() === needle,
+    );
+    const matches = exact.length ? exact : candidates;
+    if (!matches.length) {
+      return [
+        `No declaration named "${wanted}" in ${path}. It has:`,
+        ...outline(symbols, text).slice(0, 40),
+      ].join('\n');
+    }
+    if (matches.length > 1) {
+      return [
+        `"${wanted}" matches ${matches.length} declarations in ${path}; pass the full name:`,
+        ...matches.map(
+          (m) => `- ${m.qualifiedName} ${lines(m.startLine, m.endLine)}`,
+        ),
+      ].join('\n');
+    }
+    const sym = matches[0];
+    const header = `# ${sym.qualifiedName} · ${path} ${lines(sym.startLine, sym.endLine)} · ${sym.kind.toLowerCase()}${sym.usedBy ? ` · used by ${sym.usedBy}` : ''}`;
+    if (!text) {
+      throw new ToolInputError(
+        `Couldn't read ${path} from GitHub right now. Read ${lines(sym.startLine, sym.endLine)} of the file directly.`,
+      );
+    }
+    const size = sym.endLine - sym.startLine + 1;
+    if (size <= MAX_SNIPPET_LINES) {
+      return [header, numbered(text, sym.startLine, sym.endLine)].join('\n');
+    }
+    // Too long to quote whole: its members, or its start.
+    const members = symbols.filter(
+      (s) =>
+        s.qualifiedName.startsWith(`${sym.qualifiedName}.`) &&
+        s.startLine >= sym.startLine &&
+        s.endLine <= sym.endLine,
+    );
+    if (members.length) {
+      return [
+        header,
+        `${size} lines; its members (read_code with symbol="${sym.qualifiedName}.<member>" for one):`,
+        ...outline(members, text),
+      ].join('\n');
+    }
+    return [
+      header,
+      `${size} lines; the first ${MAX_SNIPPET_LINES - 20}:`,
+      numbered(text, sym.startLine, sym.startLine + MAX_SNIPPET_LINES - 21),
+      `… read the rest (L${sym.startLine + MAX_SNIPPET_LINES - 20}-${sym.endLine}) from the file directly if you need it.`,
+    ].join('\n');
+  }
+
+  private async testsFor(
+    workspaceId: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const paths = Array.isArray(args.paths)
+      ? args.paths
+          .filter((p): p is string => typeof p === 'string' && !!p.trim())
+          .slice(0, 50)
+      : [];
+    if (!paths.length)
+      throw new ToolInputError('"paths" needs at least one file path.');
+    const { scan } = await this.context(workspaceId, args.repository);
+    const data = await this.graph(scan.id);
+    const found = testsFor(
+      paths,
+      data.files.map((f) => f.path),
+      data.importers,
+    );
+    const out = [
+      `# Tests for ${paths.length} file${paths.length === 1 ? '' : 's'}`,
+    ];
+    if (found.unknown.length)
+      out.push(
+        `Not in the last scan (new or not TypeScript/JavaScript): ${found.unknown.join(', ')}`,
+      );
+    if (!found.direct.length && !found.indirect.length) {
+      out.push(
+        'No tests import these files. Consider adding one next to the file you changed.',
+      );
+      return out.join('\n');
+    }
+    if (found.direct.length) {
+      out.push('', 'Direct (test the file itself):');
+      found.direct.forEach((t) => out.push(`- ${t}`));
+    }
+    if (found.indirect.length) {
+      out.push('', 'Indirect (test code that uses it):');
+      found.indirect.forEach((t) => out.push(`- ${t.path}  (via ${t.via})`));
+    }
+    const all = [...found.direct, ...found.indirect.map((t) => t.path)];
+    out.push('', 'Run only these, grouped by package:');
+    for (const [root, files] of groupByPackage(all)) {
+      const rel = files.map((f) => (root ? f.slice(root.length + 1) : f));
+      out.push(
+        `- ${root || '.'}: npx jest ${rel.join(' ')}   (or: npx vitest run ${rel.join(' ')})`,
+      );
+    }
+    return out.join('\n');
+  }
+
   // ─── data ───────────────────────────────────────────────────────────────
+
+  /** The file's lines at the scanned commit (cached), or null if GitHub can't serve it. */
+  private async source(
+    workspaceId: string,
+    repo: Repository,
+    path: string,
+  ): Promise<string[] | null> {
+    try {
+      return (await this.explore.source(workspaceId, repo.id, path)).lines;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadGatewayException
+      )
+        return null;
+      throw error;
+    }
+  }
+
+  /** One file's declarations with usage counts, in source order. */
+  private async fileSymbols(fileId: string) {
+    const symbols = await this.prisma.codeSymbol.findMany({
+      where: { fileId },
+      orderBy: { startLine: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        qualifiedName: true,
+        kind: true,
+        startLine: true,
+        endLine: true,
+        exported: true,
+      },
+    });
+    const usage = await this.prisma.symbolEdge.groupBy({
+      by: ['toSymbolId'],
+      where: { toSymbolId: { in: symbols.map((s) => s.id) } },
+      _count: { _all: true },
+    });
+    const usedBy = new Map(usage.map((u) => [u.toSymbolId, u._count._all]));
+    return symbols.map((s) => ({ ...s, usedBy: usedBy.get(s.id) ?? 0 }));
+  }
 
   private async context(
     workspaceId: string,
     repository: unknown,
-  ): Promise<{ repo: Repository; scan: Scan }> {
+  ): Promise<{ repo: RepoWithInstallation; scan: Scan }> {
     const repos = await this.prisma.repository.findMany({
       where: { workspaceId, status: RepositoryStatus.ACTIVE },
+      include: { installation: true },
     });
     const wanted = str(repository)?.toLowerCase();
-    let repo: Repository | undefined;
+    let repo: RepoWithInstallation | undefined;
     if (wanted) {
       repo =
         repos.find((r) => r.id === wanted) ??
@@ -516,4 +721,21 @@ export class McpToolsService {
       deadCode,
     };
   }
+}
+
+/** "apps/api/test/x.e2e-spec.ts" → "apps/api"; files outside apps/packages → "". */
+function groupByPackage(paths: string[]): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  for (const p of paths) {
+    const parts = p.split('/');
+    const root =
+      parts.length > 2 &&
+      ['apps', 'packages', 'services', 'libs', 'workers'].includes(parts[0])
+        ? parts.slice(0, 2).join('/')
+        : '';
+    const list = groups.get(root) ?? [];
+    list.push(p);
+    groups.set(root, list);
+  }
+  return groups;
 }

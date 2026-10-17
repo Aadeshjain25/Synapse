@@ -14,16 +14,12 @@ import type { Response } from 'express';
 
 import { Public } from '../auth/decorators/public.decorator';
 import { ApiTokensService } from './api-tokens.service';
-import {
-  MCP_TOOLS,
-  McpToolsService,
-  ToolInputError,
-} from './mcp-tools.service';
+import { MCP_INSTRUCTIONS, MCP_TOOLS } from './mcp-tools.definitions';
+import { McpToolsService, ToolInputError } from './mcp-tools.service';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'synapse', title: 'Synapse', version: '0.3.0' };
-const INSTRUCTIONS =
-  "Synapse is this team's memory of the codebase. Before writing code for a task, call plan_change with the task to get the files and lines to touch, functions to reuse and decisions not to break. Before changing or deleting code that looks odd, call why. Before changing a signature, call blast_radius. Before writing a new helper, call find_existing.";
+const SERVER_INFO = { name: 'synapse', title: 'Synapse', version: '0.4.0' };
+const INSTRUCTIONS = MCP_INSTRUCTIONS;
 
 interface JsonRpcMessage {
   jsonrpc?: string;

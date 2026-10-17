@@ -5,6 +5,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 
 import { PrismaService } from '../src/core/database/prisma.service';
+import { GithubApiService } from '../src/modules/github/github-api.service';
 import type { AuthResponseDto } from '../src/modules/auth/dto/auth-response.dto';
 import type {
   ApiTokenDto,
@@ -113,6 +114,77 @@ describe('MCP server (e2e)', () => {
       },
     });
     await scanMiniRepo(app, repository, sources);
+    // Source code and commits are read live from GitHub: stub the API.
+    const installation = await prisma.githubInstallation.create({
+      data: {
+        workspaceId: users.owner.ws,
+        installationId: `mcp-${run}`,
+        accountLogin: 'acme',
+        accountType: 'Organization',
+      },
+    });
+    repository = await prisma.repository.update({
+      where: { id: repository.id },
+      data: { installationId: installation.id },
+    });
+    const github = app.get(GithubApiService);
+    jest
+      .spyOn(github, 'getForInstallation')
+      .mockImplementation((_id: string, path: string) => {
+        const file = /\/contents\/(.+)\?ref=/.exec(path);
+        if (file) {
+          const text = sources[decodeURIComponent(file[1])];
+          return Promise.resolve({
+            encoding: 'base64',
+            content: Buffer.from(text ?? '').toString('base64'),
+          });
+        }
+        if (path.includes('/commits?path=')) {
+          return Promise.resolve([
+            {
+              sha: 'b'.repeat(40),
+              commit: {
+                message: 'Merge pull request #3 from acme/x',
+                author: { name: 'Riya', date: '2026-02-01T00:00:00Z' },
+              },
+              author: { login: 'riya' },
+            },
+            {
+              sha: 'a'.repeat(40),
+              commit: {
+                message:
+                  'Add invoice creation\n\nInvoices start at 1 so accounting can number them.',
+                author: { name: 'Riya', date: '2026-01-15T00:00:00Z' },
+              },
+              author: { login: 'riya' },
+            },
+          ]);
+        }
+        return Promise.reject(new Error(`unexpected GitHub call ${path}`));
+      });
+    jest.spyOn(github, 'graphqlForInstallation').mockResolvedValue({
+      repository: {
+        object: {
+          blame: {
+            ranges: [
+              {
+                startingLine: 1,
+                endingLine: 11,
+                commit: {
+                  oid: 'd'.repeat(40),
+                  messageHeadline: 'Reverse tokens before hashing',
+                  messageBody:
+                    'Keeps old sessions valid during the migration.\n\nCo-Authored-By: Bot <bot@example.com>',
+                  committedDate: '2026-01-10T00:00:00Z',
+                  author: { name: 'Riya', user: { login: 'riya' } },
+                  associatedPullRequests: { nodes: [] },
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
     const pr = await prisma.pullRequest.create({
       data: {
         repositoryId: repository.id,
@@ -245,9 +317,11 @@ describe('MCP server (e2e)', () => {
       const tools = (res.body as RpcResult).result?.tools ?? [];
       expect(tools.map((t) => t.name)).toEqual([
         'plan_change',
+        'read_code',
         'why',
         'blast_radius',
         'find_existing',
+        'tests_for',
         'list_repositories',
       ]);
       expect(tools[0].inputSchema).toMatchObject({ required: ['task'] });
@@ -287,9 +361,13 @@ describe('MCP server (e2e)', () => {
         '# Plan: Add rate limiting to the refresh token endpoint',
       );
       expect(text).toContain('Repository acme/shop');
-      expect(text).toMatch(/1\. src\/auth\/token\.service\.ts/);
-      expect(text).toContain('src/auth/auth.controller.ts');
+      // The endpoint first, then the helper it calls.
+      expect(text).toContain('1. src/auth/auth.controller.ts  ← entry point');
+      expect(text).toMatch(/2\. src\/auth\/token\.service\.ts/);
       expect(text).toContain('TokenService.rotateRefreshToken L2–4');
+      // Signature and key lines quoted, so the agent needn't open the file.
+      expect(text).toContain('2: rotateRefreshToken(id: string)');
+      expect(text).toContain('3: return this.hashToken(id);');
       expect(text).toContain(
         'why: "Rotate refresh tokens on every use" L2–4 (PR #12) [confirmed]',
       );
@@ -316,6 +394,66 @@ describe('MCP server (e2e)', () => {
         'A stolen refresh token stops working after one use.',
       );
       expect(text).toContain('Who knows this code: riya (1 PRs)');
+      // git blame: the commit message behind the line, trailers dropped.
+      expect(text).toContain('## Commit that last changed line 3');
+      expect(text).toContain(
+        '- ddddddd 2026-01-10 riya: Reverse tokens before hashing',
+      );
+      expect(text).toContain('Keeps old sessions valid during the migration.');
+      expect(text).not.toContain('Co-Authored-By');
+    });
+
+    it('why: falls back to commit messages when no PR explains a file', async () => {
+      const { text } = await call('why', { path: 'src/billing/invoice.ts' });
+      expect(text).toContain('## Latest commits to this file');
+      expect(text).toContain('- aaaaaaa 2026-01-15 riya: Add invoice creation');
+      expect(text).toContain(
+        'Invoices start at 1 so accounting can number them.',
+      );
+      expect(text).not.toContain('Merge pull request');
+      expect(text).not.toContain('No recorded decisions');
+    });
+
+    it('read_code: a file outline, then one function with numbered lines', async () => {
+      const outline = await call('read_code', {
+        path: 'src/auth/token.service.ts',
+      });
+      expect(outline.text).toContain('# src/auth/token.service.ts · outline');
+      expect(outline.text).toContain('L1-11  export class TokenService');
+      expect(outline.text).toContain(
+        '  L5-7  hashToken(value: string)  · used by 1',
+      );
+
+      const fn = await call('read_code', {
+        path: 'src/auth/token.service.ts',
+        symbol: 'hashToken',
+      });
+      expect(fn.text).toBe(
+        [
+          '# TokenService.hashToken · src/auth/token.service.ts L5–7 · method · used by 1',
+          '5  hashToken(value: string) {',
+          '6    return value.split("").reverse().join("");',
+          '7  }',
+        ].join('\n'),
+      );
+
+      const missing = await call('read_code', {
+        path: 'src/auth/token.service.ts',
+        symbol: 'nope',
+      });
+      expect(missing.text).toContain('No declaration named "nope"');
+      expect(missing.text).toContain('rotateRefreshToken(id: string)');
+    });
+
+    it('tests_for: only the tests that cover the changed files', async () => {
+      const { text } = await call('tests_for', {
+        paths: ['src/auth/token.service.ts', 'src/new-file.ts'],
+      });
+      expect(text).toContain('Not in the last scan');
+      expect(text).toContain('src/new-file.ts');
+      expect(text).toContain('Direct (test the file itself):');
+      expect(text).toContain('- src/auth/token.service.spec.ts');
+      expect(text).toContain('npx jest src/auth/token.service.spec.ts');
     });
 
     it('blast_radius: callers of a function, importers and tests', async () => {
@@ -326,7 +464,7 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('call site');
       expect(text).toContain('src/auth/auth.controller.ts');
       expect(text).toContain(
-        'AuthController.refresh → TokenService.rotateRefreshToken',
+        'L5 in AuthController.refresh → TokenService.rotateRefreshToken: return this.tokens.rotateRefreshToken(id);',
       );
     });
 

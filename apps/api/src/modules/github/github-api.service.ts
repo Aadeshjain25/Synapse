@@ -198,6 +198,29 @@ export class GithubApiService {
     return this.request<T>(path, token, method, body);
   }
 
+  /**
+   * Run a GraphQL query with the installation token. Used for line-level
+   * blame (which commit last changed a line), which REST doesn't offer.
+   */
+  async graphqlForInstallation<T>(
+    installationId: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<T> {
+    const token = await this.getInstallationToken(installationId);
+    const result = await this.request<{
+      data?: T;
+      errors?: { message: string }[];
+    }>('/graphql', token, 'POST', { query, variables });
+    if (result.errors?.length || !result.data) {
+      throw new GithubApiError(
+        502,
+        `GitHub GraphQL: ${result.errors?.[0]?.message ?? 'no data'}`,
+      );
+    }
+    return result.data;
+  }
+
   // ─── User (OAuth) ───────────────────────────────────────────────────────
 
   authorizeUrl(state: string): string {
