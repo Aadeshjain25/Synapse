@@ -1,0 +1,40 @@
+import ts from 'typescript';
+
+import { findApiCalls } from './api-calls';
+
+const hits = (code: string) => {
+  const sf = ts.createSourceFile('a.ts', code, ts.ScriptTarget.Latest, true);
+  const fn = sf.statements[0] as ts.FunctionDeclaration;
+  return findApiCalls(fn.body as ts.Block, sf).map(
+    (h) => `${h.kind}:${h.callee}`,
+  );
+};
+
+describe('findApiCalls', () => {
+  it('flags network and database calls inside loops (N+1)', () => {
+    expect(
+      hits(`async function f(ids) {
+        for (const id of ids) { await fetch('/u/' + id); }
+        await Promise.all(ids.map((id) => this.prisma.user.findUnique({ where: { id } })));
+      }`),
+    ).toEqual(['loop:fetch', 'loop:prisma.user.findUnique']);
+  });
+
+  it('flags the same call repeated with the same arguments', () => {
+    expect(
+      hits(`async function f() {
+        const a = await axios.get('/me');
+        const b = await axios.get('/me');
+      }`),
+    ).toEqual(['repeat:axios.get']);
+  });
+
+  it('ignores ordinary calls and single requests', () => {
+    expect(
+      hits(`async function f(items) {
+        items.forEach((i) => console.log(i));
+        return fetch('/once');
+      }`),
+    ).toEqual([]);
+  });
+});

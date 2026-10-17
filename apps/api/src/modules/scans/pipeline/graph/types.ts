@@ -52,7 +52,9 @@ export type ReferenceTarget =
   /** this.field.member where the field's declared type is a class */
   | { type: 'field'; field: string; member: string }
   /** Name.member (namespace import or static member) */
-  | { type: 'member'; object: string; member: string };
+  | { type: 'member'; object: string; member: string }
+  /** value.member where `value` is a local/parameter of a known class type */
+  | { type: 'typed'; typeName: string; member: string };
 
 export interface ParsedReference {
   /** Index into the file's symbols; null for top-level module code. */
@@ -60,6 +62,15 @@ export interface ParsedReference {
   target: ReferenceTarget;
   kind: SymbolEdgeKind;
   line: number;
+}
+
+export interface ParsedApiCall {
+  /** Index into the file's symbols. */
+  symbol: number;
+  kind: 'loop' | 'repeat';
+  callee: string;
+  line: number;
+  count?: number;
 }
 
 export interface FileAnalysis {
@@ -71,6 +82,8 @@ export interface FileAnalysis {
   references: ParsedReference[];
   /** class name → (field name → declared type name), for `this.field.method()`. */
   fieldTypes: Map<string, Map<string, string>>;
+  /** Possibly wasteful network/database calls (cleanup scan). */
+  apiCalls: ParsedApiCall[];
   /** True when the file couldn't be parsed cleanly. */
   hadErrors: boolean;
 }
