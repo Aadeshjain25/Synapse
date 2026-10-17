@@ -4,6 +4,8 @@ import { InstallationStatus, Prisma, RepositoryStatus } from '@prisma/client';
 import { createHmac } from 'node:crypto';
 
 import { PrismaService } from '../../core/database/prisma.service';
+import type { JobQueue } from '../../core/jobs/jobs.types';
+import { ScansService } from '../scans/scans.service';
 import { GithubWebhooksService } from './github-webhooks.service';
 
 const SECRET = 'whsec-at-least-20-characters';
@@ -18,14 +20,18 @@ describe('GithubWebhooksService', () => {
       delete: jest.fn(),
     },
     githubInstallation: { findUnique: jest.fn(), update: jest.fn() },
-    repository: { updateMany: jest.fn() },
+    repository: { updateMany: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
   };
+  const scans = { request: jest.fn() };
+  const jobs = { enabled: true, enqueue: jest.fn(), process: jest.fn() };
   const service = new GithubWebhooksService(
     prisma as unknown as PrismaService,
     {
       getOrThrow: () => ({ webhookSecret: SECRET }),
     } as unknown as ConfigService,
+    scans as unknown as ScansService,
+    jobs as unknown as JobQueue,
   );
 
   beforeEach(() => {
@@ -148,6 +154,85 @@ describe('GithubWebhooksService', () => {
       expect(prisma.githubWebhookDelivery.delete).toHaveBeenCalledWith({
         where: { id: 'd-5' },
       });
+    });
+  });
+
+  describe('push and pull_request', () => {
+    const push = (ref: string, extra: Record<string, unknown> = {}) => ({
+      ref,
+      installation: { id: 42 },
+      repository: { id: 7, default_branch: 'main' },
+      ...extra,
+    });
+
+    it('a push to the default branch rescans every connected copy of the repo', async () => {
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-1' },
+        { id: 'r-2' },
+      ]);
+
+      const result = await service.handle(
+        'd-push',
+        'push',
+        push('refs/heads/main'),
+      );
+
+      expect(result).toBe('processed');
+      expect(prisma.repository.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            githubRepoId: '7',
+            installation: expect.objectContaining({
+              installationId: '42',
+            }) as unknown,
+          }) as unknown,
+        }),
+      );
+      expect(scans.request).toHaveBeenCalledWith('r-1', 'WEBHOOK');
+      expect(scans.request).toHaveBeenCalledWith('r-2', 'WEBHOOK');
+    });
+
+    it('ignores pushes to other branches and branch deletions', async () => {
+      await expect(
+        service.handle('d-1', 'push', push('refs/heads/feature/x')),
+      ).resolves.toBe('ignored');
+      await expect(
+        service.handle(
+          'd-2',
+          'push',
+          push('refs/heads/main', { deleted: true }),
+        ),
+      ).resolves.toBe('ignored');
+      expect(scans.request).not.toHaveBeenCalled();
+    });
+
+    it('a merged PR re-syncs just that PR', async () => {
+      prisma.repository.findMany.mockResolvedValue([{ id: 'r-1' }]);
+
+      await service.handle('d-pr', 'pull_request', {
+        action: 'closed',
+        number: 188,
+        installation: { id: 42 },
+        repository: { id: 7 },
+      });
+
+      expect(jobs.enqueue).toHaveBeenCalledWith(
+        'history-sync-pr',
+        { repositoryId: 'r-1', number: 188 },
+        { singletonKey: 'r-1:188' },
+      );
+    });
+
+    it('ignores PR actions that change nothing we store', async () => {
+      await expect(
+        service.handle('d-3', 'pull_request', {
+          action: 'labeled',
+          number: 1,
+          installation: { id: 42 },
+          repository: { id: 7 },
+        }),
+      ).resolves.toBe('ignored');
+      expect(jobs.enqueue).not.toHaveBeenCalled();
     });
   });
 });

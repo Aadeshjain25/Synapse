@@ -66,12 +66,12 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     route: "github → api → database",
     clusters: [3, 2],
     cites: [
-      { n: 1, dir: GITHUB, file: "github-webhooks.service.ts", lines: "L106" },
+      { n: 1, dir: GITHUB, file: "github-webhooks.service.ts", lines: "L141" },
       {
         n: 2,
         dir: GITHUB,
         file: "github-webhooks.service.ts",
-        lines: "L175–190",
+        lines: "L214–229",
       },
       {
         n: 3,

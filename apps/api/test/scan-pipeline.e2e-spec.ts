@@ -6,6 +6,7 @@ import { PrismaService } from '../src/core/database/prisma.service';
 import { countLoc } from '../src/modules/scans/pipeline/archive';
 import { CleanupStep } from '../src/modules/scans/pipeline/cleanup.step';
 import { ParseGraphStep } from '../src/modules/scans/pipeline/parse-graph.step';
+import { ScanRunnerService } from '../src/modules/scans/scan-runner.service';
 import type { ScanContext } from '../src/modules/scans/pipeline/scan-context';
 import { createTestApp } from './utils/create-test-app';
 
@@ -142,6 +143,15 @@ describe('Scan pipeline → database (e2e)', () => {
       'LOW',
     );
     expect(context.stats).toMatchObject({ findings: 2, deadCode: 2 });
+  });
+
+  it('purging a scan removes its graph but keeps the scan row', async () => {
+    const scanId = context.scan.id;
+    await app.get(ScanRunnerService).purgeGraph([scanId]);
+    expect(await prisma.codeSymbol.count({ where: { scanId } })).toBe(0);
+    expect(await prisma.finding.count({ where: { scanId } })).toBe(0);
+    expect(await prisma.sourceFile.count({ where: { scanId } })).toBe(0);
+    expect(await prisma.scan.count({ where: { id: scanId } })).toBe(1);
   });
 
   it('deleting the repository cascades to the whole graph', async () => {
