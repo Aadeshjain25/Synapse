@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Menu, X } from "lucide-react";
 
@@ -16,6 +16,9 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const { data: me } = useMe();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const pathname = usePathname();
+  // The repository explorer is a full-width, full-height workspace.
+  const wide = /\/repositories\/[^/]+/.test(pathname);
 
   if (!me) return null;
   const current = me.memberships.find((m) => m.workspaceId === workspaceId);
@@ -79,7 +82,13 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
       </DialogPrimitive.Root>
 
       <main className="md:pl-64">
-        <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-8 md:py-10">
+        <div
+          className={
+            wide
+              ? "mx-auto flex max-w-[1600px] flex-col gap-8 px-4 py-6 sm:px-6"
+              : "mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-8 md:py-10"
+          }
+        >
           {children}
         </div>
       </main>

@@ -136,7 +136,7 @@ export function CodeReceipt({
           Couldn&apos;t load the code from GitHub right now.
         </p>
       ) : (
-        <div className="overflow-x-auto py-1.5">
+        <div className="scroll-thin overflow-x-auto py-1.5">
           {source.data.lines.slice(from - 1, to).map((text, i) => {
             const n = from + i;
             const hot = highlight && n >= start && n <= last;
