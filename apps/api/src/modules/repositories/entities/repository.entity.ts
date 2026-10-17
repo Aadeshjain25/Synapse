@@ -45,6 +45,12 @@ export class RepositoryEntity implements Repository {
   @ApiPropertyOptional({ nullable: true, type: Date })
   lastScannedAt!: Date | null;
 
+  @ApiPropertyOptional({ nullable: true, type: Date })
+  historySyncedAt!: Date | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  historySyncError!: string | null;
+
   @ApiProperty()
   createdAt!: Date;
 

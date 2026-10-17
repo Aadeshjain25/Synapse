@@ -1,0 +1,449 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
+import {
+  DecisionStatus,
+  GithubInstallation,
+  InstallationStatus,
+  PullRequestState,
+  Repository,
+} from '@prisma/client';
+
+import { PrismaService } from '../../core/database/prisma.service';
+import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
+import { GithubApiError, GithubApiService } from '../github/github-api.service';
+import {
+  extractDecisions,
+  linkedIssueNumbers,
+  revertedNumber,
+} from './decisions';
+import type {
+  GhCommit,
+  GhIssue,
+  GhIssueComment,
+  GhPull,
+  GhPullFile,
+  GhReviewComment,
+} from './github-history.types';
+
+/** Limits per sync, sized for GitHub's 5,000 requests/hour per installation. */
+export const HISTORY_LIMITS = {
+  /** Pull requests read per sync (newest updated first). */
+  maxPulls: 300,
+  filePages: 3,
+  reviewCommentPages: 2,
+  issueCommentPages: 1,
+  commitPages: 1,
+  issuesPerPull: 5,
+};
+
+type RepoWithInstallation = Repository & {
+  installation: GithubInstallation | null;
+};
+
+export interface SyncResult {
+  pulls: number;
+  decisions: number;
+}
+
+/**
+ * The history miner. Reads pull requests, their files, review discussion,
+ * commits and linked issues from GitHub (read-only, installation token),
+ * upserts them by GitHub id so re-syncing is idempotent, and extracts
+ * candidate decisions (the "why"). Incremental: only PRs updated since the
+ * last successful sync are read again.
+ */
+@Injectable()
+export class HistorySyncService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(HistorySyncService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly github: GithubApiService,
+    @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    if (!this.jobs.enabled) return;
+    await this.jobs.process(
+      'history-sync',
+      ({ repositoryId }) =>
+        this.syncRepository(repositoryId).then(() => undefined),
+      { retryLimit: 2, expireInSeconds: 30 * 60 },
+    );
+    await this.jobs.process(
+      'history-sync-pr',
+      ({ repositoryId, number }) =>
+        this.syncPullRequest(repositoryId, number).then(() => undefined),
+      { retryLimit: 2, expireInSeconds: 5 * 60 },
+    );
+  }
+
+  enqueue(repositoryId: string): Promise<string | null> {
+    return this.jobs.enqueue(
+      'history-sync',
+      { repositoryId },
+      { singletonKey: repositoryId },
+    );
+  }
+
+  async syncRepository(repositoryId: string): Promise<SyncResult | null> {
+    const repo = await this.loadRepository(repositoryId);
+    if (!repo) return null;
+    const installationId = repo.installation?.installationId as string;
+    const startedAt = new Date();
+    const since = repo.historySyncedAt
+      ? repo.historySyncedAt.getTime() - 60_000
+      : null;
+    const result: SyncResult = { pulls: 0, decisions: 0 };
+
+    try {
+      outer: for (
+        let page = 1;
+        result.pulls < HISTORY_LIMITS.maxPulls;
+        page++
+      ) {
+        const pulls = await this.get<GhPull[]>(
+          installationId,
+          `${base(repo)}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`,
+        );
+        for (const pull of pulls) {
+          if (since !== null && new Date(pull.updated_at).getTime() < since)
+            break outer;
+          result.decisions += await this.processPull(
+            repo,
+            installationId,
+            pull,
+          );
+          if (++result.pulls >= HISTORY_LIMITS.maxPulls) break outer;
+        }
+        if (pulls.length < 100) break;
+      }
+      await this.prisma.repository.update({
+        where: { id: repo.id },
+        data: { historySyncedAt: startedAt, historySyncError: null },
+      });
+      this.logger.log(
+        `history ${repo.fullName}: ${result.pulls} PRs, ${result.decisions} new decisions`,
+      );
+      return result;
+    } catch (error) {
+      await this.prisma.repository.update({
+        where: { id: repo.id },
+        data: { historySyncError: describeError(error) },
+      });
+      throw error; // let the queue retry (rate limits, GitHub hiccups)
+    }
+  }
+
+  async syncPullRequest(repositoryId: string, number: number): Promise<number> {
+    const repo = await this.loadRepository(repositoryId);
+    if (!repo) return 0;
+    const installationId = repo.installation?.installationId as string;
+    const pull = await this.get<GhPull>(
+      installationId,
+      `${base(repo)}/pulls/${number}`,
+    );
+    return this.processPull(repo, installationId, pull);
+  }
+
+  /** Stores one PR with its files, discussion, commits, issues; returns new decisions. */
+  async processPull(
+    repo: RepoWithInstallation,
+    installationId: string,
+    pull: GhPull,
+  ): Promise<number> {
+    const prPath = `${base(repo)}/pulls/${pull.number}`;
+    const revertsNumber = revertedNumber(pull.title, pull.body);
+    const data = {
+      title: pull.title.slice(0, 1000),
+      body: pull.body,
+      state: pull.merged_at
+        ? PullRequestState.MERGED
+        : pull.state === 'closed'
+          ? PullRequestState.CLOSED
+          : PullRequestState.OPEN,
+      authorLogin: pull.user?.login ?? null,
+      baseBranch: pull.base?.ref ?? null,
+      headSha: pull.head?.sha ?? null,
+      mergeCommitSha: pull.merge_commit_sha,
+      htmlUrl: pull.html_url,
+      revertsNumber,
+      githubCreatedAt: new Date(pull.created_at),
+      mergedAt: pull.merged_at ? new Date(pull.merged_at) : null,
+      closedAt: pull.closed_at ? new Date(pull.closed_at) : null,
+      syncedAt: new Date(),
+    };
+    const pr = await this.prisma.pullRequest.upsert({
+      where: {
+        repositoryId_number: { repositoryId: repo.id, number: pull.number },
+      },
+      create: { repositoryId: repo.id, number: pull.number, ...data },
+      update: data,
+    });
+
+    const files = await this.pages<GhPullFile>(
+      installationId,
+      `${prPath}/files`,
+      HISTORY_LIMITS.filePages,
+    );
+    await this.prisma.$transaction([
+      this.prisma.pullRequestFile.deleteMany({
+        where: { pullRequestId: pr.id },
+      }),
+      this.prisma.pullRequestFile.createMany({
+        data: files.map((f) => ({
+          pullRequestId: pr.id,
+          repositoryId: repo.id,
+          path: f.filename,
+          status: f.status,
+          additions: f.additions,
+          deletions: f.deletions,
+        })),
+        skipDuplicates: true,
+      }),
+    ]);
+
+    const reviews = await this.pages<GhReviewComment>(
+      installationId,
+      `${prPath}/comments`,
+      HISTORY_LIMITS.reviewCommentPages,
+    );
+    const conversation = await this.pages<GhIssueComment>(
+      installationId,
+      `${base(repo)}/issues/${pull.number}/comments`,
+      HISTORY_LIMITS.issueCommentPages,
+    );
+    await this.prisma.reviewComment.createMany({
+      data: [
+        ...reviews.map((c) => ({
+          pullRequestId: pr.id,
+          githubCommentId: String(c.id),
+          path: c.path,
+          line: c.line ?? c.original_line,
+          body: c.body,
+          authorLogin: c.user?.login ?? null,
+          githubCreatedAt: new Date(c.created_at),
+        })),
+        ...conversation
+          .filter((c) => c.body)
+          .map((c) => ({
+            pullRequestId: pr.id,
+            githubCommentId: `issue-${c.id}`,
+            path: null,
+            line: null,
+            body: c.body as string,
+            authorLogin: c.user?.login ?? null,
+            githubCreatedAt: new Date(c.created_at),
+          })),
+      ],
+      skipDuplicates: true,
+    });
+
+    const commits = await this.pages<GhCommit>(
+      installationId,
+      `${prPath}/commits`,
+      HISTORY_LIMITS.commitPages,
+    );
+    if (commits.length) {
+      await this.prisma.commitRef.createMany({
+        data: commits.map((c) => ({
+          repositoryId: repo.id,
+          sha: c.sha,
+          message: c.commit.message,
+          authorLogin: c.author?.login ?? null,
+          authorName: c.commit.author?.name ?? null,
+          committedAt: new Date(c.commit.author?.date ?? pull.created_at),
+          pullRequestId: pr.id,
+        })),
+        skipDuplicates: true,
+      });
+      await this.prisma.commitRef.updateMany({
+        where: {
+          repositoryId: repo.id,
+          sha: { in: commits.map((c) => c.sha) },
+          pullRequestId: null,
+        },
+        data: { pullRequestId: pr.id },
+      });
+    }
+
+    for (const number of linkedIssueNumbers(
+      `${pull.title}\n${pull.body ?? ''}`,
+      repo.fullName,
+    ).slice(0, HISTORY_LIMITS.issuesPerPull)) {
+      const issue = await this.optional<GhIssue>(
+        installationId,
+        `${base(repo)}/issues/${number}`,
+      );
+      if (!issue || issue.pull_request) continue;
+      const issueData = {
+        title: issue.title.slice(0, 1000),
+        body: issue.body,
+        state: issue.state,
+        htmlUrl: issue.html_url,
+        syncedAt: new Date(),
+      };
+      const row = await this.prisma.issueRef.upsert({
+        where: { repositoryId_number: { repositoryId: repo.id, number } },
+        create: { repositoryId: repo.id, number, ...issueData },
+        update: issueData,
+      });
+      await this.prisma.pullRequestIssue.createMany({
+        data: [{ pullRequestId: pr.id, issueId: row.id }],
+        skipDuplicates: true,
+      });
+    }
+
+    return this.saveDecisions(
+      repo.id,
+      pr.id,
+      {
+        number: pull.number,
+        title: pull.title,
+        body: pull.body,
+        htmlUrl: pull.html_url,
+        merged: !!pull.merged_at,
+        revertsNumber,
+      },
+      files,
+      reviews,
+    );
+  }
+
+  /** Creates candidate decisions that don't exist yet (confirmed/rejected ones are never touched). */
+  private async saveDecisions(
+    repositoryId: string,
+    pullRequestId: string,
+    pull: Parameters<typeof extractDecisions>[0],
+    files: GhPullFile[],
+    reviews: GhReviewComment[],
+  ): Promise<number> {
+    const drafts = extractDecisions(pull, files, reviews);
+    if (!drafts.length) return 0;
+
+    const existing = await this.prisma.decision.findMany({
+      where: { pullRequestId },
+      select: { source: true, reviewCommentId: true },
+    });
+    const commentRows = await this.prisma.reviewComment.findMany({
+      where: { pullRequestId },
+      select: { id: true, githubCommentId: true },
+    });
+    const commentId = new Map(
+      commentRows.map((c) => [c.githubCommentId, c.id]),
+    );
+    const seen = new Set(
+      existing.map((d) => `${d.source}:${d.reviewCommentId ?? ''}`),
+    );
+
+    let created = 0;
+    for (const draft of drafts) {
+      const reviewCommentId = draft.githubCommentId
+        ? (commentId.get(draft.githubCommentId) ?? null)
+        : null;
+      const key = `${draft.source}:${reviewCommentId ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await this.prisma.decision.create({
+        data: {
+          repositoryId,
+          pullRequestId,
+          reviewCommentId,
+          source: draft.source,
+          status: DecisionStatus.CANDIDATE,
+          summary: draft.summary,
+          rationale: draft.rationale,
+          sourceUrl: draft.sourceUrl,
+          links: { create: draft.links },
+        },
+      });
+      created++;
+    }
+    return created;
+  }
+
+  // ─── helpers ────────────────────────────────────────────────────────────
+
+  private async loadRepository(
+    repositoryId: string,
+  ): Promise<RepoWithInstallation | null> {
+    const repo = await this.prisma.repository.findUnique({
+      where: { id: repositoryId },
+      include: { installation: true },
+    });
+    if (!repo) return null;
+    if (
+      !repo.installation ||
+      repo.installation.status !== InstallationStatus.ACTIVE
+    ) {
+      await this.prisma.repository.update({
+        where: { id: repo.id },
+        data: {
+          historySyncError:
+            "This repository isn't connected through an active Synapse GitHub App installation.",
+        },
+      });
+      return null;
+    }
+    return repo;
+  }
+
+  private get<T>(installationId: string, path: string): Promise<T> {
+    return this.github.getForInstallation<T>(installationId, path);
+  }
+
+  /** A resource that may legitimately be missing (deleted issue, no access). */
+  private async optional<T>(
+    installationId: string,
+    path: string,
+  ): Promise<T | null> {
+    try {
+      return await this.get<T>(installationId, path);
+    } catch (error) {
+      if (
+        error instanceof GithubApiError &&
+        (error.status === 404 || error.status === 410)
+      ) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  private async pages<T>(
+    installationId: string,
+    path: string,
+    maxPages: number,
+  ): Promise<T[]> {
+    const items: T[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const batch = await this.get<T[]>(
+        installationId,
+        `${path}?per_page=100&page=${page}`,
+      );
+      items.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return items;
+  }
+}
+
+function base(repo: Repository): string {
+  return `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof GithubApiError) {
+    if (error.status === 429)
+      return 'GitHub rate limit reached. Retrying automatically in a few minutes.';
+    if (error.status === 403 || error.status === 404) {
+      return 'GitHub denied access. Make sure the Synapse app has read access to pull requests and issues.';
+    }
+    return `GitHub request failed (${error.status}).`;
+  }
+  return 'History sync failed unexpectedly.';
+}

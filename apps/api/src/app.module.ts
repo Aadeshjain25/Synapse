@@ -14,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { GithubModule } from './modules/github/github.module';
 import { HealthModule } from './modules/health/health.module';
+import { HistoryModule } from './modules/history/history.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { ScansModule } from './modules/scans/scans.module';
 import { WaitlistModule } from './modules/waitlist/waitlist.module';
@@ -38,6 +39,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     GithubModule,
     RepositoriesModule,
     ScansModule,
+    HistoryModule,
     HealthModule,
     WaitlistModule,
   ],

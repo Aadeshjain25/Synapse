@@ -309,23 +309,27 @@ model GithubWebhookDelivery {
 // ─── Code ────────────────────────────────────────────────────────────────────
 
 model Repository {
-  id             String               @id @default(uuid()) @db.Uuid
-  workspaceId    String               @map("workspace_id") @db.Uuid
-  installationId String?              @map("installation_id") @db.Uuid
+  id               String               @id @default(uuid()) @db.Uuid
+  workspaceId      String               @map("workspace_id") @db.Uuid
+  installationId   String?              @map("installation_id") @db.Uuid
   /// GitHub repository id (numeric, stored as text). Stable across renames.
-  githubRepoId   String               @map("github_repo_id")
-  owner          String
-  name           String
+  githubRepoId     String               @map("github_repo_id")
+  owner            String
+  name             String
   /// "owner/name" — can change when a repo is renamed or transferred.
-  fullName       String               @map("full_name")
-  description    String?
-  defaultBranch  String               @map("default_branch")
-  visibility     RepositoryVisibility
-  htmlUrl        String?              @map("html_url")
-  status         RepositoryStatus     @default(ACTIVE)
-  lastScannedAt  DateTime?            @map("last_scanned_at")
-  createdAt      DateTime             @default(now()) @map("created_at")
-  updatedAt      DateTime             @updatedAt @map("updated_at")
+  fullName         String               @map("full_name")
+  description      String?
+  defaultBranch    String               @map("default_branch")
+  visibility       RepositoryVisibility
+  htmlUrl          String?              @map("html_url")
+  status           RepositoryStatus     @default(ACTIVE)
+  lastScannedAt    DateTime?            @map("last_scanned_at")
+  /// When GitHub history (PRs, reviews, commits, issues) was last synced. NULL = never.
+  historySyncedAt  DateTime?            @map("history_synced_at")
+  /// Last history sync failure, shown to users; NULL after a successful sync.
+  historySyncError String?              @map("history_sync_error")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
 
   workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   installation GithubInstallation? @relation(fields: [installationId], references: [id], onDelete: SetNull)

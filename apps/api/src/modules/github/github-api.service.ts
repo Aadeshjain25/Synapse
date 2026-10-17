@@ -171,6 +171,18 @@ export class GithubApiService {
     };
   }
 
+  /**
+   * GET any repository-scoped REST path with the installation token, e.g.
+   * `/repos/acme/app/pulls?state=all`. Used by the history miner.
+   */
+  async getForInstallation<T>(
+    installationId: string,
+    path: string,
+  ): Promise<T> {
+    const token = await this.getInstallationToken(installationId);
+    return this.request<T>(path, token);
+  }
+
   // ─── User (OAuth) ───────────────────────────────────────────────────────
 
   authorizeUrl(state: string): string {
@@ -257,6 +269,15 @@ export class GithubApiService {
       headers: this.headers(token),
     });
     if (!response.ok) {
+      // Primary/secondary rate limits come back as 403 or 429; normalise to 429.
+      const limited =
+        response.status === 429 ||
+        (response.status === 403 &&
+          response.headers?.get('x-ratelimit-remaining') === '0');
+      if (limited) {
+        this.logger.warn(`GitHub rate limit on ${method} ${path}`);
+        throw new GithubApiError(429, `GitHub rate limit on ${path}`);
+      }
       const text = await response.text();
       this.logger.warn(
         `GitHub ${method} ${path} → ${response.status}: ${text.slice(0, 200)}`,

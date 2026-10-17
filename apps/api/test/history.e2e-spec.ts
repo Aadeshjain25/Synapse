@@ -1,0 +1,276 @@
+import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { App } from 'supertest/types';
+
+import { PrismaService } from '../src/core/database/prisma.service';
+import type { AuthResponseDto } from '../src/modules/auth/dto/auth-response.dto';
+import { GithubApiService } from '../src/modules/github/github-api.service';
+import { HistorySyncService } from '../src/modules/history/history-sync.service';
+import type { WorkspaceDto } from '../src/modules/workspaces/dto/workspace.dto';
+import { createTestApp } from './utils/create-test-app';
+
+/**
+ * The history miner against the real database, with GitHub's REST API
+ * replaced by fixtures shaped like real responses.
+ */
+describe('History sync (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let token: string;
+  let workspaceId: string;
+  let repositoryId: string;
+  const email = `history-${randomUUID().slice(0, 8)}@synapse.test`;
+
+  const now = Date.now();
+  const iso = (minutesAgo: number) =>
+    new Date(now - minutesAgo * 60_000).toISOString();
+  const pulls = [
+    {
+      number: 2,
+      title: 'Revert "Retry webhooks"',
+      body: 'Reverts acme/app#1\n\nRetries without an idempotency key charged twice.',
+      state: 'closed',
+      user: { login: 'arjun' },
+      html_url: 'https://github.com/acme/app/pull/2',
+      created_at: iso(30),
+      updated_at: iso(10),
+      closed_at: iso(10),
+      merged_at: iso(10),
+      merge_commit_sha: 'b'.repeat(40),
+      head: { sha: 'c'.repeat(40) },
+      base: { ref: 'main' },
+    },
+    {
+      number: 1,
+      title: 'feat: retry webhooks',
+      body: '## Why\nStripe times out under load, so we retry instead of failing.\n\nFixes #7',
+      state: 'closed',
+      user: { login: 'riya' },
+      html_url: 'https://github.com/acme/app/pull/1',
+      created_at: iso(120),
+      updated_at: iso(60),
+      closed_at: iso(60),
+      merged_at: iso(60),
+      merge_commit_sha: 'd'.repeat(40),
+      head: { sha: 'e'.repeat(40) },
+      base: { ref: 'main' },
+    },
+  ];
+  const routes: Record<string, unknown> = {
+    '/repos/acme/app/pulls?state=all&sort=updated&direction=desc&per_page=100&page=1':
+      pulls,
+    '/repos/acme/app/pulls/1/files?per_page=100&page=1': [
+      {
+        filename: 'src/webhook.ts',
+        status: 'modified',
+        additions: 12,
+        deletions: 2,
+        patch: '@@ -10,4 +10,14 @@',
+      },
+    ],
+    '/repos/acme/app/pulls/2/files?per_page=100&page=1': [
+      {
+        filename: 'src/webhook.ts',
+        status: 'modified',
+        additions: 2,
+        deletions: 12,
+        patch: '@@ -10,14 +10,4 @@',
+      },
+    ],
+    '/repos/acme/app/pulls/1/comments?per_page=100&page=1': [
+      {
+        id: 501,
+        path: 'src/webhook.ts',
+        line: 12,
+        original_line: 12,
+        body: 'Use exponential backoff here, otherwise we hammer Stripe during an outage.',
+        user: { login: 'arjun' },
+        created_at: iso(100),
+        html_url: 'https://github.com/acme/app/pull/1#discussion_r501',
+      },
+    ],
+    '/repos/acme/app/pulls/2/comments?per_page=100&page=1': [],
+    '/repos/acme/app/issues/1/comments?per_page=100&page=1': [
+      { id: 900, body: 'LGTM', user: { login: 'arjun' }, created_at: iso(90) },
+    ],
+    '/repos/acme/app/issues/2/comments?per_page=100&page=1': [],
+    '/repos/acme/app/pulls/1/commits?per_page=100&page=1': [
+      {
+        sha: 'f'.repeat(40),
+        author: { login: 'riya' },
+        commit: {
+          message: 'feat: retry',
+          author: { name: 'Riya', date: iso(110) },
+        },
+      },
+    ],
+    '/repos/acme/app/pulls/2/commits?per_page=100&page=1': [],
+    '/repos/acme/app/issues/7': {
+      number: 7,
+      title: 'Webhooks fail under load',
+      body: 'Orders fail when Stripe is slow.',
+      state: 'closed',
+      html_url: 'https://github.com/acme/app/issues/7',
+    },
+    '/repos/acme/app/pulls/1': pulls[1],
+  };
+  const calls: string[] = [];
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    jest
+      .spyOn(app.get(GithubApiService), 'getForInstallation')
+      .mockImplementation((_installation: string, path: string) => {
+        calls.push(path);
+        if (!(path in routes))
+          return Promise.reject(new Error(`unexpected ${path}`));
+        return Promise.resolve(routes[path]);
+      });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/signup')
+      .send({ email, password: 'e2e-password-123', name: 'History' })
+      .expect(201);
+    token = (res.body as AuthResponseDto).accessToken;
+    const list = await request(app.getHttpServer())
+      .get('/api/v1/workspaces')
+      .set({ Authorization: `Bearer ${token}` });
+    workspaceId = (list.body as WorkspaceDto[])[0].id;
+
+    const installation = await prisma.githubInstallation.create({
+      data: {
+        workspaceId,
+        installationId: `${Date.now()}`,
+        accountLogin: 'acme',
+        accountType: 'Organization',
+      },
+    });
+    const repo = await prisma.repository.create({
+      data: {
+        workspaceId,
+        installationId: installation.id,
+        githubRepoId: `${Date.now()}`,
+        owner: 'acme',
+        name: 'app',
+        fullName: 'acme/app',
+        defaultBranch: 'main',
+        visibility: 'PRIVATE',
+      },
+    });
+    repositoryId = repo.id;
+  });
+
+  afterAll(async () => {
+    await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+    await prisma.user.deleteMany({ where: { email } });
+    await app.close();
+  });
+
+  it('stores PRs, files, discussion, commits, issues and candidate decisions', async () => {
+    const result = await app
+      .get(HistorySyncService)
+      .syncRepository(repositoryId);
+    expect(result).toEqual({ pulls: 2, decisions: 3 });
+
+    const pr1 = await prisma.pullRequest.findUniqueOrThrow({
+      where: { repositoryId_number: { repositoryId, number: 1 } },
+      include: {
+        files: true,
+        reviews: true,
+        commits: true,
+        issues: { include: { issue: true } },
+      },
+    });
+    expect(pr1.state).toBe('MERGED');
+    expect(pr1.files.map((f) => f.path)).toEqual(['src/webhook.ts']);
+    expect(pr1.reviews).toHaveLength(2); // one line comment + one conversation comment
+    expect(pr1.commits.map((c) => c.sha)).toEqual(['f'.repeat(40)]);
+    expect(pr1.issues[0].issue.title).toBe('Webhooks fail under load');
+
+    const pr2 = await prisma.pullRequest.findUniqueOrThrow({
+      where: { repositoryId_number: { repositoryId, number: 2 } },
+    });
+    expect(pr2.revertsNumber).toBe(1);
+
+    const decisions = await prisma.decision.findMany({
+      where: { repositoryId },
+      include: { links: true },
+      orderBy: { source: 'asc' },
+    });
+    expect(decisions.map((d) => d.source).sort()).toEqual([
+      'PULL_REQUEST',
+      'REVERT',
+      'REVIEW_COMMENT',
+    ]);
+    expect(decisions.every((d) => d.status === 'CANDIDATE')).toBe(true);
+    const review = decisions.find((d) => d.source === 'REVIEW_COMMENT');
+    expect(review?.links).toEqual([
+      expect.objectContaining({
+        path: 'src/webhook.ts',
+        startLine: 12,
+        endLine: 12,
+      }),
+    ]);
+    const why = decisions.find((d) => d.source === 'PULL_REQUEST');
+    expect(why?.rationale).toContain('Stripe times out under load');
+    expect(why?.links[0]).toMatchObject({ startLine: 10, endLine: 23 });
+
+    const repo = await prisma.repository.findUniqueOrThrow({
+      where: { id: repositoryId },
+    });
+    expect(repo.historySyncedAt).not.toBeNull();
+    expect(repo.historySyncError).toBeNull();
+  });
+
+  it('re-syncing a PR never duplicates rows or decisions', async () => {
+    await app.get(HistorySyncService).syncPullRequest(repositoryId, 1);
+    expect(await prisma.decision.count({ where: { repositoryId } })).toBe(3);
+    expect(
+      await prisma.pullRequestFile.count({ where: { repositoryId } }),
+    ).toBe(2);
+    expect(
+      await prisma.reviewComment.count({
+        where: { pullRequest: { repositoryId } },
+      }),
+    ).toBe(2);
+  });
+
+  it('the next sync is incremental: it stops at PRs older than the last sync', async () => {
+    calls.length = 0;
+    await prisma.repository.update({
+      where: { id: repositoryId },
+      data: { historySyncedAt: new Date(now) },
+    });
+    const result = await app
+      .get(HistorySyncService)
+      .syncRepository(repositoryId);
+    expect(result?.pulls).toBe(0);
+    expect(calls).toHaveLength(1); // just the PR list
+  });
+
+  it('GET history returns status and counts to members', async () => {
+    const res = await request(app.getHttpServer())
+      .get(
+        `/api/v1/workspaces/${workspaceId}/repositories/${repositoryId}/history`,
+      )
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      pullRequests: 2,
+      decisions: { CANDIDATE: 3 },
+      historySyncError: null,
+    });
+  });
+
+  it('POST history/sync is accepted (jobs are disabled in tests, so nothing is queued)', async () => {
+    const res = await request(app.getHttpServer())
+      .post(
+        `/api/v1/workspaces/${workspaceId}/repositories/${repositoryId}/history/sync`,
+      )
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(202);
+    expect(res.body).toEqual({ queued: false });
+  });
+});
