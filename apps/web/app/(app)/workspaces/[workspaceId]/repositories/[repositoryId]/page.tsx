@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/app/empty-state";
+import { ExploreProvider } from "@/components/explore/explore-context";
 import { FileStory } from "@/components/explore/file-story";
 import { FileTree } from "@/components/explore/file-tree";
 import { FindingItem } from "@/components/explore/finding-item";
@@ -108,11 +109,9 @@ const CONFIDENCE_FILTERS: { label: string; value?: Confidence }[] = [
 function CleanupTab({
   workspaceId,
   repositoryId,
-  onOpenFile,
 }: {
   workspaceId: string;
   repositoryId: string;
-  onOpenFile: (path: string) => void;
 }) {
   const [type, setType] = useState<FindingType | undefined>();
   const [confidence, setConfidence] = useState<Confidence | undefined>();
@@ -197,7 +196,7 @@ function CleanupTab({
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
           {shown.map((f) => (
-            <FindingItem key={f.id} finding={f} onOpenFile={onOpenFile} />
+            <FindingItem key={f.id} finding={f} showPath />
           ))}
         </ul>
       )}
@@ -283,186 +282,190 @@ function ExploreView() {
     0,
   );
 
+  const exploreContext = {
+    workspaceId,
+    repositoryId,
+    commitSha: overview.data?.scan?.commitSha ?? null,
+    githubBlob,
+    openFile,
+  };
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
-        <Link
-          href={`/workspaces/${workspaceId}/repositories`}
-          className="inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" aria-hidden />
-          Repositories
-        </Link>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="truncate font-mono text-xl font-semibold tracking-tight">
-              {repo ? (
-                <>
-                  <span className="text-muted-foreground">{repo.owner}/</span>
-                  {repo.name}
-                </>
-              ) : (
-                <Skeleton className="h-7 w-56" />
-              )}
-            </h1>
-            {overview.data && <ScanSummary overview={overview.data} />}
-          </div>
-          <div className="flex shrink-0 gap-2">
-            {canAdmin && (
-              <Button
-                variant="outline"
-                onClick={() => syncHistory.mutate()}
-                disabled={syncHistory.isPending}
-              >
-                <History aria-hidden />
-                Sync history
-              </Button>
-            )}
-            <Button
-              onClick={() => scanNow.mutate()}
-              disabled={scanNow.isPending || pending}
-            >
-              <RefreshCw
-                className={cn(pending && "animate-spin")}
-                aria-hidden
-              />
-              {pending ? "Scanning" : "Scan now"}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex gap-1 border-b" role="tablist">
-        {(
-          [
-            ["explore", "Explore"],
-            ["cleanup", "Cleanup"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() =>
-              setParams({ tab: value === "explore" ? null : value })
-            }
-            className={cn(
-              "-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm transition-colors",
-              tab === value
-                ? "border-brand font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
+    <ExploreProvider value={exploreContext}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <Link
+            href={`/workspaces/${workspaceId}/repositories`}
+            className="inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            {label}
-            {value === "cleanup" && totalFindings > 0 && (
-              <Badge variant="warning">{totalFindings}</Badge>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {overview.isPending ? (
-        <Skeleton className="h-64 w-full" />
-      ) : overview.isError ? (
-        <p className="text-sm text-destructive">
-          {errorMessage(overview.error)}
-        </p>
-      ) : !overview.data.scan ? (
-        <EmptyState
-          icon={pending ? <Loader2 className="animate-spin" /> : <FileSearch />}
-          title={pending ? "Mapping your code…" : "No map yet"}
-          description={
-            pending
-              ? "Synapse is reading the repository and building its graph. Small repos take under a minute."
-              : "Run a scan to build the code graph, find dead code and duplicates, and see each file's story."
-          }
-          action={
-            !pending ? (
+            <ArrowLeft className="size-3.5" aria-hidden />
+            Repositories
+          </Link>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1 className="truncate font-mono text-xl font-semibold tracking-tight">
+                {repo ? (
+                  <>
+                    <span className="text-muted-foreground">{repo.owner}/</span>
+                    {repo.name}
+                  </>
+                ) : (
+                  <Skeleton className="h-7 w-56" />
+                )}
+              </h1>
+              {overview.data && <ScanSummary overview={overview.data} />}
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {canAdmin && (
+                <Button
+                  variant="outline"
+                  onClick={() => syncHistory.mutate()}
+                  disabled={syncHistory.isPending}
+                >
+                  <History aria-hidden />
+                  Sync history
+                </Button>
+              )}
               <Button
                 onClick={() => scanNow.mutate()}
-                disabled={scanNow.isPending}
+                disabled={scanNow.isPending || pending}
               >
-                <RefreshCw aria-hidden />
-                Scan now
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : tab === "cleanup" ? (
-        <CleanupTab
-          workspaceId={workspaceId}
-          repositoryId={repositoryId}
-          onOpenFile={openFile}
-        />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <aside className="flex flex-col gap-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]">
-            <div className="relative">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                aria-label="Filter files"
-                placeholder="Filter files"
-                className="h-9 pl-9"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-            </div>
-            <div className="min-h-48 overflow-y-auto rounded-xl border bg-card p-1.5">
-              {files.isPending ? (
-                <div className="flex flex-col gap-2 p-2">
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <Skeleton key={i} className="h-4 w-full" />
-                  ))}
-                </div>
-              ) : tree.length === 0 ? (
-                <p className="p-3 text-xs text-muted-foreground">
-                  No files match.
-                </p>
-              ) : (
-                <FileTree
-                  key={scanId}
-                  nodes={tree}
-                  selected={selected}
-                  onSelect={openFile}
-                  expandAll={!!filter.trim()}
+                <RefreshCw
+                  className={cn(pending && "animate-spin")}
+                  aria-hidden
                 />
-              )}
+                {pending ? "Scanning" : "Scan now"}
+              </Button>
             </div>
-          </aside>
-
-          <div className="min-w-0 rounded-xl border bg-card/40 p-5">
-            {!selected ? (
-              <EmptyState
-                className="border-0"
-                icon={<FileSearch />}
-                title="Pick a file"
-                description="See why it exists, who knows it, what depends on it and what can be cleaned up."
-              />
-            ) : story.isPending ? (
-              <div className="flex flex-col gap-3">
-                <Skeleton className="h-5 w-72" />
-                <Skeleton className="h-24 w-full" />
-                <Skeleton className="h-24 w-full" />
-              </div>
-            ) : story.isError ? (
-              <p className="text-sm text-destructive">
-                {errorMessage(story.error)}
-              </p>
-            ) : (
-              <FileStory
-                story={story.data}
-                githubUrl={githubBlob}
-                onOpenFile={openFile}
-              />
-            )}
           </div>
         </div>
-      )}
-    </div>
+
+        <div className="flex gap-1 border-b" role="tablist">
+          {(
+            [
+              ["explore", "Explore"],
+              ["cleanup", "Cleanup"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() =>
+                setParams({ tab: value === "explore" ? null : value })
+              }
+              className={cn(
+                "-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm transition-colors",
+                tab === value
+                  ? "border-brand font-medium text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+              {value === "cleanup" && totalFindings > 0 && (
+                <Badge variant="warning">{totalFindings}</Badge>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {overview.isPending ? (
+          <Skeleton className="h-64 w-full" />
+        ) : overview.isError ? (
+          <p className="text-sm text-destructive">
+            {errorMessage(overview.error)}
+          </p>
+        ) : !overview.data.scan ? (
+          <EmptyState
+            icon={
+              pending ? <Loader2 className="animate-spin" /> : <FileSearch />
+            }
+            title={pending ? "Mapping your code…" : "No map yet"}
+            description={
+              pending
+                ? "Synapse is reading the repository and building its graph. Small repos take under a minute."
+                : "Run a scan to build the code graph, find dead code and duplicates, and see each file's story."
+            }
+            action={
+              !pending ? (
+                <Button
+                  onClick={() => scanNow.mutate()}
+                  disabled={scanNow.isPending}
+                >
+                  <RefreshCw aria-hidden />
+                  Scan now
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : tab === "cleanup" ? (
+          <CleanupTab workspaceId={workspaceId} repositoryId={repositoryId} />
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+            <aside className="flex flex-col gap-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]">
+              <div className="relative">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  aria-label="Filter files"
+                  placeholder="Filter files"
+                  className="h-9 pl-9"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+              </div>
+              <div className="min-h-48 overflow-y-auto rounded-xl border bg-card p-1.5">
+                {files.isPending ? (
+                  <div className="flex flex-col gap-2 p-2">
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <Skeleton key={i} className="h-4 w-full" />
+                    ))}
+                  </div>
+                ) : tree.length === 0 ? (
+                  <p className="p-3 text-xs text-muted-foreground">
+                    No files match.
+                  </p>
+                ) : (
+                  <FileTree
+                    key={scanId}
+                    nodes={tree}
+                    selected={selected}
+                    onSelect={openFile}
+                    expandAll={!!filter.trim()}
+                  />
+                )}
+              </div>
+            </aside>
+
+            <div className="min-w-0 rounded-xl border bg-card/40 p-5">
+              {!selected ? (
+                <EmptyState
+                  className="border-0"
+                  icon={<FileSearch />}
+                  title="Pick a file"
+                  description="See why it exists, who knows it, what depends on it and what can be cleaned up."
+                />
+              ) : story.isPending ? (
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-5 w-72" />
+                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-24 w-full" />
+                </div>
+              ) : story.isError ? (
+                <p className="text-sm text-destructive">
+                  {errorMessage(story.error)}
+                </p>
+              ) : (
+                <FileStory key={story.data.file.path} story={story.data} />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </ExploreProvider>
   );
 }
 

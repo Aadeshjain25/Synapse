@@ -111,14 +111,18 @@ const STATUS_BADGE: Record<
 
 function InstallationsBar({
   installations,
+  workspaceId,
+  canAdmin,
 }: {
   installations: Installation[];
+  workspaceId: string;
+  canAdmin: boolean;
 }) {
   const visible = installations.filter((i) => i.status !== "DELETED");
   if (!visible.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span>GitHub:</span>
+      <span>Connected GitHub:</span>
       {visible.map((i) => (
         <Badge
           key={i.id}
@@ -130,6 +134,17 @@ function InstallationsBar({
           {i.status === "SUSPENDED" && " · suspended"}
         </Badge>
       ))}
+      {canAdmin && (
+        <ConnectGithubButton
+          workspaceId={workspaceId}
+          variant="ghost"
+          size="sm"
+          className="h-6 px-2 text-xs text-muted-foreground"
+          title="Install Synapse on another GitHub account or organization"
+        >
+          Add another account or org
+        </ConnectGithubButton>
+      )}
     </div>
   );
 }
@@ -280,19 +295,10 @@ function RepositoriesView() {
 
   const headerActions = canAdmin ? (
     hasInstallation ? (
-      <>
-        <ConnectGithubButton
-          workspaceId={workspaceId}
-          variant="outline"
-          className="hidden sm:inline-flex"
-        >
-          Add GitHub account
-        </ConnectGithubButton>
-        <Button onClick={() => setAdding(true)}>
-          <Plus aria-hidden />
-          Add repositories
-        </Button>
-      </>
+      <Button onClick={() => setAdding(true)}>
+        <Plus aria-hidden />
+        Add repositories
+      </Button>
     ) : (
       <ConnectGithubButton workspaceId={workspaceId} />
     )
@@ -311,7 +317,11 @@ function RepositoriesView() {
       </Suspense>
 
       {installations.data && (
-        <InstallationsBar installations={installations.data} />
+        <InstallationsBar
+          installations={installations.data}
+          workspaceId={workspaceId}
+          canAdmin={canAdmin}
+        />
       )}
 
       {installations.isSuccess &&

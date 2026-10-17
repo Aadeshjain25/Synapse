@@ -26,6 +26,7 @@ import {
   FileStoryDto,
   FindingDto,
   FindingsQueryDto,
+  SourceDto,
 } from './explore.dto';
 import { ExploreService } from './explore.service';
 
@@ -76,6 +77,24 @@ export class ExploreController {
     @Query() query: FilePathQueryDto,
   ): Promise<FileStoryDto> {
     return this.explore.file(membership.workspaceId, repositoryId, query.path);
+  }
+
+  @Get('source')
+  @ApiOperation({
+    summary:
+      'File contents at the scanned commit, for code receipts (MEMBER+). Read live from GitHub, never stored.',
+  })
+  @ApiOkResponse({ type: SourceDto })
+  source(
+    @CurrentMembership() membership: Membership,
+    @Param('repositoryId', ParseUUIDPipe) repositoryId: string,
+    @Query() query: FilePathQueryDto,
+  ): Promise<SourceDto> {
+    return this.explore.source(
+      membership.workspaceId,
+      repositoryId,
+      query.path,
+    );
   }
 
   @Get('findings')

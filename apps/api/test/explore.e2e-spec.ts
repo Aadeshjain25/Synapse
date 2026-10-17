@@ -5,11 +5,13 @@ import { App } from 'supertest/types';
 
 import { PrismaService } from '../src/core/database/prisma.service';
 import type { AuthResponseDto } from '../src/modules/auth/dto/auth-response.dto';
+import { GithubApiService } from '../src/modules/github/github-api.service';
 import type {
   ExploreFileDto,
   ExploreOverviewDto,
   FileStoryDto,
   FindingDto,
+  SourceDto,
 } from '../src/modules/explore/explore.dto';
 import { countLoc } from '../src/modules/scans/pipeline/archive';
 import { CleanupStep } from '../src/modules/scans/pipeline/cleanup.step';
@@ -123,6 +125,7 @@ describe('Explore (e2e)', () => {
         githubCreatedAt: new Date('2026-03-01'),
         mergedAt: new Date('2026-03-02'),
         htmlUrl: 'https://github.com/acme/shop/pull/188',
+        body: '## What\nAdds retries.\n\n## Why\nStripe times out under load, so we retry instead of failing.\n\n## Checklist\n- [x] Tests',
         files: {
           create: {
             repositoryId,
@@ -213,6 +216,59 @@ describe('Explore (e2e)', () => {
     expect(story.findings.map((f) => f.symbol)).toEqual(['legacyHandler']);
   });
 
+  it('source: file text at the scanned commit, read from GitHub (code receipts)', async () => {
+    const installation = await prisma.githubInstallation.create({
+      data: {
+        workspaceId: users.owner.ws,
+        installationId: `${Date.now()}`,
+        accountLogin: 'acme',
+        accountType: 'Organization',
+      },
+    });
+    await prisma.repository.update({
+      where: { id: repositoryId },
+      data: { installationId: installation.id },
+    });
+    await prisma.scan.updateMany({
+      where: { repositoryId },
+      data: { commitSha: 'c'.repeat(40) },
+    });
+    const spy = jest
+      .spyOn(app.get(GithubApiService), 'getForInstallation')
+      .mockResolvedValue({
+        encoding: 'base64',
+        content: Buffer.from(sources['src/payments/webhook.ts']).toString(
+          'base64',
+        ),
+      });
+
+    const res = await http()
+      .get(url('owner', '/source'))
+      .query({ path: 'src/payments/webhook.ts' })
+      .set(as('owner'))
+      .expect(200);
+    const body = res.body as SourceDto;
+    expect(body.lines[1]).toBe('function retry() { return 1; }');
+    expect(spy.mock.calls[0][1]).toBe(
+      `/repos/acme/shop/contents/src/payments/webhook.ts?ref=${'c'.repeat(40)}`,
+    );
+
+    // second read is served from the cache
+    await http()
+      .get(url('owner', '/source'))
+      .query({ path: 'src/payments/webhook.ts' })
+      .set(as('owner'))
+      .expect(200);
+    expect(spy).toHaveBeenCalledTimes(1);
+    // only files that are in the scan can be read
+    await http()
+      .get(url('owner', '/source'))
+      .query({ path: '../../etc/passwd' })
+      .set(as('owner'))
+      .expect(404);
+    spy.mockRestore();
+  });
+
   it('file: unknown path → 404', async () => {
     await http()
       .get(url('owner', '/file'))
@@ -252,6 +308,11 @@ describe('Explore (e2e)', () => {
     await http().get(`${other}/files`).set(as('other')).expect(404);
     await http()
       .get(`${other}/file`)
+      .query({ path: 'src/main.ts' })
+      .set(as('other'))
+      .expect(404);
+    await http()
+      .get(`${other}/source`)
       .query({ path: 'src/main.ts' })
       .set(as('other'))
       .expect(404);

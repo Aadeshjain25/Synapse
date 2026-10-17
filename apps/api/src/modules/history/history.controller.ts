@@ -64,7 +64,7 @@ export class HistoryController {
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Sync GitHub history now (ADMIN+). Runs in the background.',
+    summary: 'Full re-sync of GitHub history (ADMIN+). Runs in the background.',
   })
   @ApiAcceptedResponse({ schema: { example: { queued: true } } })
   async sync(
@@ -72,7 +72,8 @@ export class HistoryController {
     @Param('repositoryId', ParseUUIDPipe) repositoryId: string,
   ): Promise<{ queued: boolean }> {
     await this.findRepository(membership.workspaceId, repositoryId);
-    const id = await this.history.enqueue(repositoryId);
+    // Manual sync re-reads everything, so improved rules apply to old PRs too.
+    const id = await this.history.enqueue(repositoryId, true);
     return { queued: id !== null };
   }
 

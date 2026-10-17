@@ -70,8 +70,8 @@ export class HistorySyncService implements OnApplicationBootstrap {
     if (!this.jobs.enabled) return;
     await this.jobs.process(
       'history-sync',
-      ({ repositoryId }) =>
-        this.syncRepository(repositoryId).then(() => undefined),
+      ({ repositoryId, full }) =>
+        this.syncRepository(repositoryId, full ?? false).then(() => undefined),
       { retryLimit: 2, expireInSeconds: 30 * 60 },
     );
     await this.jobs.process(
@@ -82,22 +82,30 @@ export class HistorySyncService implements OnApplicationBootstrap {
     );
   }
 
-  enqueue(repositoryId: string): Promise<string | null> {
+  enqueue(repositoryId: string, full = false): Promise<string | null> {
     return this.jobs.enqueue(
       'history-sync',
-      { repositoryId },
+      { repositoryId, full },
       { singletonKey: repositoryId },
     );
   }
 
-  async syncRepository(repositoryId: string): Promise<SyncResult | null> {
+  /**
+   * @param full ignore the watermark and re-read every PR (manual "Sync
+   * history"): refreshes candidate decisions when extraction rules improve.
+   */
+  async syncRepository(
+    repositoryId: string,
+    full = false,
+  ): Promise<SyncResult | null> {
     const repo = await this.loadRepository(repositoryId);
     if (!repo) return null;
     const installationId = repo.installation?.installationId as string;
     const startedAt = new Date();
-    const since = repo.historySyncedAt
-      ? repo.historySyncedAt.getTime() - 60_000
-      : null;
+    const since =
+      repo.historySyncedAt && !full
+        ? repo.historySyncedAt.getTime() - 60_000
+        : null;
     const result: SyncResult = { pulls: 0, decisions: 0 };
 
     try {
@@ -327,7 +335,7 @@ export class HistorySyncService implements OnApplicationBootstrap {
 
     const existing = await this.prisma.decision.findMany({
       where: { pullRequestId },
-      select: { source: true, reviewCommentId: true },
+      select: { id: true, source: true, reviewCommentId: true, status: true },
     });
     const commentRows = await this.prisma.reviewComment.findMany({
       where: { pullRequestId },
@@ -336,9 +344,10 @@ export class HistorySyncService implements OnApplicationBootstrap {
     const commentId = new Map(
       commentRows.map((c) => [c.githubCommentId, c.id]),
     );
-    const seen = new Set(
-      existing.map((d) => `${d.source}:${d.reviewCommentId ?? ''}`),
+    const byKey = new Map(
+      existing.map((d) => [`${d.source}:${d.reviewCommentId ?? ''}`, d]),
     );
+    const seen = new Set<string>();
 
     let created = 0;
     for (const draft of drafts) {
@@ -348,6 +357,27 @@ export class HistorySyncService implements OnApplicationBootstrap {
       const key = `${draft.source}:${reviewCommentId ?? ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      const current = byKey.get(key);
+      if (current) {
+        // Refresh suggestions with the latest rules; never touch what a human decided.
+        if (current.status === DecisionStatus.CANDIDATE) {
+          await this.prisma.$transaction([
+            this.prisma.decisionLink.deleteMany({
+              where: { decisionId: current.id },
+            }),
+            this.prisma.decision.update({
+              where: { id: current.id },
+              data: {
+                summary: draft.summary,
+                rationale: draft.rationale,
+                sourceUrl: draft.sourceUrl,
+                links: { create: draft.links },
+              },
+            }),
+          ]);
+        }
+        continue;
+      }
       await this.prisma.decision.create({
         data: {
           repositoryId,

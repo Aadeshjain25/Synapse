@@ -1,19 +1,29 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { FindingConfidence, PullRequestState, Scan } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
+import { GithubApiError, GithubApiService } from '../github/github-api.service';
 import { ScansService, toScanDto } from '../scans/scans.service';
+import { cleanBody } from '../history/decisions';
 import type {
-  CallerDto,
+  CallerFileDto,
   DecisionDto,
   ExploreFileDto,
   ExploreOverviewDto,
   FileStoryDto,
   FindingDto,
   FindingsQueryDto,
+  SourceDto,
 } from './explore.dto';
 
 const RANK: Record<FindingConfidence, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+/** Source files kept in memory for code receipts (commit-pinned, so never stale). */
+const SOURCE_CACHE_SIZE = 100;
+const MAX_SOURCE_LINES = 5_000;
 
 /**
  * Read side of Phase 2: everything the Explore page shows, from the newest
@@ -22,10 +32,73 @@ const RANK: Record<FindingConfidence, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
  */
 @Injectable()
 export class ExploreService {
+  private readonly sourceCache = new Map<string, string[]>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly scans: ScansService,
+    private readonly github: GithubApiService,
   ) {}
+
+  /**
+   * The file's text at the scanned commit, for code receipts. Read live from
+   * GitHub with the installation token (Synapse never stores source code) and
+   * cached in memory by commit + path.
+   */
+  async source(
+    workspaceId: string,
+    repositoryId: string,
+    path: string,
+  ): Promise<SourceDto> {
+    const repo = await this.prisma.repository.findFirst({
+      where: { id: repositoryId, workspaceId },
+      include: { installation: true },
+    });
+    if (!repo) throw new NotFoundException('Repository not found.');
+    const scan = await this.scans.latestSucceeded(repositoryId);
+    if (!scan?.commitSha || !repo.installation) {
+      throw new NotFoundException('No scanned commit to read code from.');
+    }
+    const known = await this.prisma.sourceFile.findUnique({
+      where: { scanId_path: { scanId: scan.id, path } },
+      select: { id: true },
+    });
+    if (!known)
+      throw new NotFoundException('File not found in the latest scan.');
+
+    const key = `${scan.commitSha}:${path}`;
+    let lines = this.sourceCache.get(key);
+    if (!lines) {
+      const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+      try {
+        const file = await this.github.getForInstallation<{
+          content?: string;
+          encoding?: string;
+        }>(
+          repo.installation.installationId,
+          `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/contents/${encodedPath}?ref=${scan.commitSha}`,
+        );
+        const text =
+          file.encoding === 'base64' && file.content
+            ? Buffer.from(file.content, 'base64').toString('utf8')
+            : '';
+        lines = text.split('\n').slice(0, MAX_SOURCE_LINES);
+      } catch (error) {
+        if (error instanceof GithubApiError) {
+          throw new BadGatewayException(
+            `GitHub request failed (${error.status}).`,
+          );
+        }
+        throw error;
+      }
+      this.sourceCache.set(key, lines);
+      if (this.sourceCache.size > SOURCE_CACHE_SIZE) {
+        const oldest = this.sourceCache.keys().next().value;
+        if (oldest) this.sourceCache.delete(oldest);
+      }
+    }
+    return { path, commitSha: scan.commitSha, lines };
+  }
 
   async overview(
     workspaceId: string,
@@ -161,17 +234,26 @@ export class ExploreService {
       usedBy.set(edge.toSymbolId, set);
     }
     const uses = new Map(outgoing.map((o) => [o.fromSymbolId, o._count._all]));
-    const callers: CallerDto[] = incoming
-      .filter((e) => e.fromSymbol.fileId !== file.id)
-      .map((e) => ({
+    const foreign = incoming.filter((e) => e.fromSymbol.fileId !== file.id);
+    const groups = new Map<string, CallerFileDto>();
+    for (const e of foreign) {
+      const callerPath = e.fromSymbol.file.path;
+      const group = groups.get(callerPath) ?? { path: callerPath, calls: [] };
+      group.calls.push({
         symbol: e.fromSymbol.qualifiedName,
-        path: e.fromSymbol.file.path,
+        target: byId.get(e.toSymbolId)?.qualifiedName ?? '',
         line: e.line ?? e.fromSymbol.startLine,
         kind: e.kind,
-        target: byId.get(e.toSymbolId)?.qualifiedName ?? '',
-      }))
-      .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line)
-      .slice(0, 50);
+      });
+      groups.set(callerPath, group);
+    }
+    const callers = [...groups.values()]
+      .map((g) => ({ ...g, calls: g.calls.sort((a, b) => a.line - b.line) }))
+      .sort(
+        (a, b) =>
+          b.calls.length - a.calls.length || a.path.localeCompare(b.path),
+      )
+      .slice(0, 30);
 
     const history = await this.history(repositoryId, path);
 
@@ -195,6 +277,7 @@ export class ExploreService {
         uses: uses.get(s.id) ?? 0,
       })),
       usedBy: callers,
+      usedByPlaces: foreign.length,
       imports: imports.map((i) => i.toFile.path).sort(),
       importedBy: importedBy.map((i) => i.fromFile.path).sort(),
       findings,
@@ -241,6 +324,7 @@ export class ExploreService {
         type: f.type,
         confidence: f.confidence,
         message: f.message,
+        reason: detailString(f.details, 'reason'),
         path: f.file?.path ?? null,
         // API-call findings point at the call itself, not the function start.
         line: detailLine(f.details) ?? f.symbol?.startLine ?? null,
@@ -326,6 +410,7 @@ export class ExploreService {
         author: pr.authorLogin,
         mergedAt: pr.mergedAt,
         url: pr.htmlUrl,
+        excerpt: excerptOf(pr.body),
       })),
     };
   }
@@ -353,4 +438,38 @@ function detailLine(details: unknown): number | null {
     return typeof line === 'number' ? line : null;
   }
   return null;
+}
+
+function detailString(details: unknown, key: string): string | null {
+  if (details && typeof details === 'object' && key in details) {
+    const value = (details as Record<string, unknown>)[key];
+    return typeof value === 'string' ? value : null;
+  }
+  return null;
+}
+
+/** A PR's "Why" section, else its first real paragraph (template noise removed). */
+export function excerptOf(body: string | null): string | null {
+  const text = cleanBody(body);
+  if (!text) return null;
+  const why =
+    /^#{1,6}\s*(why|motivation|context|reason|background|problem)\b.*$/im.exec(
+      text,
+    );
+  let chosen = '';
+  if (why) {
+    const rest = text.slice(why.index + why[0].length);
+    const next = rest.search(/^#{1,6}\s/m);
+    chosen = (next === -1 ? rest : rest.slice(0, next)).trim();
+  }
+  if (!chosen) {
+    chosen =
+      text
+        .split(/\n\s*\n/)
+        .map((p) => p.replace(/^#{1,6}\s.*$/gm, '').trim())
+        .find((p) => p.length >= 20) ?? '';
+  }
+  if (!chosen) return null;
+  const flat = chosen.replace(/\s+/g, ' ');
+  return flat.length > 320 ? `${flat.slice(0, 319)}…` : flat;
 }
