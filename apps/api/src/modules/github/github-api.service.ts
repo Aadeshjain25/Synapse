@@ -6,6 +6,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
+import { Readable } from 'node:stream';
+
 import type { GithubConfig } from '../../config/github.config';
 import type {
   GithubEmail,
@@ -119,6 +121,56 @@ export class GithubApiService {
     return repos;
   }
 
+  // ─── Repository contents (installation token) ───────────────────────────
+
+  /** Current commit SHA of a branch. */
+  async getBranchHeadSha(
+    installationId: string,
+    owner: string,
+    repo: string,
+    branch: string,
+  ): Promise<string> {
+    const token = await this.getInstallationToken(installationId);
+    const result = await this.request<{ commit: { sha: string } }>(
+      `/repos/${enc(owner)}/${enc(repo)}/branches/${enc(branch)}`,
+      token,
+    );
+    return result.commit.sha;
+  }
+
+  /**
+   * The repository at `ref` as a gzipped tarball stream. GitHub redirects to
+   * codeload.github.com with a short-lived signed URL; fetch follows it and
+   * drops our Authorization header on the way (it isn't needed there).
+   */
+  async downloadTarball(
+    installationId: string,
+    owner: string,
+    repo: string,
+    ref: string,
+  ): Promise<{ stream: Readable; sizeHint: number | null }> {
+    const token = await this.getInstallationToken(installationId);
+    const path = `/repos/${enc(owner)}/${enc(repo)}/tarball/${enc(ref)}`;
+    const response = await fetch(`${API}${path}`, {
+      headers: this.headers(token),
+      redirect: 'follow',
+    });
+    if (!response.ok || !response.body) {
+      this.logger.warn(`GitHub GET ${path} → ${response.status}`);
+      throw new GithubApiError(
+        response.status,
+        `GitHub API ${response.status} on ${path}`,
+      );
+    }
+    const length = response.headers.get('content-length');
+    return {
+      stream: Readable.fromWeb(
+        response.body as import('node:stream/web').ReadableStream,
+      ),
+      sizeHint: length ? Number(length) : null,
+    };
+  }
+
   // ─── User (OAuth) ───────────────────────────────────────────────────────
 
   authorizeUrl(state: string): string {
@@ -202,12 +254,7 @@ export class GithubApiService {
   ): Promise<T> {
     const response = await fetch(`${API}${path}`, {
       method,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'synapse-api',
-      },
+      headers: this.headers(token),
     });
     if (!response.ok) {
       const text = await response.text();
@@ -221,4 +268,15 @@ export class GithubApiService {
     }
     return (await response.json()) as T;
   }
+
+  private headers(token: string): Record<string, string> {
+    return {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'synapse-api',
+    };
+  }
 }
+
+const enc = encodeURIComponent;

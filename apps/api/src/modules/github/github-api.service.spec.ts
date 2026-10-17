@@ -113,4 +113,57 @@ describe('GithubApiService', () => {
       ServiceUnavailableException,
     );
   });
+
+  describe('repository contents', () => {
+    const tokenResponse = () =>
+      jsonResponse({
+        token: 'ghs_abc',
+        expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      });
+
+    it('resolves a branch to its head commit SHA', async () => {
+      fetchMock
+        .mockResolvedValueOnce(tokenResponse())
+        .mockResolvedValueOnce(jsonResponse({ commit: { sha: 'abc123' } }));
+
+      await expect(
+        make().getBranchHeadSha('42', 'acme', 'app', 'feat/x'),
+      ).resolves.toBe('abc123');
+      expect((fetchMock.mock.calls as unknown[][])[1][0]).toBe(
+        'https://api.github.com/repos/acme/app/branches/feat%2Fx',
+      );
+    });
+
+    it('streams the tarball and reports GitHub errors', async () => {
+      const service = make();
+      fetchMock.mockResolvedValueOnce(tokenResponse()).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-length': '3' }),
+        body: new Blob(['abc']).stream(),
+      } as unknown as Response);
+
+      const { stream, sizeHint } = await service.downloadTarball(
+        '42',
+        'acme',
+        'app',
+        'sha',
+      );
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream)
+        chunks.push(Buffer.from(chunk as Uint8Array));
+      expect(Buffer.concat(chunks).toString()).toBe('abc');
+      expect(sizeHint).toBe(3);
+
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        body: null,
+        headers: new Headers(),
+      } as unknown as Response);
+      await expect(
+        service.downloadTarball('42', 'acme', 'app', 'sha'),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+  });
 });

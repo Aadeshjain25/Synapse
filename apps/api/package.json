@@ -41,7 +41,8 @@
     "joi": "^18.2.3",
     "pg-boss": "^10.4.2",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "tar": "^7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
