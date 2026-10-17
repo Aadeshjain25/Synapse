@@ -1,0 +1,150 @@
+import { ScanStatus } from '@prisma/client';
+
+import { PrismaService } from '../../core/database/prisma.service';
+import type { JobQueue } from '../../core/jobs/jobs.types';
+import { ScanError, type ScanStep } from './pipeline/scan-context';
+import { ScanRunnerService } from './scan-runner.service';
+import { ScansService } from './scans.service';
+
+describe('ScanRunnerService', () => {
+  const prisma = {
+    scan: {
+      updateMany: jest.fn(),
+      update: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+      findMany: jest.fn(),
+    },
+    repository: { update: jest.fn() },
+    $transaction: jest.fn(),
+  };
+  const scans = { enqueue: jest.fn() };
+  const jobs = { enabled: true, enqueue: jest.fn(), process: jest.fn() };
+  const steps: ScanStep[] = [];
+  const runner = new ScanRunnerService(
+    prisma as unknown as PrismaService,
+    scans as unknown as ScansService,
+    jobs as unknown as JobQueue,
+    steps,
+  );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    steps.length = 0;
+    prisma.scan.updateMany.mockResolvedValue({ count: 1 });
+    prisma.scan.findUniqueOrThrow.mockResolvedValue({
+      id: 's-1',
+      commitSha: null,
+      repository: { id: 'r-1', installation: null },
+    });
+    prisma.$transaction.mockResolvedValue([]);
+  });
+
+  it('does nothing when the scan was already claimed', async () => {
+    prisma.scan.updateMany.mockResolvedValue({ count: 0 });
+    const step = { name: 'x', run: jest.fn() };
+    steps.push(step);
+
+    await runner.run('s-1');
+
+    expect(step.run).not.toHaveBeenCalled();
+  });
+
+  it('runs every step in order and records SUCCEEDED with stats', async () => {
+    const order: string[] = [];
+    steps.push(
+      {
+        name: 'fetch',
+        run: (ctx) => {
+          order.push('fetch');
+          ctx.commitSha = 'a'.repeat(40);
+          ctx.stats.files = 3;
+          return Promise.resolve();
+        },
+      },
+      {
+        name: 'parse',
+        run: (ctx) => {
+          order.push('parse');
+          ctx.stats.symbols = 7;
+          return Promise.resolve();
+        },
+      },
+    );
+
+    await runner.run('s-1');
+
+    expect(order).toEqual(['fetch', 'parse']);
+    expect(prisma.scan.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 's-1' },
+        data: expect.objectContaining({
+          status: ScanStatus.SUCCEEDED,
+          commitSha: 'a'.repeat(40),
+          stats: expect.objectContaining({ files: 3, symbols: 7 }) as unknown,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('records FAILED with the ScanError message (shown to users)', async () => {
+    steps.push({
+      name: 'fetch',
+      run: () => Promise.reject(new ScanError('Repository is too large.')),
+    });
+
+    await runner.run('s-1');
+
+    expect(prisma.scan.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: ScanStatus.FAILED,
+          error: 'Repository is too large.',
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('hides internal error details from users', async () => {
+    steps.push({
+      name: 'parse',
+      run: () =>
+        Promise.reject(new Error('connection string postgres://secret')),
+    });
+
+    await runner.run('s-1');
+
+    const [[call]] = prisma.scan.update.mock.calls as [
+      [{ data: { error: string } }],
+    ];
+    const data = call.data;
+    expect(data.error).not.toContain('secret');
+  });
+
+  it('recovers after a restart: stuck scans fail, queued scans are re-enqueued', async () => {
+    prisma.scan.updateMany.mockResolvedValue({ count: 2 });
+    prisma.scan.findMany.mockResolvedValue([{ id: 'q-1' }, { id: 'q-2' }]);
+
+    await runner.recover();
+
+    expect(prisma.scan.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: ScanStatus.RUNNING,
+        }) as unknown,
+        data: expect.objectContaining({ status: ScanStatus.FAILED }) as unknown,
+      }),
+    );
+    expect(scans.enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('registers no worker when jobs are disabled', async () => {
+    const disabled = new ScanRunnerService(
+      prisma as unknown as PrismaService,
+      scans as unknown as ScansService,
+      { ...jobs, enabled: false } as unknown as JobQueue,
+      steps,
+    );
+    await disabled.onApplicationBootstrap();
+    expect(jobs.process).not.toHaveBeenCalled();
+  });
+});

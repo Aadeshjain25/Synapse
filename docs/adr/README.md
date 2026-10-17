@@ -12,3 +12,4 @@ New ADRs get the next number; superseded ones stay, marked as such.
 | [0005](0005-ci-and-branch-protection.md)                     | Every change goes through CI on a pull request        | Accepted |
 | [0006](0006-invite-only-launch.md)                           | Invite-only soft launch with a waitlist               | Accepted |
 | [0007](0007-code-graph-and-team-memory-in-postgres.md)       | Code graph and team memory live in Postgres           | Accepted |
+| [0008](0008-background-jobs-on-pg-boss.md)                   | Background jobs run on pg-boss (Postgres)             | Accepted |

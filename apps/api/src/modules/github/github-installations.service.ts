@@ -19,6 +19,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
+import { ScansService } from '../scans/scans.service';
 import { hasAtLeast } from '../workspaces/workspace-roles';
 import type {
   AvailableRepositoryDto,
@@ -33,6 +34,7 @@ export class GithubInstallationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GithubApiService,
+    private readonly scans: ScansService,
   ) {}
 
   /**
@@ -142,7 +144,8 @@ export class GithubInstallationsService {
 
   /**
    * Connect selected repositories: metadata comes from GitHub (never from the
-   * client), each repo is upserted, and a first QUEUED scan is created for it.
+   * client), each repo is upserted, and a first QUEUED scan is created for it
+   * and handed to the scan worker once the transaction commits.
    */
   async connect(
     membership: Membership,
@@ -164,7 +167,8 @@ export class GithubInstallationsService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const scanIds: string[] = [];
+    const connected = await this.prisma.$transaction(async (tx) => {
       const connected: Repository[] = [];
       for (const id of dto.githubRepoIds) {
         const data = this.toRepositoryData(
@@ -185,7 +189,7 @@ export class GithubInstallationsService {
           },
           update: data,
         });
-        await tx.scan.create({
+        const scan = await tx.scan.create({
           data: {
             repositoryId: repository.id,
             branch: repository.defaultBranch,
@@ -194,10 +198,13 @@ export class GithubInstallationsService {
             requestedById: membership.userId,
           },
         });
+        scanIds.push(scan.id);
         connected.push(repository);
       }
       return connected;
     });
+    for (const scanId of scanIds) await this.scans.enqueue(scanId);
+    return connected;
   }
 
   // ─── internals ──────────────────────────────────────────────────────────
