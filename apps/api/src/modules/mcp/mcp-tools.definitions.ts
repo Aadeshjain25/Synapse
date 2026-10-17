@@ -128,6 +128,48 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: 'repo_map',
+    title: 'Map of the repository',
+    description:
+      'One screen on an unfamiliar repo: main areas with their most used code, entry points, API routes and pages, where tests live, and the stack. Call once instead of exploring folders.',
+    inputSchema: {
+      type: 'object',
+      properties: { repository: REPOSITORY_ARG },
+    },
+  },
+  {
+    name: 'show_pattern',
+    title: 'How this repo does X',
+    description:
+      'A real example of how this codebase already does something (e.g. "rate limit an endpoint", "send an email", "validate a request body"): the definition and how it is used, so you follow the house pattern on the first try.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'What you want to do.' },
+        repository: REPOSITORY_ARG,
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'check_change',
+    title: 'Check a change before finishing',
+    description:
+      'Pass your `git diff`. Flags removed or re-signed code still used elsewhere (with callers), decisions the change touches, functions duplicating existing ones, calls inside loops, unused new exports, and the tests to run.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        diff: {
+          type: 'string',
+          description:
+            'Unified diff, e.g. the output of `git diff` (or `git diff HEAD`).',
+        },
+        repository: REPOSITORY_ARG,
+      },
+      required: ['diff'],
+    },
+  },
+  {
     name: 'list_repositories',
     title: 'List repositories',
     description:
@@ -139,11 +181,12 @@ export const MCP_TOOLS: McpTool[] = [
 /** Sent once per session in `initialize`; tells the agent when to use what. */
 export const MCP_INSTRUCTIONS = [
   "Synapse is this team's memory of the codebase (code graph + PR and commit history). Use it to work faster and with fewer tokens:",
-  '1. Starting a task: call plan_change first.',
+  '0. New to this repository: call repo_map once instead of exploring folders.',
+  '1. Starting a task: call plan_change first. To follow how the codebase already does something, show_pattern.',
   "2. Looking at code: use read_code (one function by name, or a file's outline) instead of opening whole files. Open a full file only right before you edit it.",
   '3. Before changing a signature or deleting code: blast_radius (it shows each calling line, so you rarely need to open the callers).',
   '4. Before writing a helper: find_existing.',
   '5. Before changing or deleting code that looks odd: why.',
-  '6. After changing code: run only the tests from tests_for, not the whole suite.',
+  '6. Before you finish: check_change with your `git diff`, then run only the tests it (or tests_for) lists, not the whole suite.',
   'Line numbers are from the last scan; if the file changed since, re-check before editing.',
 ].join('\n');

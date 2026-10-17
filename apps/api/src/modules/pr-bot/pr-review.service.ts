@@ -16,14 +16,11 @@ import type { AppConfig } from '../../config/app.config';
 import { PrismaService } from '../../core/database/prisma.service';
 import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
 import { GithubApiError, GithubApiService } from '../github/github-api.service';
-import { parseHunkRanges, type LineRange } from '../history/patch';
-import {
-  isConfigPath,
-  isConventionalEntry,
-  isTestPath,
-} from '../scans/pipeline/cleanup/paths';
+import { parseHunkRanges } from '../history/patch';
+import { isTestPath } from '../scans/pipeline/cleanup/paths';
 import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ScansService } from '../scans/scans.service';
+import { changedCodeFlags, type ParsedChange } from './changed-code';
 import {
   COMMENT_MARKER,
   assessRisk,
@@ -68,8 +65,6 @@ export const PR_REVIEW_LIMITS = {
   headFiles: 20,
   /** Skip files bigger than this (generated code, bundles). */
   maxFileBytes: 300_000,
-  /** Functions smaller than this are too generic to call duplicates. */
-  minDuplicateTokens: 30,
 };
 
 const CODE_FILE = /\.(c|m)?(t|j)sx?$/;
@@ -581,11 +576,7 @@ export class PrReviewService implements OnApplicationBootstrap {
           !f.filename.endsWith('.d.ts'),
       )
       .slice(0, PR_REVIEW_LIMITS.headFiles);
-    const parsed: {
-      path: string;
-      ranges: LineRange[];
-      analysis: ReturnType<typeof parseFile>;
-    }[] = [];
+    const parsed: ParsedChange[] = [];
     await Promise.all(
       candidates.map(async (f) => {
         try {
@@ -618,123 +609,7 @@ export class PrReviewService implements OnApplicationBootstrap {
         }
       }),
     );
-    parsed.sort((a, b) => a.path.localeCompare(b.path));
-
-    const flags: Flag[] = [];
-    const short = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-
-    // Duplicates: a changed function whose normalised body matches an existing one.
-    const changedFns = parsed.flatMap((p) =>
-      p.analysis.symbols
-        .filter(
-          (sym) =>
-            sym.fingerprint &&
-            (sym.tokenCount ?? 0) >= PR_REVIEW_LIMITS.minDuplicateTokens &&
-            overlaps(p.ranges, sym.startLine, sym.endLine),
-        )
-        .map((sym) => ({ path: p.path, sym })),
-    );
-    if (changedFns.length) {
-      const twins = await this.prisma.codeSymbol.findMany({
-        where: {
-          scanId,
-          fingerprint: {
-            in: changedFns.map((c) => c.sym.fingerprint as string),
-          },
-        },
-        select: {
-          qualifiedName: true,
-          fingerprint: true,
-          startLine: true,
-          file: { select: { path: true } },
-        },
-        take: 200,
-      });
-      for (const { path, sym } of changedFns) {
-        const twin = twins.find(
-          (t) =>
-            t.fingerprint === sym.fingerprint &&
-            !(t.file.path === path && t.qualifiedName === sym.qualifiedName),
-        );
-        if (!twin) continue;
-        flags.push({
-          kind: 'duplicate',
-          path,
-          line: sym.startLine,
-          message: `\`${sym.qualifiedName}\` (${short(path)}:${sym.startLine}) looks identical to existing \`${twin.qualifiedName}\` in \`${short(twin.file.path)}:${twin.startLine}\`: reuse it?`,
-        });
-        if (flags.length >= 5) break;
-      }
-    }
-
-    // N+1: network/database calls inside loops in the changed code.
-    for (const p of parsed) {
-      for (const call of p.analysis.apiCalls) {
-        if (call.kind !== 'loop' || !overlaps(p.ranges, call.line, call.line))
-          continue;
-        const owner = p.analysis.symbols[call.symbol];
-        flags.push({
-          kind: 'n_plus_one',
-          path: p.path,
-          line: call.line,
-          message: `\`${call.callee}()\` runs once per item inside a loop${owner ? ` in \`${owner.qualifiedName}\`` : ''} (${short(p.path)}:${call.line}): batch it or fetch once outside the loop`,
-        });
-      }
-    }
-
-    // New exports that nothing in the PR (or the repo before it) uses.
-    const newExports = parsed.flatMap((p) =>
-      isTestPath(p.path) || isConfigPath(p.path) || isConventionalEntry(p.path)
-        ? []
-        : p.analysis.symbols
-            .filter(
-              (sym) =>
-                sym.exported &&
-                !sym.isDefault &&
-                !sym.className &&
-                sym.decorators.length === 0 &&
-                overlaps(p.ranges, sym.startLine, sym.startLine),
-            )
-            .map((sym) => ({ path: p.path, sym })),
-    );
-    if (newExports.length) {
-      const known = await this.prisma.codeSymbol.findMany({
-        where: { scanId, name: { in: newExports.map((n) => n.sym.name) } },
-        select: { name: true },
-      });
-      const existed = new Set(known.map((k) => k.name));
-      let unused = 0;
-      for (const { path, sym } of newExports) {
-        if (existed.has(sym.name)) continue;
-        const usedElsewhere = parsed.some(
-          (p) =>
-            p.path !== path &&
-            p.analysis.imports.some((i) =>
-              i.bindings.some((b) => b.imported === sym.name),
-            ),
-        );
-        const usedHere = parsed
-          .find((p) => p.path === path)
-          ?.analysis.references.some(
-            (r) => r.target.type === 'name' && r.target.name === sym.name,
-          );
-        const duplicate = flags.some(
-          (f) =>
-            f.kind === 'duplicate' &&
-            f.path === path &&
-            f.line === sym.startLine,
-        );
-        if (usedElsewhere || usedHere || duplicate) continue;
-        flags.push({
-          kind: 'unused_export',
-          path,
-          line: sym.startLine,
-          message: `\`${sym.name}\` (${short(path)}:${sym.startLine}) is new and exported, but nothing uses it yet`,
-        });
-        if (++unused >= 3) break;
-      }
-    }
-    return flags;
+    return changedCodeFlags(this.prisma, scanId, parsed);
   }
 
   // ─── GitHub comment ─────────────────────────────────────────────────────
