@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Synapse — Phase 1 data model
+// Synapse — data model (Phase 1 foundation + Phase 2 code graph & history)
 // Conventions
 //   • Internal IDs: UUID (Postgres `uuid` type).
 //   • GitHub IDs (repo, installation, user): stored as TEXT. They exceed 32-bit
@@ -78,6 +78,70 @@ enum ScanTrigger {
   @@map("scan_trigger")
 }
 
+enum CodeSymbolKind {
+  FUNCTION
+  METHOD
+  CLASS
+  INTERFACE
+  TYPE_ALIAS
+  ENUM
+  VARIABLE
+
+  @@map("code_symbol_kind")
+}
+
+enum SymbolEdgeKind {
+  CALLS
+  EXTENDS
+  IMPLEMENTS
+  REFERENCES
+
+  @@map("symbol_edge_kind")
+}
+
+enum FindingType {
+  DEAD_CODE
+  DUPLICATE
+  API_CALL
+
+  @@map("finding_type")
+}
+
+enum FindingConfidence {
+  HIGH
+  MEDIUM
+  LOW
+
+  @@map("finding_confidence")
+}
+
+enum PullRequestState {
+  OPEN
+  CLOSED
+  MERGED
+
+  @@map("pull_request_state")
+}
+
+enum DecisionSource {
+  PULL_REQUEST // mined from a PR title/description
+  REVIEW_COMMENT // mined from a review discussion
+  ISSUE // mined from a linked issue
+  COMMIT // mined from a commit message
+  REVERT // a revert and the reason behind it
+  CONFIRMED_NOTE // the "why" a human confirmed on a PR (Phase 3 PR bot)
+
+  @@map("decision_source")
+}
+
+enum DecisionStatus {
+  CANDIDATE // extracted automatically, not yet confirmed
+  CONFIRMED // a human confirmed or edited it
+  REJECTED // a human said it is wrong; kept so we never re-suggest it
+
+  @@map("decision_status")
+}
+
 // ─── Identity & sessions ─────────────────────────────────────────────────────
 
 model User {
@@ -99,6 +163,7 @@ model User {
   invitationsSent     WorkspaceInvitation[] @relation("InvitationInvitedBy")
   invitationsAccepted WorkspaceInvitation[] @relation("InvitationAcceptedBy")
   scansRequested      Scan[]
+  decisionsConfirmed  Decision[]            @relation("DecisionConfirmedBy")
 
   @@map("users")
 }
@@ -265,6 +330,10 @@ model Repository {
   workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   installation GithubInstallation? @relation(fields: [installationId], references: [id], onDelete: SetNull)
   scans        Scan[]
+  pullRequests PullRequest[]
+  commits      CommitRef[]
+  issues       IssueRef[]
+  decisions    Decision[]
 
   /// The same GitHub repo can be connected by different workspaces, once each.
   @@unique([workspaceId, githubRepoId])
@@ -283,18 +352,325 @@ model Scan {
   trigger       ScanTrigger @default(MANUAL)
   requestedById String?     @map("requested_by_id") @db.Uuid
   error         String?
+  /// Counts written when the scan finishes, e.g. { files, symbols, edges, findings }.
+  stats         Json?
   queuedAt      DateTime    @default(now()) @map("queued_at")
   startedAt     DateTime?   @map("started_at")
   finishedAt    DateTime?   @map("finished_at")
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
 
-  repository  Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  requestedBy User?      @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  repository  Repository   @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  requestedBy User?        @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  files       SourceFile[]
+  symbols     CodeSymbol[]
+  symbolEdges SymbolEdge[]
+  fileImports FileImport[]
+  findings    Finding[]
 
   @@index([repositoryId, createdAt(sort: Desc)])
   @@index([status])
   @@map("scans")
+}
+
+// ─── Code graph (Phase 2) ────────────────────────────────────────────────────
+// Everything below hangs off a Scan (one commit of one repository), so a new
+// scan never mutates an old one and old scans can be deleted in one cascade.
+// Locations come from deterministic AST parsing, never from an LLM.
+
+/// A source file in a scanned commit. File contents are not stored.
+model SourceFile {
+  id          String   @id @default(uuid()) @db.Uuid
+  scanId      String   @map("scan_id") @db.Uuid
+  /// Repo-relative POSIX path, e.g. "apps/api/src/main.ts".
+  path        String
+  language    String
+  /// Lines of code (non-blank lines).
+  loc         Int
+  sizeBytes   Int      @map("size_bytes")
+  /// SHA-256 of the file contents; lets incremental scans skip unchanged files.
+  contentHash String   @map("content_hash") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  scan        Scan         @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  symbols     CodeSymbol[]
+  importsFrom FileImport[] @relation("FileImportFrom")
+  importedBy  FileImport[] @relation("FileImportTo")
+  findings    Finding[]
+
+  @@unique([scanId, path])
+  @@map("source_files")
+}
+
+/// A function, method, class, type, enum or top-level variable.
+/// Named CodeSymbol so the generated type doesn't shadow JavaScript's Symbol.
+model CodeSymbol {
+  id            String         @id @default(uuid()) @db.Uuid
+  scanId        String         @map("scan_id") @db.Uuid
+  fileId        String         @map("file_id") @db.Uuid
+  name          String
+  /// e.g. "AuthService.refresh" for a method.
+  qualifiedName String         @map("qualified_name")
+  kind          CodeSymbolKind
+  startLine     Int            @map("start_line")
+  endLine       Int            @map("end_line")
+  exported      Boolean        @default(false)
+  /// Hash of the normalised AST (identifiers/literals stripped) for exact duplicates.
+  fingerprint   String?        @db.VarChar(64)
+  /// Size of the normalised body; near-duplicate search skips tiny functions.
+  tokenCount    Int?           @map("token_count")
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  scan            Scan         @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  file            SourceFile   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  outgoing        SymbolEdge[] @relation("SymbolEdgeFrom")
+  incoming        SymbolEdge[] @relation("SymbolEdgeTo")
+  findings        Finding[]    @relation("FindingSymbol")
+  relatedFindings Finding[]    @relation("FindingRelatedSymbol")
+
+  @@index([scanId, name])
+  @@index([scanId, fingerprint])
+  @@index([fileId])
+  @@map("code_symbols")
+}
+
+/// Symbol → symbol relationship (who calls / extends / references whom).
+model SymbolEdge {
+  id           String         @id @default(uuid()) @db.Uuid
+  scanId       String         @map("scan_id") @db.Uuid
+  fromSymbolId String         @map("from_symbol_id") @db.Uuid
+  toSymbolId   String         @map("to_symbol_id") @db.Uuid
+  kind         SymbolEdgeKind
+  /// Line of the first occurrence inside the caller.
+  line         Int?
+
+  scan       Scan       @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  fromSymbol CodeSymbol @relation("SymbolEdgeFrom", fields: [fromSymbolId], references: [id], onDelete: Cascade)
+  toSymbol   CodeSymbol @relation("SymbolEdgeTo", fields: [toSymbolId], references: [id], onDelete: Cascade)
+
+  @@unique([fromSymbolId, toSymbolId, kind])
+  @@index([scanId])
+  @@index([toSymbolId])
+  @@map("symbol_edges")
+}
+
+/// File → file import. External packages are not stored as edges.
+model FileImport {
+  id         String @id @default(uuid()) @db.Uuid
+  scanId     String @map("scan_id") @db.Uuid
+  fromFileId String @map("from_file_id") @db.Uuid
+  toFileId   String @map("to_file_id") @db.Uuid
+  /// The import string as written, e.g. "../auth/token.service".
+  specifier  String
+  line       Int?
+
+  scan     Scan       @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  fromFile SourceFile @relation("FileImportFrom", fields: [fromFileId], references: [id], onDelete: Cascade)
+  toFile   SourceFile @relation("FileImportTo", fields: [toFileId], references: [id], onDelete: Cascade)
+
+  @@unique([fromFileId, toFileId])
+  @@index([scanId])
+  @@index([toFileId])
+  @@map("file_imports")
+}
+
+/// Cleanup-scan result: dead code, duplicate functions, unnecessary API calls.
+model Finding {
+  id              String            @id @default(uuid()) @db.Uuid
+  scanId          String            @map("scan_id") @db.Uuid
+  type            FindingType
+  confidence      FindingConfidence
+  fileId          String?           @map("file_id") @db.Uuid
+  symbolId        String?           @map("symbol_id") @db.Uuid
+  /// For DUPLICATE: the existing symbol this one duplicates.
+  relatedSymbolId String?           @map("related_symbol_id") @db.Uuid
+  /// For DUPLICATE: 0..1 similarity.
+  similarity      Float?
+  /// Plain-English, shown to users as-is.
+  message         String
+  details         Json?
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  scan          Scan        @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  file          SourceFile? @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  symbol        CodeSymbol? @relation("FindingSymbol", fields: [symbolId], references: [id], onDelete: Cascade)
+  relatedSymbol CodeSymbol? @relation("FindingRelatedSymbol", fields: [relatedSymbolId], references: [id], onDelete: SetNull)
+
+  @@index([scanId, type])
+  @@index([symbolId])
+  @@map("findings")
+}
+
+// ─── History & team memory (Phase 2) ─────────────────────────────────────────
+// Unlike the graph, history belongs to the Repository and survives rescans.
+// Rows are upserted by GitHub identifiers so re-syncing is idempotent.
+
+model PullRequest {
+  id              String           @id @default(uuid()) @db.Uuid
+  repositoryId    String           @map("repository_id") @db.Uuid
+  number          Int
+  title           String
+  body            String?
+  state           PullRequestState
+  authorLogin     String?          @map("author_login")
+  baseBranch      String?          @map("base_branch")
+  headSha         String?          @map("head_sha") @db.VarChar(40)
+  mergeCommitSha  String?          @map("merge_commit_sha") @db.VarChar(40)
+  htmlUrl         String?          @map("html_url")
+  /// Set when this PR reverts another PR (parsed from title/body).
+  revertsNumber   Int?             @map("reverts_number")
+  githubCreatedAt DateTime         @map("github_created_at")
+  mergedAt        DateTime?        @map("merged_at")
+  closedAt        DateTime?        @map("closed_at")
+  syncedAt        DateTime         @default(now()) @map("synced_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  repository Repository         @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  files      PullRequestFile[]
+  reviews    ReviewComment[]
+  commits    CommitRef[]
+  issues     PullRequestIssue[]
+  decisions  Decision[]
+
+  @@unique([repositoryId, number])
+  @@index([repositoryId, mergedAt(sort: Desc)])
+  @@map("pull_requests")
+}
+
+/// A file changed by a PR. repositoryId is denormalised for "which PRs touched this path?".
+model PullRequestFile {
+  id            String @id @default(uuid()) @db.Uuid
+  pullRequestId String @map("pull_request_id") @db.Uuid
+  repositoryId  String @map("repository_id") @db.Uuid
+  path          String
+  /// added | modified | removed | renamed
+  status        String
+  additions     Int    @default(0)
+  deletions     Int    @default(0)
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([pullRequestId, path])
+  @@index([repositoryId, path])
+  @@map("pull_request_files")
+}
+
+/// Review comment or PR conversation comment.
+model ReviewComment {
+  id              String   @id @default(uuid()) @db.Uuid
+  pullRequestId   String   @map("pull_request_id") @db.Uuid
+  /// GitHub comment id (numeric, stored as text).
+  githubCommentId String   @map("github_comment_id")
+  /// NULL for conversation comments that aren't on a line.
+  path            String?
+  line            Int?
+  body            String
+  authorLogin     String?  @map("author_login")
+  githubCreatedAt DateTime @map("github_created_at")
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  decisions   Decision[]
+
+  @@unique([pullRequestId, githubCommentId])
+  @@map("review_comments")
+}
+
+model CommitRef {
+  id            String   @id @default(uuid()) @db.Uuid
+  repositoryId  String   @map("repository_id") @db.Uuid
+  sha           String   @db.VarChar(40)
+  message       String
+  authorLogin   String?  @map("author_login")
+  authorName    String?  @map("author_name")
+  committedAt   DateTime @map("committed_at")
+  pullRequestId String?  @map("pull_request_id") @db.Uuid
+
+  repository  Repository   @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  pullRequest PullRequest? @relation(fields: [pullRequestId], references: [id], onDelete: SetNull)
+
+  @@unique([repositoryId, sha])
+  @@index([pullRequestId])
+  @@map("commit_refs")
+}
+
+model IssueRef {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @map("repository_id") @db.Uuid
+  number       Int
+  title        String
+  body         String?
+  /// open | closed
+  state        String
+  htmlUrl      String?  @map("html_url")
+  syncedAt     DateTime @default(now()) @map("synced_at")
+
+  repository   Repository         @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  pullRequests PullRequestIssue[]
+
+  @@unique([repositoryId, number])
+  @@map("issue_refs")
+}
+
+/// PR ↔ issue link ("Fixes #12", "Closes #40").
+model PullRequestIssue {
+  pullRequestId String @map("pull_request_id") @db.Uuid
+  issueId       String @map("issue_id") @db.Uuid
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  issue       IssueRef    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@id([pullRequestId, issueId])
+  @@index([issueId])
+  @@map("pull_request_issues")
+}
+
+/// Team memory: why something is the way it is. Linked to code by path + lines
+/// (not to a scan), so a decision outlives rescans and refactors.
+model Decision {
+  id              String         @id @default(uuid()) @db.Uuid
+  repositoryId    String         @map("repository_id") @db.Uuid
+  /// One line, e.g. "Always check the idempotency key before retrying".
+  summary         String
+  /// The reasoning, in plain English.
+  rationale       String?
+  source          DecisionSource
+  status          DecisionStatus @default(CANDIDATE)
+  pullRequestId   String?        @map("pull_request_id") @db.Uuid
+  reviewCommentId String?        @map("review_comment_id") @db.Uuid
+  /// Link back to the evidence on GitHub.
+  sourceUrl       String?        @map("source_url")
+  confirmedById   String?        @map("confirmed_by_id") @db.Uuid
+  confirmedAt     DateTime?      @map("confirmed_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  repository    Repository     @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  pullRequest   PullRequest?   @relation(fields: [pullRequestId], references: [id], onDelete: SetNull)
+  reviewComment ReviewComment? @relation(fields: [reviewCommentId], references: [id], onDelete: SetNull)
+  confirmedBy   User?          @relation("DecisionConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  links         DecisionLink[]
+
+  @@index([repositoryId, status])
+  @@index([pullRequestId])
+  @@map("decisions")
+}
+
+/// Where a decision applies: a file, optionally narrowed to a line range / symbol.
+model DecisionLink {
+  id         String  @id @default(uuid()) @db.Uuid
+  decisionId String  @map("decision_id") @db.Uuid
+  path       String
+  startLine  Int?    @map("start_line")
+  endLine    Int?    @map("end_line")
+  /// e.g. "WebhookService.handleStripeEvent"; survives line shifts better than numbers.
+  symbolName String? @map("symbol_name")
+
+  decision Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([decisionId])
+  @@index([path])
+  @@map("decision_links")
 }
 
 /// Landing-page waitlist / design-partner requests. Not linked to users on purpose.
