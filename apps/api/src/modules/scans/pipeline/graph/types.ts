@@ -1,0 +1,76 @@
+import type { CodeSymbolKind, SymbolEdgeKind } from '@prisma/client';
+
+/** A declaration found in one file (before ids are assigned). */
+export interface ParsedSymbol {
+  name: string;
+  /** "Class.method" for members, otherwise the name. */
+  qualifiedName: string;
+  kind: CodeSymbolKind;
+  startLine: number;
+  endLine: number;
+  exported: boolean;
+  /** `export default …` */
+  isDefault: boolean;
+  /** Enclosing class name for methods. */
+  className?: string;
+  /** Decorator names on the symbol (e.g. "Controller", "Get"). */
+  decorators: string[];
+  /** `private` / `#private` class members. */
+  isPrivate: boolean;
+  /** Hash of the normalised body, for duplicate detection (PR 5). */
+  fingerprint?: string;
+  /** Size of the normalised body. */
+  tokenCount?: number;
+  /** Token-kind shingles for near-duplicate search (PR 5). Not stored. */
+  shingles?: number[];
+}
+
+export interface ImportBinding {
+  /** "default", "*" (namespace) or the exported name. */
+  imported: string;
+  /** Name used inside this file. */
+  local: string;
+}
+
+export interface ParsedImport {
+  specifier: string;
+  line: number;
+  bindings: ImportBinding[];
+}
+
+export interface ParsedReExport {
+  specifier: string;
+  /** null = `export * from` */
+  names: { imported: string; exported: string }[] | null;
+}
+
+export type ReferenceTarget =
+  /** a plain identifier: local declaration or import binding */
+  | { type: 'name'; name: string }
+  /** this.member inside a class */
+  | { type: 'this'; member: string }
+  /** this.field.member where the field's declared type is a class */
+  | { type: 'field'; field: string; member: string }
+  /** Name.member (namespace import or static member) */
+  | { type: 'member'; object: string; member: string };
+
+export interface ParsedReference {
+  /** Index into the file's symbols; null for top-level module code. */
+  from: number | null;
+  target: ReferenceTarget;
+  kind: SymbolEdgeKind;
+  line: number;
+}
+
+export interface FileAnalysis {
+  symbols: ParsedSymbol[];
+  imports: ParsedImport[];
+  reExports: ParsedReExport[];
+  /** exported name → local declaration name (`export { a as b }`, `export default a`). */
+  exportAliases: Map<string, string>;
+  references: ParsedReference[];
+  /** class name → (field name → declared type name), for `this.field.method()`. */
+  fieldTypes: Map<string, Map<string, string>>;
+  /** True when the file couldn't be parsed cleanly. */
+  hadErrors: boolean;
+}

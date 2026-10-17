@@ -1,6 +1,7 @@
 import type { GithubInstallation, Repository, Scan } from '@prisma/client';
 
 import type { ExtractedFile } from './archive';
+import type { CodeGraph } from './graph/build-graph';
 
 /**
  * Shared state passed through the scan pipeline. Each step reads what earlier
@@ -17,6 +18,8 @@ export interface ScanContext {
   files?: (ExtractedFile & { id: string })[];
   /** tsconfig/jsconfig/package.json contents by path, for import resolution. */
   configs?: Map<string, string>;
+  /** The resolved code graph (set by the parse step). */
+  graph?: CodeGraph;
 }
 
 /** One stage of the pipeline (fetch → parse → analyse). Throwing fails the scan. */

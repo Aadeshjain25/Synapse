@@ -1,0 +1,649 @@
+import { CodeSymbolKind, SymbolEdgeKind } from '@prisma/client';
+import ts from 'typescript';
+
+import type {
+  FileAnalysis,
+  ImportBinding,
+  ParsedReference,
+  ParsedSymbol,
+  ReferenceTarget,
+} from './types';
+
+/**
+ * Parses one TypeScript/JavaScript file with the TypeScript compiler's parser
+ * (syntax only, no type checker: fast, low memory, works on any repo without
+ * installing its dependencies). Produces declarations, imports/exports and
+ * the references each declaration makes. Names are resolved across files
+ * later, in build-graph.ts.
+ */
+export function parseFile(path: string, content: string): FileAnalysis {
+  const sourceFile = ts.createSourceFile(
+    path,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(path),
+  );
+  return new FileParser(sourceFile, path.endsWith('.d.ts')).run();
+}
+
+function scriptKind(path: string): ts.ScriptKind {
+  if (path.endsWith('.tsx')) return ts.ScriptKind.TSX;
+  if (path.endsWith('.jsx')) return ts.ScriptKind.JSX;
+  if (/\.(c|m)?js$/.test(path)) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
+  !!ts.canHaveModifiers(node) &&
+  !!ts.getModifiers(node)?.some((m) => m.kind === kind);
+
+const decoratorNames = (node: ts.Node): string[] => {
+  if (!ts.canHaveDecorators(node)) return [];
+  return (ts.getDecorators(node) ?? []).map((d) => {
+    const expr = ts.isCallExpression(d.expression)
+      ? d.expression.expression
+      : d.expression;
+    return ts.isIdentifier(expr)
+      ? expr.text
+      : ts.isPropertyAccessExpression(expr)
+        ? expr.name.text
+        : '?';
+  });
+};
+
+const isFunctionLike = (
+  node: ts.Node | undefined,
+): node is ts.ArrowFunction | ts.FunctionExpression =>
+  !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+
+class FileParser {
+  private readonly analysis: FileAnalysis = {
+    symbols: [],
+    imports: [],
+    reExports: [],
+    exportAliases: new Map(),
+    references: [],
+    fieldTypes: new Map(),
+    hadErrors: false,
+  };
+
+  constructor(
+    private readonly sf: ts.SourceFile,
+    private readonly isDeclarationFile: boolean,
+  ) {}
+
+  run(): FileAnalysis {
+    const diagnostics = (this.sf as unknown as { parseDiagnostics?: unknown[] })
+      .parseDiagnostics;
+    this.analysis.hadErrors = !!diagnostics && diagnostics.length > 0;
+    for (const statement of this.sf.statements) this.statement(statement);
+    return this.analysis;
+  }
+
+  // ─── top-level statements ───────────────────────────────────────────────
+
+  private statement(node: ts.Statement): void {
+    if (ts.isImportDeclaration(node)) return this.importDeclaration(node);
+    if (ts.isExportDeclaration(node)) return this.exportDeclaration(node);
+    if (ts.isExportAssignment(node)) return this.exportAssignment(node);
+    if (ts.isFunctionDeclaration(node)) return this.functionDeclaration(node);
+    if (ts.isClassDeclaration(node)) return this.classDeclaration(node);
+    if (ts.isInterfaceDeclaration(node)) {
+      const index = this.add(node, node.name.text, CodeSymbolKind.INTERFACE);
+      return this.collect(node, index);
+    }
+    if (ts.isTypeAliasDeclaration(node)) {
+      const index = this.add(node, node.name.text, CodeSymbolKind.TYPE_ALIAS);
+      return this.collect(node.type, index);
+    }
+    if (ts.isEnumDeclaration(node)) {
+      const index = this.add(node, node.name.text, CodeSymbolKind.ENUM);
+      return this.collect(node, index);
+    }
+    if (ts.isVariableStatement(node)) return this.variableStatement(node);
+    if (ts.isExpressionStatement(node) && this.commonJsExport(node)) return;
+    // Anything else (calls, if-blocks, namespaces…) is module-level code.
+    this.collect(node, null);
+  }
+
+  private importDeclaration(node: ts.ImportDeclaration): void {
+    if (!ts.isStringLiteral(node.moduleSpecifier)) return;
+    const bindings: ImportBinding[] = [];
+    const clause = node.importClause;
+    if (clause?.name) {
+      bindings.push({ imported: 'default', local: clause.name.text });
+    }
+    const named = clause?.namedBindings;
+    if (named && ts.isNamespaceImport(named)) {
+      bindings.push({ imported: '*', local: named.name.text });
+    } else if (named) {
+      for (const el of named.elements) {
+        bindings.push({
+          imported: (el.propertyName ?? el.name).text,
+          local: el.name.text,
+        });
+      }
+    }
+    this.analysis.imports.push({
+      specifier: node.moduleSpecifier.text,
+      line: this.line(node),
+      bindings,
+    });
+  }
+
+  private exportDeclaration(node: ts.ExportDeclaration): void {
+    const clause = node.exportClause;
+    if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const specifier = node.moduleSpecifier.text;
+      let names: { imported: string; exported: string }[] | null = null;
+      if (clause && ts.isNamespaceExport(clause)) {
+        names = [{ imported: '*', exported: clause.name.text }];
+      } else if (clause && ts.isNamedExports(clause)) {
+        names = clause.elements.map((el) => ({
+          imported: (el.propertyName ?? el.name).text,
+          exported: el.name.text,
+        }));
+      }
+      this.analysis.reExports.push({ specifier, names });
+      // A re-export is also a dependency on that file.
+      this.analysis.imports.push({
+        specifier,
+        line: this.line(node),
+        bindings: [],
+      });
+      return;
+    }
+    if (clause && ts.isNamedExports(clause)) {
+      for (const el of clause.elements) {
+        this.analysis.exportAliases.set(
+          el.name.text,
+          (el.propertyName ?? el.name).text,
+        );
+      }
+    }
+  }
+
+  private exportAssignment(node: ts.ExportAssignment): void {
+    const expr = node.expression;
+    if (ts.isIdentifier(expr)) {
+      // An export is not a use: whether it's used depends on who imports it.
+      this.analysis.exportAliases.set('default', expr.text);
+      return;
+    }
+    if (isFunctionLike(expr) || ts.isClassExpression(expr)) {
+      const kind = ts.isClassExpression(expr)
+        ? CodeSymbolKind.CLASS
+        : CodeSymbolKind.FUNCTION;
+      const name = (expr as ts.FunctionExpression).name?.text ?? 'default';
+      const index = this.add(expr, name, kind, {
+        exported: true,
+        isDefault: true,
+      });
+      this.analysis.exportAliases.set('default', name);
+      return this.collect(expr, index);
+    }
+    // export default connect(map)(Component), export default { … }
+    this.collect(expr, null);
+  }
+
+  private functionDeclaration(node: ts.FunctionDeclaration): void {
+    if (!node.body && !this.isDeclarationFile) return; // overload signature
+    const isDefault = hasModifier(node, ts.SyntaxKind.DefaultKeyword);
+    const name = node.name?.text ?? 'default';
+    const index = this.add(node, name, CodeSymbolKind.FUNCTION, { isDefault });
+    if (isDefault) this.analysis.exportAliases.set('default', name);
+    this.collect(node, index);
+  }
+
+  private classDeclaration(node: ts.ClassDeclaration): void {
+    const isDefault = hasModifier(node, ts.SyntaxKind.DefaultKeyword);
+    const className = node.name?.text ?? 'default';
+    const classIndex = this.add(node, className, CodeSymbolKind.CLASS, {
+      isDefault,
+    });
+    if (isDefault) this.analysis.exportAliases.set('default', className);
+    this.classBody(node, className, classIndex);
+  }
+
+  private classBody(
+    node: ts.ClassLikeDeclaration,
+    className: string,
+    classIndex: number,
+  ): void {
+    for (const decorator of ts.canHaveDecorators(node)
+      ? (ts.getDecorators(node) ?? [])
+      : []) {
+      this.collect(decorator, classIndex);
+    }
+    for (const clause of node.heritageClauses ?? []) {
+      const kind =
+        clause.token === ts.SyntaxKind.ExtendsKeyword
+          ? SymbolEdgeKind.EXTENDS
+          : SymbolEdgeKind.IMPLEMENTS;
+      for (const type of clause.types) {
+        const target = this.targetOf(type.expression);
+        if (target) this.ref(classIndex, target, type, kind);
+        type.typeArguments?.forEach((t) => this.collect(t, classIndex));
+      }
+    }
+
+    const fields = new Map<string, string>();
+    this.analysis.fieldTypes.set(className, fields);
+
+    for (const member of node.members) {
+      const isPrivate =
+        hasModifier(member, ts.SyntaxKind.PrivateKeyword) ||
+        (!!member.name && ts.isPrivateIdentifier(member.name));
+      const memberName =
+        member.name &&
+        (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name))
+          ? member.name.text
+          : undefined;
+
+      if (ts.isConstructorDeclaration(member)) {
+        for (const param of member.parameters) {
+          const isProperty = (ts.getModifiers(param) ?? []).some((m) =>
+            [
+              ts.SyntaxKind.PrivateKeyword,
+              ts.SyntaxKind.PublicKeyword,
+              ts.SyntaxKind.ProtectedKeyword,
+              ts.SyntaxKind.ReadonlyKeyword,
+            ].includes(m.kind),
+          );
+          const typeName = this.typeName(param.type);
+          if (isProperty && ts.isIdentifier(param.name) && typeName) {
+            fields.set(param.name.text, typeName);
+          }
+        }
+        this.collect(member, classIndex);
+        continue;
+      }
+
+      if (
+        (ts.isMethodDeclaration(member) ||
+          ts.isGetAccessorDeclaration(member) ||
+          ts.isSetAccessorDeclaration(member)) &&
+        memberName
+      ) {
+        if (!member.body && !this.isDeclarationFile) continue; // abstract/overload
+        const index = this.add(member, memberName, CodeSymbolKind.METHOD, {
+          className,
+          isPrivate,
+          exported: false,
+        });
+        this.collect(member, index);
+        continue;
+      }
+
+      if (ts.isPropertyDeclaration(member) && memberName) {
+        const typeName = this.typeName(member.type);
+        if (typeName) fields.set(memberName, typeName);
+        if (isFunctionLike(member.initializer)) {
+          const index = this.add(member, memberName, CodeSymbolKind.METHOD, {
+            className,
+            isPrivate,
+            exported: false,
+          });
+          this.collect(member, index);
+        } else {
+          if (member.initializer && ts.isNewExpression(member.initializer)) {
+            const created = this.typeNameOfExpression(
+              member.initializer.expression,
+            );
+            if (created) fields.set(memberName, created);
+          }
+          this.collect(member, classIndex);
+        }
+        continue;
+      }
+
+      this.collect(member, classIndex);
+    }
+  }
+
+  private variableStatement(node: ts.VariableStatement): void {
+    const exported = hasModifier(node, ts.SyntaxKind.ExportKeyword);
+    for (const decl of node.declarationList.declarations) {
+      const init = decl.initializer;
+      if (init && this.requireCall(init)) {
+        this.requireBinding(decl.name, this.requireCall(init) as string, decl);
+        continue;
+      }
+      if (!ts.isIdentifier(decl.name)) {
+        // const { a, b } = something → module-level code
+        this.collect(decl, null);
+        continue;
+      }
+      let kind: CodeSymbolKind = CodeSymbolKind.VARIABLE;
+      if (isFunctionLike(init)) kind = CodeSymbolKind.FUNCTION;
+      else if (init && ts.isClassExpression(init)) kind = CodeSymbolKind.CLASS;
+      else if (
+        init &&
+        ts.isCallExpression(init) &&
+        init.arguments.some((a) => isFunctionLike(a))
+      ) {
+        kind = CodeSymbolKind.FUNCTION; // memo(() => …), forwardRef(…), useCallback-style wrappers
+      }
+      const index = this.add(decl, decl.name.text, kind, { exported });
+      if (init && ts.isClassExpression(init)) {
+        this.classBody(init, decl.name.text, index);
+      } else {
+        this.collect(decl, index);
+      }
+    }
+  }
+
+  /** module.exports = …, exports.name = … */
+  private commonJsExport(node: ts.ExpressionStatement): boolean {
+    const expr = node.expression;
+    if (
+      !ts.isBinaryExpression(expr) ||
+      expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken
+    ) {
+      return false;
+    }
+    const left = expr.left.getText(this.sf);
+    const right = expr.right;
+    if (left === 'module.exports') {
+      if (ts.isIdentifier(right)) {
+        this.analysis.exportAliases.set('default', right.text);
+      } else if (ts.isObjectLiteralExpression(right)) {
+        for (const prop of right.properties) {
+          if (ts.isShorthandPropertyAssignment(prop)) {
+            this.analysis.exportAliases.set(prop.name.text, prop.name.text);
+          } else if (
+            ts.isPropertyAssignment(prop) &&
+            ts.isIdentifier(prop.name) &&
+            ts.isIdentifier(prop.initializer)
+          ) {
+            this.analysis.exportAliases.set(
+              prop.name.text,
+              prop.initializer.text,
+            );
+          }
+        }
+      }
+      this.collect(right, null);
+      return true;
+    }
+    const match = /^(?:module\.)?exports\.([A-Za-z_$][\w$]*)$/.exec(left);
+    if (match) {
+      const name = match[1];
+      if (isFunctionLike(right)) {
+        const index = this.add(expr, name, CodeSymbolKind.FUNCTION, {
+          exported: true,
+        });
+        this.collect(right, index);
+      } else {
+        if (ts.isIdentifier(right)) {
+          this.analysis.exportAliases.set(name, right.text);
+        }
+        this.collect(right, null);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // ─── references ─────────────────────────────────────────────────────────
+
+  /** Walks `node` and records every reference it makes, attributed to `from`. */
+  private collect(node: ts.Node, from: number | null): void {
+    const visit = (n: ts.Node): void => {
+      if (
+        ts.isCallExpression(n) &&
+        n.expression.kind === ts.SyntaxKind.ImportKeyword
+      ) {
+        const [arg] = n.arguments;
+        if (arg && ts.isStringLiteralLike(arg)) {
+          // import('./x'): the whole module is used.
+          this.analysis.imports.push({
+            specifier: arg.text,
+            line: this.line(n),
+            bindings: [{ imported: '*', local: '' }],
+          });
+        }
+      }
+      const required = this.requireCall(n);
+      if (required && !ts.isVariableDeclaration(n.parent)) {
+        this.analysis.imports.push({
+          specifier: required,
+          line: this.line(n),
+          bindings: [{ imported: '*', local: '' }],
+        });
+      }
+
+      if (ts.isPropertyAccessExpression(n)) {
+        const member = n.name.text;
+        const object = n.expression;
+        const kind = this.usageKind(n);
+        if (object.kind === ts.SyntaxKind.ThisKeyword) {
+          this.ref(from, { type: 'this', member }, n, kind);
+          return;
+        }
+        if (
+          ts.isPropertyAccessExpression(object) &&
+          object.expression.kind === ts.SyntaxKind.ThisKeyword
+        ) {
+          this.ref(
+            from,
+            { type: 'field', field: object.name.text, member },
+            n,
+            kind,
+          );
+          return;
+        }
+        if (ts.isIdentifier(object)) {
+          this.ref(
+            from,
+            { type: 'member', object: object.text, member },
+            n,
+            kind,
+          );
+          this.ref(
+            from,
+            { type: 'name', name: object.text },
+            object,
+            SymbolEdgeKind.REFERENCES,
+          );
+          return;
+        }
+        visit(object);
+        return;
+      }
+
+      if (ts.isQualifiedName(n)) {
+        // Namespace.Type in type positions
+        visit(n.left);
+        if (ts.isIdentifier(n.left)) {
+          this.ref(
+            from,
+            { type: 'member', object: n.left.text, member: n.right.text },
+            n,
+            SymbolEdgeKind.REFERENCES,
+          );
+        }
+        return;
+      }
+
+      if (ts.isIdentifier(n) && this.isReference(n)) {
+        this.ref(from, { type: 'name', name: n.text }, n, this.usageKind(n));
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(node);
+  }
+
+  private ref(
+    from: number | null,
+    target: ReferenceTarget,
+    node: ts.Node,
+    kind: SymbolEdgeKind,
+  ): void {
+    this.analysis.references.push({
+      from,
+      target,
+      kind,
+      line: this.line(node),
+    });
+  }
+
+  /** CALLS when the node is the callee of a call/new/tagged template/decorator. */
+  private usageKind(node: ts.Node): SymbolEdgeKind {
+    const parent = node.parent;
+    if (
+      (ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
+      parent.expression === node
+    ) {
+      return SymbolEdgeKind.CALLS;
+    }
+    if (ts.isTaggedTemplateExpression(parent) && parent.tag === node) {
+      return SymbolEdgeKind.CALLS;
+    }
+    return SymbolEdgeKind.REFERENCES;
+  }
+
+  /** False for identifiers that declare a name rather than use one. */
+  private isReference(id: ts.Identifier): boolean {
+    const p = id.parent;
+    if (!p) return false;
+    if (
+      (ts.isFunctionDeclaration(p) ||
+        ts.isFunctionExpression(p) ||
+        ts.isClassDeclaration(p) ||
+        ts.isClassExpression(p) ||
+        ts.isVariableDeclaration(p) ||
+        ts.isParameter(p) ||
+        ts.isPropertyDeclaration(p) ||
+        ts.isMethodDeclaration(p) ||
+        ts.isGetAccessorDeclaration(p) ||
+        ts.isSetAccessorDeclaration(p) ||
+        ts.isInterfaceDeclaration(p) ||
+        ts.isTypeAliasDeclaration(p) ||
+        ts.isEnumDeclaration(p) ||
+        ts.isEnumMember(p) ||
+        ts.isPropertySignature(p) ||
+        ts.isMethodSignature(p) ||
+        ts.isTypeParameterDeclaration(p) ||
+        ts.isPropertyAssignment(p) ||
+        ts.isJsxAttribute(p) ||
+        ts.isModuleDeclaration(p) ||
+        ts.isLabeledStatement(p) ||
+        ts.isNamespaceImport(p) ||
+        ts.isImportClause(p) ||
+        ts.isImportSpecifier(p) ||
+        ts.isExportSpecifier(p) ||
+        ts.isNamespaceExport(p)) &&
+      (p as unknown as { name?: ts.Node }).name === id
+    ) {
+      return false;
+    }
+    if (ts.isBindingElement(p) && (p.name === id || p.propertyName === id)) {
+      return false;
+    }
+    if (ts.isBreakOrContinueStatement(p)) return false;
+    if (ts.isJsxClosingElement(p)) return false; // counted on the opening tag
+    return true;
+  }
+
+  // ─── helpers ────────────────────────────────────────────────────────────
+
+  private add(
+    node: ts.Node,
+    name: string,
+    kind: CodeSymbolKind,
+    extra: Partial<
+      Pick<ParsedSymbol, 'exported' | 'isDefault' | 'className' | 'isPrivate'>
+    > = {},
+  ): number {
+    const isDefault = extra.isDefault ?? false;
+    const symbol: ParsedSymbol = {
+      name,
+      qualifiedName: extra.className ? `${extra.className}.${name}` : name,
+      kind,
+      startLine: this.line(node),
+      endLine: this.sf.getLineAndCharacterOfPosition(node.getEnd()).line + 1,
+      exported:
+        extra.exported ??
+        (isDefault || hasModifier(node, ts.SyntaxKind.ExportKeyword)),
+      isDefault,
+      className: extra.className,
+      decorators: decoratorNames(node),
+      isPrivate: extra.isPrivate ?? false,
+    };
+    this.analysis.symbols.push(symbol);
+    return this.analysis.symbols.length - 1;
+  }
+
+  private line(node: ts.Node): number {
+    return (
+      this.sf.getLineAndCharacterOfPosition(node.getStart(this.sf)).line + 1
+    );
+  }
+
+  private targetOf(expr: ts.Expression): ReferenceTarget | null {
+    if (ts.isIdentifier(expr)) return { type: 'name', name: expr.text };
+    if (
+      ts.isPropertyAccessExpression(expr) &&
+      ts.isIdentifier(expr.expression)
+    ) {
+      return {
+        type: 'member',
+        object: expr.expression.text,
+        member: expr.name.text,
+      };
+    }
+    return null;
+  }
+
+  private typeName(type: ts.TypeNode | undefined): string | null {
+    if (!type || !ts.isTypeReferenceNode(type)) return null;
+    return ts.isIdentifier(type.typeName)
+      ? type.typeName.text
+      : type.typeName.right.text;
+  }
+
+  private typeNameOfExpression(expr: ts.Expression): string | null {
+    if (ts.isIdentifier(expr)) return expr.text;
+    if (ts.isPropertyAccessExpression(expr)) return expr.name.text;
+    return null;
+  }
+
+  /** `require('x')` → 'x' */
+  private requireCall(node: ts.Node): string | null {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      return node.arguments[0].text;
+    }
+    return null;
+  }
+
+  private requireBinding(
+    name: ts.BindingName,
+    specifier: string,
+    node: ts.Node,
+  ): void {
+    const bindings: ImportBinding[] = [];
+    if (ts.isIdentifier(name)) {
+      bindings.push({ imported: '*', local: name.text });
+    } else if (ts.isObjectBindingPattern(name)) {
+      for (const el of name.elements) {
+        if (!ts.isIdentifier(el.name)) continue;
+        const imported =
+          el.propertyName && ts.isIdentifier(el.propertyName)
+            ? el.propertyName.text
+            : el.name.text;
+        bindings.push({ imported, local: el.name.text });
+      }
+    }
+    this.analysis.imports.push({ specifier, line: this.line(node), bindings });
+  }
+}
+
+export type { FileAnalysis, ParsedReference, ParsedSymbol };
