@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   useParams,
@@ -39,6 +39,7 @@ import {
   exploreKeys,
   isScanPending,
   type Confidence,
+  type ExploreFile,
   type ExploreOverview,
   type FindingType,
 } from "@/lib/explore";
@@ -204,6 +205,66 @@ function CleanupTab({
   );
 }
 
+/** Shown before a file is picked: the files with the most going on. */
+function StartHere({
+  files,
+  onOpen,
+}: {
+  files: ExploreFile[];
+  onOpen: (path: string) => void;
+}) {
+  const core = [...files]
+    .filter((f) => !/\.(test|spec)\.[jt]sx?$/.test(f.path))
+    .sort((a, b) => b.symbols - a.symbols || b.loc - a.loc)
+    .slice(0, 8);
+  return (
+    <div className="flex flex-col gap-5 p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="flex items-center gap-2 text-base font-medium">
+          <FileSearch className="size-4 text-brand" aria-hidden />
+          Pick a file to see its story
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Why it exists, who knows it, what breaks if it changes, and what can
+          be cleaned up.
+        </p>
+      </div>
+      {core.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-medium text-muted-foreground">
+            Start with the core of this codebase
+          </p>
+          <ul className="grid gap-2 xl:grid-cols-2">
+            {core.map((f) => {
+              const dir = f.path.slice(0, f.path.lastIndexOf("/") + 1);
+              return (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(f.path)}
+                    className="flex w-full min-w-0 flex-col gap-1 rounded-lg border bg-background/40 px-3 py-2.5 text-left transition-colors hover:border-brand/40 hover:bg-brand/5"
+                  >
+                    <span className="truncate font-mono text-xs" title={f.path}>
+                      <span className="text-muted-foreground">{dir}</span>
+                      <span className="font-medium">
+                        {f.path.slice(dir.length)}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {f.symbols} symbols · {f.loc.toLocaleString()} lines
+                      {f.findings > 0 ? ` · ${f.findings} to clean up` : ""}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ExploreView() {
   const { workspaceId, canAdmin } = useWorkspace();
   const { repositoryId } = useParams<{ repositoryId: string }>();
@@ -282,6 +343,12 @@ function ExploreView() {
     0,
   );
 
+  // Each file opens at the top of its own pane; the page itself never jumps.
+  const storyPane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    storyPane.current?.scrollTo({ top: 0 });
+  }, [selected]);
+
   const exploreContext = {
     workspaceId,
     repositoryId,
@@ -292,8 +359,8 @@ function ExploreView() {
 
   return (
     <ExploreProvider value={exploreContext}>
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5 lg:h-[calc(100dvh-3rem)]">
+        <div className="flex shrink-0 flex-col gap-3">
           <Link
             href={`/workspaces/${workspaceId}/repositories`}
             className="inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -340,7 +407,7 @@ function ExploreView() {
           </div>
         </div>
 
-        <div className="flex gap-1 border-b" role="tablist">
+        <div className="flex shrink-0 gap-1 border-b" role="tablist">
           {(
             [
               ["explore", "Explore"],
@@ -400,10 +467,12 @@ function ExploreView() {
             }
           />
         ) : tab === "cleanup" ? (
-          <CleanupTab workspaceId={workspaceId} repositoryId={repositoryId} />
+          <div className="scroll-thin lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+            <CleanupTab workspaceId={workspaceId} repositoryId={repositoryId} />
+          </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-            <aside className="flex flex-col gap-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]">
+          <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[280px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+            <aside className="flex flex-col gap-3 lg:min-h-0">
               <div className="relative">
                 <Search
                   aria-hidden
@@ -417,7 +486,7 @@ function ExploreView() {
                   onChange={(e) => setFilter(e.target.value)}
                 />
               </div>
-              <div className="min-h-48 overflow-y-auto rounded-xl border bg-card p-1.5">
+              <div className="scroll-thin max-h-80 min-h-48 overflow-y-auto rounded-xl border bg-card p-1.5 lg:max-h-none lg:min-h-0 lg:flex-1">
                 {files.isPending ? (
                   <div className="flex flex-col gap-2 p-2">
                     {Array.from({ length: 6 }, (_, i) => (
@@ -440,22 +509,20 @@ function ExploreView() {
               </div>
             </aside>
 
-            <div className="min-w-0 rounded-xl border bg-card/40 p-5">
+            <div
+              ref={storyPane}
+              className="scroll-thin min-w-0 rounded-xl border bg-card lg:min-h-0 lg:overflow-y-auto"
+            >
               {!selected ? (
-                <EmptyState
-                  className="border-0"
-                  icon={<FileSearch />}
-                  title="Pick a file"
-                  description="See why it exists, who knows it, what depends on it and what can be cleaned up."
-                />
+                <StartHere files={files.data ?? []} onOpen={openFile} />
               ) : story.isPending ? (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-3 p-5">
                   <Skeleton className="h-5 w-72" />
                   <Skeleton className="h-24 w-full" />
                   <Skeleton className="h-24 w-full" />
                 </div>
               ) : story.isError ? (
-                <p className="text-sm text-destructive">
+                <p className="p-5 text-sm text-destructive">
                   {errorMessage(story.error)}
                 </p>
               ) : (

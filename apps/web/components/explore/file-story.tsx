@@ -61,17 +61,6 @@ const Empty = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-function Stat({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="flex flex-col rounded-lg border bg-card px-3 py-2">
-      <span className="text-lg font-semibold tabular-nums">
-        {value.toLocaleString()}
-      </span>
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
 /* ---------------------------------------------------------------- Overview */
 
 function Decisions({ story }: { story: Story }) {
@@ -424,7 +413,7 @@ function Impact({ story }: { story: Story }) {
             Nothing in other files calls into this file. Changes stay local.
           </Empty>
         ) : (
-          <ul className="grid gap-3 2xl:grid-cols-2">
+          <ul className="flex flex-col gap-3">
             {story.usedBy.map((caller) => (
               <CallerCard key={caller.path} caller={caller} />
             ))}
@@ -551,11 +540,27 @@ export function FileStory({ story }: { story: Story }) {
     },
   ];
 
+  const stats = [
+    { value: file.loc, label: "lines" },
+    {
+      value: story.usedBy.length,
+      label:
+        story.usedBy.length === 1 ? "file depends on it" : "files depend on it",
+    },
+    {
+      value: story.pullRequests.length,
+      label:
+        story.pullRequests.length === 1 ? "PR changed it" : "PRs changed it",
+    },
+    { value: story.findings.length, label: "to clean up" },
+  ];
+
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-4">
+    <div className="flex flex-col">
+      {/* Stays pinned while the story scrolls inside its pane. */}
+      <header className="sticky top-0 z-10 flex flex-col gap-3 border-b rounded-t-xl bg-card px-5 pt-5">
         <div className="flex items-start gap-3">
-          <h2 className="min-w-0 flex-1 font-mono text-base break-all">
+          <h2 className="min-w-0 flex-1 font-mono text-[15px] break-all">
             <span className="text-muted-foreground">{dir}</span>
             <span className="font-semibold">{name}</span>
           </h2>
@@ -571,46 +576,54 @@ export function FileStory({ story }: { story: Story }) {
             </a>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat value={file.loc} label="lines" />
-          <Stat value={story.usedBy.length} label="files depend on it" />
-          <Stat value={story.pullRequests.length} label="PRs changed it" />
-          <Stat value={story.findings.length} label="cleanup findings" />
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {stats.map((st) => (
+            <li key={st.label}>
+              <span className="font-medium text-foreground tabular-nums">
+                {st.value.toLocaleString()}
+              </span>{" "}
+              {st.label}
+            </li>
+          ))}
+        </ul>
+        <div
+          className="flex gap-1 overflow-x-auto [scrollbar-width:none]"
+          role="tablist"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.value}
+              onClick={() => setTab(t.value)}
+              className={cn(
+                "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors",
+                tab === t.value
+                  ? "border-brand font-medium text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.value === "history" && (
+                <GitPullRequest className="size-3.5" aria-hidden />
+              )}
+              {t.label}
+              {t.count !== undefined && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t.count}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
       </header>
 
-      <div className="flex gap-1 overflow-x-auto border-b" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.value}
-            onClick={() => setTab(t.value)}
-            className={cn(
-              "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors",
-              tab === t.value
-                ? "border-brand font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t.value === "history" && (
-              <GitPullRequest className="size-3.5" aria-hidden />
-            )}
-            {t.label}
-            {t.count !== undefined && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {t.count}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="px-5 py-5">
+        {tab === "overview" && <Overview story={story} goTo={setTab} />}
+        {tab === "code" && <CodeTab story={story} />}
+        {tab === "impact" && <Impact story={story} />}
+        {tab === "history" && <HistoryTab story={story} />}
       </div>
-
-      {tab === "overview" && <Overview story={story} goTo={setTab} />}
-      {tab === "code" && <CodeTab story={story} />}
-      {tab === "impact" && <Impact story={story} />}
-      {tab === "history" && <HistoryTab story={story} />}
     </div>
   );
 }
