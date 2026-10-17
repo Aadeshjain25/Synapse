@@ -58,7 +58,7 @@ export function HowItWorks() {
 
       <div className="mt-14">
         <StepTrack />
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Reveal delay={0}>
             <SpotlightCard className={card}>
               <StepNumber n="01" className="md:hidden" />

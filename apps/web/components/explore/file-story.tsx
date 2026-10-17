@@ -560,8 +560,9 @@ export function FileStory({ story }: { story: Story }) {
       {/* Stays pinned while the story scrolls inside its pane. */}
       <header className="sticky top-0 z-10 flex flex-col gap-3 border-b rounded-t-xl bg-card px-5 pt-5">
         <div className="flex items-start gap-3">
-          <h2 className="min-w-0 flex-1 font-mono text-[15px] break-all">
+          <h2 className="min-w-0 flex-1 font-mono text-[15px] break-words">
             <span className="text-muted-foreground">{dir}</span>
+            <wbr />
             <span className="font-semibold">{name}</span>
           </h2>
           {githubBlob && (

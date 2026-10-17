@@ -125,7 +125,7 @@ export function WaitlistForm() {
       {more && (
         <div
           id="waitlist-more"
-          className="grid animate-[fade-up_.3s_ease-out_both] gap-3 rounded-xl border bg-background/60 p-4 sm:grid-cols-2"
+          className="grid animate-[fade-up_.3s_ease-out_both] grid-cols-1 gap-3 rounded-xl border bg-background/60 p-4 sm:grid-cols-2"
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wl-name">Name</Label>

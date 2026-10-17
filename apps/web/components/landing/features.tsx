@@ -27,7 +27,7 @@ export function Features() {
         title="Context your team usually keeps"
         accent="in its head."
       />
-      <div className="mt-14 grid gap-4 md:grid-cols-3">
+      <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-3">
         <Reveal delay={0} className="md:col-span-2">
           <SpotlightCard className={`${card} h-full`}>
             <div className="flex items-center gap-2.5">
