@@ -9,6 +9,8 @@ export interface JobPayloads {
   'history-sync': { repositoryId: string; full?: boolean };
   /** Sync one pull request (webhook: opened, edited, merged…). */
   'history-sync-pr': { repositoryId: string; number: number };
+  /** Post or update the PR bot's comment on one pull request. */
+  'pr-review': { repositoryId: string; number: number };
 }
 
 export type JobName = keyof JobPayloads;

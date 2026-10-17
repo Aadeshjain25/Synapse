@@ -4,19 +4,27 @@ export interface LineRange {
 }
 
 /**
- * Line ranges a diff touches on the new side of the file, from the unified
- * diff hunk headers: "@@ -12,7 +12,9 @@" → lines 12–20. Pure deletions
- * ("+12,0") touch no new lines and are skipped.
+ * Line ranges a diff touches, from the unified diff hunk headers:
+ * "@@ -12,7 +12,9 @@".
+ * - `new` side (default): lines 12–20 of the new file. Pure deletions
+ *   ("+12,0") touch no new lines and are skipped.
+ * - `old` side: lines 12–18 of the old file. A pure insertion ("-12,0")
+ *   still marks line 12, because code added there changes what surrounds it.
  */
-export function parseHunkRanges(patch: string | undefined | null): LineRange[] {
+export function parseHunkRanges(
+  patch: string | undefined | null,
+  side: 'new' | 'old' = 'new',
+): LineRange[] {
   if (!patch) return [];
   const ranges: LineRange[] = [];
-  const header = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
+  const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm;
   let match: RegExpExecArray | null;
   while ((match = header.exec(patch))) {
-    const start = Number(match[1]);
-    const count = match[2] === undefined ? 1 : Number(match[2]);
+    const start = Number(side === 'old' ? match[1] : match[3]);
+    const rawCount = side === 'old' ? match[2] : match[4];
+    const count = rawCount === undefined ? 1 : Number(rawCount);
     if (count > 0) ranges.push({ start, end: start + count - 1 });
+    else if (side === 'old' && start > 0) ranges.push({ start, end: start });
   }
   return ranges;
 }

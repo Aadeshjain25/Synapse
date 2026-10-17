@@ -16,6 +16,7 @@ import { GithubModule } from './modules/github/github.module';
 import { ExploreModule } from './modules/explore/explore.module';
 import { HealthModule } from './modules/health/health.module';
 import { HistoryModule } from './modules/history/history.module';
+import { PrBotModule } from './modules/pr-bot/pr-bot.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { ScansModule } from './modules/scans/scans.module';
 import { WaitlistModule } from './modules/waitlist/waitlist.module';
@@ -42,6 +43,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     ScansModule,
     HistoryModule,
     ExploreModule,
+    PrBotModule,
     HealthModule,
     WaitlistModule,
   ],

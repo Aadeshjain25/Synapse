@@ -19,6 +19,8 @@ export interface Repository {
   lastScannedAt: string | null;
   historySyncedAt?: string | null;
   historySyncError?: string | null;
+  /** PR bot comments on pull requests. */
+  prBotEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +59,15 @@ export const repositoriesApi = {
     ),
   get: (workspaceId: string, id: string) =>
     api.get<Repository>(`${repos(workspaceId)}/${encodeURIComponent(id)}`),
+  update: (
+    workspaceId: string,
+    id: string,
+    body: Partial<Pick<Repository, "prBotEnabled">>,
+  ) =>
+    api.patch<Repository>(
+      `${repos(workspaceId)}/${encodeURIComponent(id)}`,
+      body,
+    ),
   remove: (workspaceId: string, id: string) =>
     api.delete<void>(`${repos(workspaceId)}/${encodeURIComponent(id)}`),
 };

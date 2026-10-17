@@ -51,6 +51,9 @@ export class RepositoryEntity implements Repository {
   @ApiPropertyOptional({ nullable: true, type: String })
   historySyncError!: string | null;
 
+  @ApiProperty({ description: 'PR bot comments on pull requests' })
+  prBotEnabled!: boolean;
+
   @ApiProperty()
   createdAt!: Date;
 

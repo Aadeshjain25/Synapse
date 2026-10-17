@@ -164,6 +164,7 @@ model User {
   invitationsAccepted WorkspaceInvitation[] @relation("InvitationAcceptedBy")
   scansRequested      Scan[]
   decisionsConfirmed  Decision[]            @relation("DecisionConfirmedBy")
+  apiTokens           ApiToken[]
 
   @@map("users")
 }
@@ -225,6 +226,7 @@ model Workspace {
   invitations   WorkspaceInvitation[]
   installations GithubInstallation[]
   repositories  Repository[]
+  apiTokens     ApiToken[]
 
   @@map("workspaces")
 }
@@ -328,6 +330,8 @@ model Repository {
   historySyncedAt  DateTime?            @map("history_synced_at")
   /// Last history sync failure, shown to users; NULL after a successful sync.
   historySyncError String?              @map("history_sync_error")
+  /// Post Synapse's context comment on pull requests (Phase 3).
+  prBotEnabled     Boolean              @default(true) @map("pr_bot_enabled")
   createdAt        DateTime             @default(now()) @map("created_at")
   updatedAt        DateTime             @updatedAt @map("updated_at")
 
@@ -338,6 +342,7 @@ model Repository {
   commits      CommitRef[]
   issues       IssueRef[]
   decisions    Decision[]
+  prReviews    PrReview[]
 
   /// The same GitHub repo can be connected by different workspaces, once each.
   @@unique([workspaceId, githubRepoId])
@@ -693,4 +698,49 @@ model WaitlistEntry {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("waitlist_entries")
+}
+
+// ─── Phase 3: PR bot and AI-agent access ─────────────────────────────────────
+
+/// The PR bot's comment on one pull request. One row per PR, updated on every push.
+model PrReview {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @map("repository_id") @db.Uuid
+  number       Int
+  /// Head commit the comment describes; a re-delivery for the same SHA is skipped.
+  headSha      String   @map("head_sha") @db.VarChar(40)
+  /// GitHub issue-comment id, so later pushes edit the same comment.
+  commentId    String?  @map("comment_id")
+  /// LOW | MEDIUM | HIGH
+  risk         String
+  /// What the comment was built from: counts, reasons, flagged items.
+  summary      Json
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, number])
+  @@map("pr_reviews")
+}
+
+/// Personal token for AI agents (Claude Code, Cursor…) to call Synapse's MCP
+/// server. Scoped to one workspace and one user; only a SHA-256 hash is stored.
+model ApiToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  name        String
+  /// First characters of the token, shown so people can tell tokens apart.
+  prefix      String    @db.VarChar(16)
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  lastUsedAt  DateTime? @map("last_used_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId])
+  @@map("api_tokens")
 }

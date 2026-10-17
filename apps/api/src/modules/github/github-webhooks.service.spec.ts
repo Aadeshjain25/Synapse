@@ -223,6 +223,47 @@ describe('GithubWebhooksService', () => {
       );
     });
 
+    it('new code on a PR → the PR bot refreshes its comment, once per GitHub repo', async () => {
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-1', prBotEnabled: false },
+        { id: 'r-2', prBotEnabled: true },
+        { id: 'r-3', prBotEnabled: true },
+      ]);
+
+      await service.handle('d-sync', 'pull_request', {
+        action: 'synchronize',
+        number: 9,
+        installation: { id: 42 },
+        repository: { id: 7 },
+      });
+
+      const reviews = jobs.enqueue.mock.calls.filter(
+        ([name]) => name === 'pr-review',
+      );
+      expect(reviews).toEqual([
+        [
+          'pr-review',
+          { repositoryId: 'r-2', number: 9 },
+          { singletonKey: 'r-2:9' },
+        ],
+      ]);
+    });
+
+    it('a merged or closed PR does not trigger the bot', async () => {
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-1', prBotEnabled: true },
+      ]);
+      await service.handle('d-closed', 'pull_request', {
+        action: 'closed',
+        number: 10,
+        installation: { id: 42 },
+        repository: { id: 7 },
+      });
+      expect(
+        jobs.enqueue.mock.calls.some(([name]) => name === 'pr-review'),
+      ).toBe(false);
+    });
+
     it('ignores PR actions that change nothing we store', async () => {
       await expect(
         service.handle('d-3', 'pull_request', {

@@ -183,6 +183,21 @@ export class GithubApiService {
     return this.request<T>(path, token);
   }
 
+  /**
+   * Write to a repository-scoped REST path with the installation token. Only
+   * used by the PR bot to create or edit its own comment (needs the app's
+   * "Pull requests: write" or "Issues: write" permission).
+   */
+  async writeForInstallation<T>(
+    installationId: string,
+    path: string,
+    method: 'POST' | 'PATCH',
+    body: unknown,
+  ): Promise<T> {
+    const token = await this.getInstallationToken(installationId);
+    return this.request<T>(path, token, method, body);
+  }
+
   // ─── User (OAuth) ───────────────────────────────────────────────────────
 
   authorizeUrl(state: string): string {
@@ -262,11 +277,16 @@ export class GithubApiService {
   private async request<T>(
     path: string,
     token: string,
-    method: 'GET' | 'POST' = 'GET',
+    method: 'GET' | 'POST' | 'PATCH' = 'GET',
+    body?: unknown,
   ): Promise<T> {
     const response = await fetch(`${API}${path}`, {
       method,
-      headers: this.headers(token),
+      headers:
+        body === undefined
+          ? this.headers(token)
+          : { ...this.headers(token), 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!response.ok) {
       // Primary/secondary rate limits come back as 403 or 429; normalise to 429.
