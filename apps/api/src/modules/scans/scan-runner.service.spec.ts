@@ -86,6 +86,28 @@ describe('ScanRunnerService', () => {
     );
   });
 
+  it('queues the first history sync after a repository is scanned for the first time', async () => {
+    await runner.run('s-1');
+    expect(jobs.enqueue).toHaveBeenCalledWith(
+      'history-sync',
+      { repositoryId: 'r-1' },
+      { singletonKey: 'r-1' },
+    );
+
+    jobs.enqueue.mockClear();
+    prisma.scan.findUniqueOrThrow.mockResolvedValue({
+      id: 's-1',
+      commitSha: null,
+      repository: {
+        id: 'r-1',
+        installation: null,
+        historySyncedAt: new Date(),
+      },
+    });
+    await runner.run('s-1');
+    expect(jobs.enqueue).not.toHaveBeenCalled();
+  });
+
   it('records FAILED with the ScanError message (shown to users)', async () => {
     steps.push({
       name: 'fetch',

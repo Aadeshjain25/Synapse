@@ -88,6 +88,14 @@ export class ScanRunnerService implements OnApplicationBootstrap {
         }),
       ]);
       this.logger.log(`scan ${scanId} succeeded in ${Date.now() - started} ms`);
+      // First successful scan: mine the GitHub history too (the "why").
+      if (!repository.historySyncedAt) {
+        await this.jobs.enqueue(
+          'history-sync',
+          { repositoryId: repository.id },
+          { singletonKey: repository.id },
+        );
+      }
     } catch (error) {
       const message =
         error instanceof ScanError
