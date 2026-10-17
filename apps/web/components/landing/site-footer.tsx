@@ -8,7 +8,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-10 text-[13px] text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
           <Logo className="text-base text-foreground" />
-          <span>Ask your codebase anything. © 2026 Synapse</span>
+          <span>Team memory for your codebase. © 2026 Synapse</span>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-6">
           <Link href="/#security" className="hover:text-foreground">

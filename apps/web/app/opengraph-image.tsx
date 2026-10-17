@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "Synapse — Ask your codebase anything. Get answers with receipts.";
+  "Synapse — No blame, just context. Every line knows why it exists.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -39,7 +39,7 @@ export default function OpengraphImage() {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <span style={{ fontSize: 72, fontWeight: 600, letterSpacing: -2 }}>
-          Ask your codebase anything.
+          Every line knows why it exists.
         </span>
         <span
           style={{
@@ -49,7 +49,7 @@ export default function OpengraphImage() {
             color: "#8b8b94",
           }}
         >
-          Get answers with receipts.
+          No blame. Just context.
         </span>
       </div>
       <div

@@ -82,13 +82,11 @@ describe("createApiClient", () => {
   });
 
   it("joins validation messages from Nest", async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValue(
-        json(400, {
-          message: ["email must be an email", "password too short"],
-        }),
-      );
+    const fetchImpl = vi.fn().mockResolvedValue(
+      json(400, {
+        message: ["email must be an email", "password too short"],
+      }),
+    );
     const client = createApiClient({ fetchImpl });
 
     await expect(client.post("/auth/signup", {})).rejects.toMatchObject({
