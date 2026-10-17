@@ -1,4 +1,10 @@
-import { buildPlan, findSymbols, tokenize, type PlanSymbol } from './plan';
+import {
+  buildPlan,
+  findSymbols,
+  testsFor,
+  tokenize,
+  type PlanSymbol,
+} from './plan';
 
 const files = [
   { id: 'f1', path: 'apps/api/src/modules/auth/token.service.ts' },
@@ -87,14 +93,18 @@ describe('buildPlan', () => {
 
   it('ranks the files the task touches; skips unrelated ones and tests', () => {
     const paths = plan.files.map((f) => f.path);
-    expect(paths[0]).toBe('apps/api/src/modules/auth/token.service.ts');
+    // "…endpoint": the controller (where the request comes in) goes first,
+    // then the best-matching helper.
+    expect(paths[0]).toBe('apps/api/src/modules/auth/auth.controller.ts');
+    expect(plan.files[0].entry).toBe(true);
+    expect(paths[1]).toBe('apps/api/src/modules/auth/token.service.ts');
     expect(paths).toContain('apps/api/src/common/rate-limit.ts');
     expect(paths).toContain('apps/api/src/modules/auth/auth.controller.ts');
     expect(paths).not.toContain(
       'apps/api/src/modules/billing/invoice.service.ts',
     );
     expect(paths.some((p) => p.includes('.spec.'))).toBe(false);
-    expect(plan.files[0].symbols[0].qualifiedName).toBe(
+    expect(plan.files[1].symbols[0].qualifiedName).toBe(
       'TokenService.rotateRefreshToken',
     );
   });
@@ -134,6 +144,62 @@ describe('buildPlan', () => {
     expect(hinted.files[0].path).toBe(
       'apps/api/src/modules/billing/invoice.service.ts',
     );
+  });
+
+  it('keeps the score order when the task names no entry point', () => {
+    const other = buildPlan({
+      task: 'rotate the refresh token family',
+      hints: [],
+      files,
+      symbols,
+      decisions: [],
+      importers: new Map(),
+      deadCode: new Map(),
+    });
+    expect(other.files[0].path).toBe(
+      'apps/api/src/modules/auth/token.service.ts',
+    );
+    expect(other.files.some((f) => f.entry)).toBe(false);
+  });
+});
+
+describe('testsFor', () => {
+  const all = [
+    'src/auth/token.service.ts',
+    'src/auth/token.service.spec.ts',
+    'src/auth/auth.controller.ts',
+    'src/auth/__tests__/auth.controller.ts',
+    'test/auth.e2e-spec.ts',
+    'src/billing/invoice.ts',
+  ];
+  const importers = new Map([
+    ['src/auth/token.service.ts', ['src/auth/auth.controller.ts']],
+    ['src/auth/auth.controller.ts', ['test/auth.e2e-spec.ts']],
+  ]);
+
+  it('finds same-name tests, direct importers and tests one import away', () => {
+    expect(testsFor(['src/auth/token.service.ts'], all, importers)).toEqual({
+      direct: ['src/auth/token.service.spec.ts'],
+      indirect: [
+        { path: 'test/auth.e2e-spec.ts', via: 'src/auth/auth.controller.ts' },
+      ],
+      unknown: [],
+    });
+    expect(
+      testsFor(['./src/auth/auth.controller.ts', 'src/new.ts'], all, importers),
+    ).toEqual({
+      direct: [
+        'src/auth/__tests__/auth.controller.ts',
+        'test/auth.e2e-spec.ts',
+      ],
+      indirect: [],
+      unknown: ['src/new.ts'],
+    });
+    expect(testsFor(['src/billing/invoice.ts'], all, importers)).toEqual({
+      direct: [],
+      indirect: [],
+      unknown: [],
+    });
   });
 });
 

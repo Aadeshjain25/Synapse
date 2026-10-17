@@ -85,6 +85,8 @@ export interface PlanInput {
 
 export interface PlannedFile {
   path: string;
+  /** Where the task enters the code (the endpoint, route or page). */
+  entry?: boolean;
   score: number;
   matched: string[];
   symbols: PlanSymbol[];
@@ -145,6 +147,21 @@ const SYNONYMS: Record<string, string[]> = {
   job: ['queue', 'worker', 'cron'],
   test: ['spec'],
 };
+
+/** Task words that mean "where requests come in". */
+const ENTRY_WORDS = new Set([
+  'endpoint',
+  'route',
+  'api',
+  'request',
+  'url',
+  'webhook',
+  'page',
+  'screen',
+  'handler',
+]);
+const ENTRY_FILE =
+  /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\//i;
 
 export function expandKeywords(words: string[]): string[] {
   const out = new Set(words);
@@ -264,6 +281,18 @@ export function buildPlan(input: PlanInput): Plan {
     .filter((f) => !isTestPath(f.path))
     .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
     .slice(0, limit);
+  // "Add X to the Y endpoint": start where the request comes in, even if a
+  // helper file matches more words.
+  if (keywords.some((k) => ENTRY_WORDS.has(k))) {
+    const at = files.findIndex(
+      (f) => ENTRY_FILE.test(f.path) && f.symbols.length > 0,
+    );
+    if (at >= 0) {
+      const [entry] = files.splice(at, 1);
+      entry.entry = true;
+      files.unshift(entry);
+    }
+  }
 
   const reuse = input.symbols
     .filter((sym) => REUSABLE_KINDS.has(sym.kind) && sym.usedBy > 0)
@@ -303,20 +332,12 @@ export function buildPlan(input: PlanInput): Plan {
     }
   }
 
-  const tests = new Set<string>();
-  for (const f of files) {
-    for (const importer of input.importers.get(f.path) ?? []) {
-      if (isTestPath(importer)) tests.add(importer);
-    }
-    const base = f.path.replace(/\.[^.]+$/, '');
-    for (const candidate of input.files) {
-      if (
-        isTestPath(candidate.path) &&
-        candidate.path.replace(/\.(test|spec|e2e-spec)\.[^.]+$/, '') === base
-      )
-        tests.add(candidate.path);
-    }
-  }
+  const found = testsFor(
+    files.map((f) => f.path),
+    input.files.map((f) => f.path),
+    input.importers,
+  );
+  const tests = new Set(found.direct);
 
   const buckets = new Map<string, string[]>();
   for (const f of files) {
@@ -381,4 +402,73 @@ export function findSymbols(
       path: r.path,
       score: r.score,
     }));
+}
+
+export interface TestsFound {
+  /** Tests that import the file, or sit next to it (x.ts → x.spec.ts). */
+  direct: string[];
+  /** Tests that import a file which imports it. */
+  indirect: { path: string; via: string }[];
+  /** Requested paths that aren't in the scan. */
+  unknown: string[];
+}
+
+const TEST_SUFFIX = /\.(test|spec|e2e-spec)\.[^.]+$/;
+
+/**
+ * The tests worth running after changing `paths`, from the import graph:
+ * direct importers and same-name test files first, then tests one import
+ * away. Running these instead of the whole suite saves time, and the test
+ * output an agent has to read.
+ */
+export function testsFor(
+  paths: string[],
+  allPaths: string[],
+  importers: Map<string, string[]>,
+  maxIndirect = 15,
+): TestsFound {
+  const known = new Set(allPaths);
+  const testsByBase = new Map<string, string[]>();
+  for (const p of allPaths) {
+    if (!isTestPath(p)) continue;
+    const base = p
+      .replace(TEST_SUFFIX, '')
+      .replace(/\.[cm]?[jt]sx?$/, '')
+      .replace(/(^|\/)__tests__\//, '$1');
+    const list = testsByBase.get(base) ?? [];
+    list.push(p);
+    testsByBase.set(base, list);
+  }
+  const direct = new Set<string>();
+  const indirect = new Map<string, string>();
+  const unknown: string[] = [];
+  const targets = paths.map((p) => p.replace(/^\.?\//, ''));
+  for (const path of targets) {
+    if (!known.has(path)) {
+      unknown.push(path);
+      continue;
+    }
+    if (isTestPath(path)) direct.add(path);
+    for (const t of testsByBase.get(path.replace(/\.[^.]+$/, '')) ?? [])
+      direct.add(t);
+    for (const importer of importers.get(path) ?? []) {
+      if (isTestPath(importer)) {
+        direct.add(importer);
+        continue;
+      }
+      for (const second of importers.get(importer) ?? []) {
+        if (isTestPath(second) && !indirect.has(second))
+          indirect.set(second, importer);
+      }
+    }
+  }
+  for (const d of direct) indirect.delete(d);
+  return {
+    direct: [...direct].sort(),
+    indirect: [...indirect.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(0, maxIndirect)
+      .map(([path, via]) => ({ path, via })),
+    unknown,
+  };
 }

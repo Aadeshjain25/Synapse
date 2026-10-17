@@ -69,12 +69,14 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
 
 const TOOLS = [
   ["plan_change", "files and lines to touch, what to reuse, what not to break"],
-  ["why", "the reasons behind a file or line, from past PRs"],
-  ["blast_radius", "every caller of a file or function"],
+  ["read_code", "one function or a file outline, not the whole file"],
+  ["why", "the reasons behind a file or line, from PRs and commits"],
+  ["blast_radius", "every caller, with the calling line"],
   [
     "find_existing",
     "existing helpers, so the agent reuses instead of duplicating",
   ],
+  ["tests_for", "only the tests that cover the change"],
 ] as const;
 
 type Client = "claude" | "cursor";
