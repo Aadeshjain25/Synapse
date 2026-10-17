@@ -1,6 +1,6 @@
 # Phase 2 · Code graph + history (plan & notes)
 
-**Dates:** 20 Oct – 2 Nov 2026 · **Goal:** connect a repo → every file shows its story (owners,
+**Status:** code complete (PRs 2–8 written and tested; see the per-PR notes) · **Dates:** 20 Oct – 2 Nov 2026 · **Goal:** connect a repo → every file shows its story (owners,
 linked PRs, decisions), its callers, and cleanup findings (dead code, duplicates).
 
 Why this phase matters: Synapse is your team's memory, for humans and AI agents. The graph gives
@@ -59,8 +59,15 @@ dynamic `import()`, and exports of published packages. Findings carry HIGH / MED
 Static heuristics only at first: the same fetch/HTTP call repeated in one request path, calls inside
 loops (N+1), responses never used, missing caching. Runtime detection waits for observability.
 
-## Open questions
+## Decisions taken
 
-- Redis host for BullMQ on the free tier (Upstash) vs a Postgres-backed queue (pg-boss).
-- Scan retention: keep the last 3 scans per repository?
-- Size limits for the first version: max 5,000 files / 50 MB per repo.
+- Queue: **pg-boss** on Postgres ([ADR 0008](../adr/0008-background-jobs-on-pg-boss.md)).
+- Retention: graphs of the last **3** successful scans per repository.
+- Beta limits: 5,000 source files, 50 MB of source, 512 KB per file, 150 MB download.
+
+## Per-PR notes
+
+[PR 2](phase2-pr2-scan-queue.md) · [PR 3](phase2-pr3-repo-fetch.md) ·
+[PR 4](phase2-pr4-ts-parser.md) · [PR 5](phase2-pr5-cleanup-scan.md) ·
+[PR 6](phase2-pr6-history-miner.md) · [PR 7](phase2-pr7-webhook-resync.md) ·
+[PR 8](phase2-pr8-explore.md)

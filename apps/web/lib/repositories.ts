@@ -17,6 +17,8 @@ export interface Repository {
   htmlUrl: string | null;
   status: RepositoryStatus;
   lastScannedAt: string | null;
+  historySyncedAt?: string | null;
+  historySyncError?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -53,6 +55,8 @@ export const repositoriesApi = {
     api.get<Paginated<Repository>>(
       `${repos(workspaceId)}${repositoriesQuery(filters)}`,
     ),
+  get: (workspaceId: string, id: string) =>
+    api.get<Repository>(`${repos(workspaceId)}/${encodeURIComponent(id)}`),
   remove: (workspaceId: string, id: string) =>
     api.delete<void>(`${repos(workspaceId)}/${encodeURIComponent(id)}`),
 };

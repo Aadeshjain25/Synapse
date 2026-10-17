@@ -13,6 +13,7 @@ import { JobsModule } from './core/jobs/jobs.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { GithubModule } from './modules/github/github.module';
+import { ExploreModule } from './modules/explore/explore.module';
 import { HealthModule } from './modules/health/health.module';
 import { HistoryModule } from './modules/history/history.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
@@ -40,6 +41,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     RepositoriesModule,
     ScansModule,
     HistoryModule,
+    ExploreModule,
     HealthModule,
     WaitlistModule,
   ],
