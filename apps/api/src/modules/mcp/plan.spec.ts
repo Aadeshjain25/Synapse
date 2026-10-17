@@ -1,0 +1,151 @@
+import { buildPlan, findSymbols, tokenize, type PlanSymbol } from './plan';
+
+const files = [
+  { id: 'f1', path: 'apps/api/src/modules/auth/token.service.ts' },
+  { id: 'f2', path: 'apps/api/src/modules/auth/auth.controller.ts' },
+  { id: 'f3', path: 'apps/api/src/modules/auth/token.service.spec.ts' },
+  { id: 'f4', path: 'apps/api/src/modules/billing/invoice.service.ts' },
+  { id: 'f5', path: 'apps/api/src/common/rate-limit.ts' },
+  { id: 'f6', path: 'packages/database/prisma/schema.prisma.ts' },
+];
+
+const sym = (
+  id: string,
+  fileId: string,
+  qualifiedName: string,
+  usedBy = 1,
+  kind = 'METHOD',
+): PlanSymbol => ({
+  id,
+  fileId,
+  name: qualifiedName.split('.').pop() as string,
+  qualifiedName,
+  kind,
+  startLine: 10,
+  endLine: 30,
+  exported: true,
+  usedBy,
+});
+
+const symbols = [
+  sym('s1', 'f1', 'TokenService.rotateRefreshToken', 3),
+  sym('s2', 'f1', 'TokenService.hashToken', 5),
+  sym('s3', 'f2', 'AuthController.refresh', 0),
+  sym('s4', 'f4', 'InvoiceService.create', 2),
+  sym('s5', 'f5', 'rateLimit', 4, 'FUNCTION'),
+  sym('s6', 'f6', 'RefreshTokenModel', 1, 'CLASS'),
+];
+
+describe('tokenize', () => {
+  it('splits camelCase and paths, drops filler words, light stemming', () => {
+    expect(tokenize('Add rate limiting to the refreshTokens endpoint')).toEqual(
+      ['rate', 'limit', 'refresh', 'token', 'endpoint'],
+    );
+    expect(tokenize('apps/api/src/modules/auth')).toEqual([
+      'app',
+      'api',
+      'src',
+      'module',
+      'auth',
+    ]);
+  });
+});
+
+describe('buildPlan', () => {
+  const plan = buildPlan({
+    task: 'Add rate limiting to the refresh token endpoint',
+    hints: [],
+    files,
+    symbols,
+    decisions: [
+      {
+        summary: 'Rotate refresh tokens and revoke the family on reuse',
+        rationale: null,
+        confirmed: true,
+        pullRequest: 12,
+        path: 'apps/api/src/modules/auth/token.service.ts',
+        startLine: 10,
+        endLine: 30,
+      },
+    ],
+    importers: new Map([
+      [
+        'apps/api/src/modules/auth/token.service.ts',
+        [
+          'apps/api/src/modules/auth/auth.controller.ts',
+          'apps/api/src/modules/auth/token.service.spec.ts',
+        ],
+      ],
+    ]),
+    deadCode: new Map([
+      [
+        'apps/api/src/modules/auth/auth.controller.ts',
+        ['AuthController.legacy'],
+      ],
+    ]),
+  });
+
+  it('ranks the files the task touches; skips unrelated ones and tests', () => {
+    const paths = plan.files.map((f) => f.path);
+    expect(paths[0]).toBe('apps/api/src/modules/auth/token.service.ts');
+    expect(paths).toContain('apps/api/src/common/rate-limit.ts');
+    expect(paths).toContain('apps/api/src/modules/auth/auth.controller.ts');
+    expect(paths).not.toContain(
+      'apps/api/src/modules/billing/invoice.service.ts',
+    );
+    expect(paths.some((p) => p.includes('.spec.'))).toBe(false);
+    expect(plan.files[0].symbols[0].qualifiedName).toBe(
+      'TokenService.rotateRefreshToken',
+    );
+  });
+
+  it('suggests existing code to reuse', () => {
+    expect(plan.reuse.map((r) => r.qualifiedName)).toContain('rateLimit');
+  });
+
+  it('lists guardrails, tests and small steps in a safe order', () => {
+    expect(plan.guardrails).toEqual(
+      expect.arrayContaining([
+        'Keep: "Rotate refresh tokens and revoke the family on reuse" (apps/api/src/modules/auth/token.service.ts L10–30, PR #12)',
+        expect.stringContaining(
+          'auth.controller.ts has unused code (AuthController.legacy)',
+        ),
+      ]),
+    );
+    expect(plan.tests).toEqual([
+      'apps/api/src/modules/auth/token.service.spec.ts',
+    ]);
+    const titles = plan.steps.map((s) => s.title);
+    expect(titles.indexOf('Data and types')).toBeLessThan(
+      titles.indexOf('API and routes'),
+    );
+  });
+
+  it('honours paths the agent already knows', () => {
+    const hinted = buildPlan({
+      task: 'tweak copy',
+      hints: ['apps/api/src/modules/billing/invoice.service.ts'],
+      files,
+      symbols,
+      decisions: [],
+      importers: new Map(),
+      deadCode: new Map(),
+    });
+    expect(hinted.files[0].path).toBe(
+      'apps/api/src/modules/billing/invoice.service.ts',
+    );
+  });
+});
+
+describe('findSymbols', () => {
+  it('finds existing helpers by what they do, exact names first', () => {
+    const byId = new Map(files.map((f) => [f.id, f.path]));
+    expect(
+      findSymbols('hash token', symbols, byId).map((s) => s.qualifiedName)[0],
+    ).toBe('TokenService.hashToken');
+    expect(
+      findSymbols('rateLimit', symbols, byId).map((s) => s.qualifiedName)[0],
+    ).toBe('rateLimit');
+    expect(findSymbols('send email', symbols, byId)).toEqual([]);
+  });
+});

@@ -1,0 +1,384 @@
+import { isTestPath } from '../scans/pipeline/cleanup/paths';
+
+/**
+ * Deterministic planning for `plan_change`: which files and functions a task
+ * most likely touches, what to reuse, what not to break and how to split the
+ * work. Pure functions over the code graph; the agent's own model does the
+ * reasoning, Synapse supplies the facts.
+ */
+
+const STOPWORDS = new Set(
+  `a an and are as at be by can could do does for from get got has have how i
+  in into is it its let make me my need new not of on or our please should so
+  some that the their them then there these this to up use using want we when
+  where which while will with would you your add adds added adding change
+  changes changing create update updates updated fix fixes fixed implement
+  support allow allows also only just any all every each more less instead
+  file files code function functions feature`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+/** "refreshTokens in AuthService" → ["refresh", "token", "auth", "service"] */
+export function tokenize(text: string): string[] {
+  const words = text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
+    .map(stem);
+  return [...new Set(words)];
+}
+
+function stem(word: string): string {
+  if (word.length > 5 && word.endsWith('ing')) return word.slice(0, -3);
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+  if (word.length > 4 && word.endsWith('es') && /(ss|x|ch|sh)es$/.test(word))
+    return word.slice(0, -2);
+  if (word.length > 4 && word.endsWith('ed')) return word.slice(0, -2);
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss'))
+    return word.slice(0, -1);
+  return word;
+}
+
+export interface PlanFile {
+  id: string;
+  path: string;
+}
+
+export interface PlanSymbol {
+  id: string;
+  fileId: string;
+  name: string;
+  qualifiedName: string;
+  kind: string;
+  startLine: number;
+  endLine: number;
+  exported: boolean;
+  /** Distinct symbols that use it. */
+  usedBy: number;
+}
+
+export interface PlanDecision {
+  summary: string;
+  rationale: string | null;
+  confirmed: boolean;
+  pullRequest: number | null;
+  path: string;
+  startLine: number | null;
+  endLine: number | null;
+}
+
+export interface PlanInput {
+  task: string;
+  hints: string[];
+  files: PlanFile[];
+  symbols: PlanSymbol[];
+  decisions: PlanDecision[];
+  /** path → files that import it */
+  importers: Map<string, string[]>;
+  /** path → unused symbol names (dead-code findings) */
+  deadCode: Map<string, string[]>;
+  limit?: number;
+}
+
+export interface PlannedFile {
+  path: string;
+  score: number;
+  matched: string[];
+  symbols: PlanSymbol[];
+  decisions: PlanDecision[];
+  dependents: number;
+  deadCode: string[];
+}
+
+export interface Plan {
+  keywords: string[];
+  files: PlannedFile[];
+  reuse: (PlanSymbol & { path: string })[];
+  guardrails: string[];
+  tests: string[];
+  steps: { title: string; files: string[] }[];
+}
+
+const REUSABLE_KINDS = new Set(['FUNCTION', 'METHOD', 'CLASS']);
+
+function matches(tokens: string[], keywords: Set<string>): string[] {
+  return tokens.filter((t) => keywords.has(t));
+}
+
+const LAYERS: { title: string; test: RegExp }[] = [
+  {
+    title: 'Data and types',
+    test: /(prisma|migrations?|schema|entities?|models?|dto|types?)(\/|\.|$)/i,
+  },
+  {
+    title: 'Core logic',
+    test: /(service|lib|utils?|core|domain|helpers?|hooks?)(\/|\.|$)/i,
+  },
+  {
+    title: 'API and routes',
+    test: /(controller|routes?|api|handlers?|resolvers?|webhooks?)(\/|\.|$)/i,
+  },
+  {
+    title: 'UI',
+    test: /(components?|pages?|app\/|views?|screens?)(\/|\.|$)|\.tsx$/i,
+  },
+];
+
+/** Words people use for a task → words that appear in code for it. */
+const SYNONYMS: Record<string, string[]> = {
+  endpoint: ['controller', 'route', 'handler'],
+  rate: ['throttle', 'throttler'],
+  limit: ['throttle', 'throttler', 'quota'],
+  route: ['controller', 'router', 'handler'],
+  page: ['page', 'component', 'view', 'screen'],
+  screen: ['page', 'component', 'view'],
+  button: ['component'],
+  form: ['component', 'dto', 'schema'],
+  table: ['schema', 'model', 'prisma', 'migration', 'entity'],
+  database: ['schema', 'model', 'prisma', 'migration', 'repository'],
+  login: ['auth', 'session', 'signin'],
+  signup: ['auth', 'register'],
+  email: ['mail', 'mailer', 'notification'],
+  job: ['queue', 'worker', 'cron'],
+  test: ['spec'],
+};
+
+export function expandKeywords(words: string[]): string[] {
+  const out = new Set(words);
+  for (const w of words) for (const s of SYNONYMS[w] ?? []) out.add(s);
+  return [...out];
+}
+
+export function buildPlan(input: PlanInput): Plan {
+  const keywords = tokenize(`${input.task} ${input.hints.join(' ')}`);
+  const keySet = new Set(expandKeywords(keywords));
+  const pathById = new Map(input.files.map((f) => [f.id, f.path]));
+
+  const symbolsByFile = new Map<string, PlanSymbol[]>();
+  for (const sym of input.symbols) {
+    const list = symbolsByFile.get(sym.fileId) ?? [];
+    list.push(sym);
+    symbolsByFile.set(sym.fileId, list);
+  }
+  const decisionsByPath = new Map<string, PlanDecision[]>();
+  for (const d of input.decisions) {
+    const list = decisionsByPath.get(d.path) ?? [];
+    list.push(d);
+    decisionsByPath.set(d.path, list);
+  }
+  const hints = input.hints.map((h) => h.replace(/^\.?\//, '').toLowerCase());
+
+  const original = new Set(keywords);
+  const scored: PlannedFile[] = [];
+  /** Weak matches: kept only if they import a strong match (e.g. its controller). */
+  const weak: PlannedFile[] = [];
+  for (const file of input.files) {
+    const lower = file.path.toLowerCase();
+    const slash = file.path.lastIndexOf('/');
+    const stemTokens = tokenize(
+      file.path.slice(slash + 1).replace(/\.[^.]+$/, ''),
+    );
+    const dirTokens = tokenize(file.path.slice(0, Math.max(slash, 0)));
+    // Words from the task count fully; synonyms only nudge.
+    const weight = (t: string) => (original.has(t) ? 1 : 0.4);
+    const matched = new Set<string>();
+    let score = 0;
+
+    for (const t of matches(stemTokens, keySet)) {
+      score += 3 * weight(t);
+      matched.add(t);
+    }
+    for (const t of matches(dirTokens, keySet)) {
+      if (!matched.has(t)) score += 1 * weight(t);
+      matched.add(t);
+    }
+    const symbols = symbolsByFile.get(file.id) ?? [];
+    let symbolScore = 0;
+    const relevant: { sym: PlanSymbol; hits: number }[] = [];
+    for (const sym of symbols) {
+      const hits = matches(tokenize(sym.qualifiedName), keySet);
+      if (!hits.length) continue;
+      hits.forEach((h) => matched.add(h));
+      const strength = hits.reduce((n, h) => n + weight(h), 0);
+      symbolScore += 2 * strength;
+      relevant.push({ sym, hits: strength });
+    }
+    score += Math.min(symbolScore, 10);
+    const decisions = decisionsByPath.get(file.path) ?? [];
+    let decisionScore = 0;
+    for (const d of decisions) {
+      const hits = matches(
+        tokenize(`${d.summary} ${d.rationale ?? ''}`),
+        keySet,
+      );
+      hits.forEach((h) => original.has(h) && matched.add(h));
+      if (hits.some((h) => original.has(h))) decisionScore += 2;
+    }
+    score += Math.min(decisionScore, 4);
+    // Files that cover more of the task's own words rank higher.
+    const coverage = [...matched].filter((t) => original.has(t)).length;
+    score += 2 * coverage * coverage;
+    const hinted = hints.some((h) => lower === h)
+      ? 20
+      : hints.some((h) => h && lower.includes(h))
+        ? 8
+        : 0;
+    score += hinted;
+    if (isTestPath(file.path)) score *= 0.3;
+    if (score <= 0) continue;
+
+    // Need two of the task's words, or one strong signal, unless pointed at.
+    const strong =
+      hinted > 0 || coverage >= Math.min(2, original.size) || score >= 9;
+
+    const dependents = input.importers.get(file.path)?.length ?? 0;
+    (strong ? scored : weak).push({
+      path: file.path,
+      score: Math.round(score * 10) / 10,
+      matched: [...matched],
+      symbols: relevant
+        .sort((a, b) => b.hits - a.hits || b.sym.usedBy - a.sym.usedBy)
+        .slice(0, 5)
+        .map((r) => r.sym),
+      decisions: [...decisions]
+        .sort((a, b) => Number(b.confirmed) - Number(a.confirmed))
+        .slice(0, 2),
+      dependents,
+      deadCode: input.deadCode.get(file.path) ?? [],
+    });
+  }
+  for (const candidate of weak) {
+    const neighbour = scored.find((f) =>
+      input.importers.get(f.path)?.includes(candidate.path),
+    );
+    if (neighbour && candidate.symbols.length) {
+      candidate.score = Math.round((candidate.score + 3) * 10) / 10;
+      scored.push(candidate);
+    }
+  }
+  const limit = input.limit ?? 8;
+  const files = scored
+    .filter((f) => !isTestPath(f.path))
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, limit);
+
+  const reuse = input.symbols
+    .filter((sym) => REUSABLE_KINDS.has(sym.kind) && sym.usedBy > 0)
+    .map((sym) => ({
+      sym,
+      path: pathById.get(sym.fileId) ?? '',
+      hits: matches(tokenize(sym.qualifiedName), keySet).length,
+    }))
+    .filter((r) => r.hits > 0 && r.path && !isTestPath(r.path))
+    .sort((a, b) => b.hits - a.hits || b.sym.usedBy - a.sym.usedBy)
+    .slice(0, 8)
+    .map((r) => ({ ...r.sym, path: r.path }));
+
+  const guardrails: string[] = [];
+  for (const f of files) {
+    for (const d of f.decisions.filter((x) => x.confirmed)) {
+      guardrails.push(
+        `Keep: "${d.summary}" (${f.path}${d.startLine ? ` L${d.startLine}${d.endLine && d.endLine !== d.startLine ? `–${d.endLine}` : ''}` : ''}${d.pullRequest ? `, PR #${d.pullRequest}` : ''})`,
+      );
+    }
+    if (f.dependents >= 8) {
+      guardrails.push(
+        `${f.path} is imported by ${f.dependents} files: keep its exported signatures stable, or update every caller in the same change.`,
+      );
+    }
+    if (f.deadCode.length) {
+      guardrails.push(
+        `${f.path} has unused code (${f.deadCode.slice(0, 3).join(', ')}): don't build on it; delete it if it gets in the way.`,
+      );
+    }
+  }
+  for (const f of files) {
+    for (const d of f.decisions.filter((x) => !x.confirmed).slice(0, 1)) {
+      guardrails.push(
+        `Probably intentional: "${d.summary}" (${f.path}${d.pullRequest ? `, PR #${d.pullRequest}` : ''})`,
+      );
+    }
+  }
+
+  const tests = new Set<string>();
+  for (const f of files) {
+    for (const importer of input.importers.get(f.path) ?? []) {
+      if (isTestPath(importer)) tests.add(importer);
+    }
+    const base = f.path.replace(/\.[^.]+$/, '');
+    for (const candidate of input.files) {
+      if (
+        isTestPath(candidate.path) &&
+        candidate.path.replace(/\.(test|spec|e2e-spec)\.[^.]+$/, '') === base
+      )
+        tests.add(candidate.path);
+    }
+  }
+
+  const buckets = new Map<string, string[]>();
+  for (const f of files) {
+    const layer =
+      LAYERS.find((l) => l.test.test(f.path))?.title ?? 'Core logic';
+    const list = buckets.get(layer) ?? [];
+    list.push(f.path);
+    buckets.set(layer, list);
+  }
+  const steps = LAYERS.filter((l) => buckets.has(l.title)).map((l) => ({
+    title: l.title,
+    files: buckets.get(l.title) ?? [],
+  }));
+
+  return {
+    keywords,
+    files,
+    reuse,
+    guardrails: [...new Set(guardrails)].slice(0, 10),
+    tests: [...tests].sort().slice(0, 10),
+    steps,
+  };
+}
+
+/** Plain-text search over symbols, for "is there already a function for X?" */
+export function findSymbols(
+  query: string,
+  symbols: PlanSymbol[],
+  pathById: Map<string, string>,
+  limit = 10,
+): (PlanSymbol & { path: string; score: number })[] {
+  const keys = new Set(tokenize(query));
+  const exact = query.trim().toLowerCase();
+  return symbols
+    .map((sym) => {
+      const path = pathById.get(sym.fileId) ?? '';
+      const hits = matches(tokenize(sym.qualifiedName), keys).length;
+      const named =
+        sym.name.toLowerCase() === exact ||
+        sym.qualifiedName.toLowerCase() === exact;
+      const score =
+        (named ? 10 : 0) +
+        hits * 3 +
+        Math.min(sym.usedBy, 10) * 0.2 +
+        (sym.exported ? 0.5 : 0) -
+        (isTestPath(path) ? 5 : 0);
+      return { ...sym, path, score, hits, named };
+    })
+    .filter((r) => (r.hits > 0 || r.named) && r.path)
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, limit)
+    .map((r) => ({
+      id: r.id,
+      fileId: r.fileId,
+      name: r.name,
+      qualifiedName: r.qualifiedName,
+      kind: r.kind,
+      startLine: r.startLine,
+      endLine: r.endLine,
+      exported: r.exported,
+      usedBy: r.usedBy,
+      path: r.path,
+      score: r.score,
+    }));
+}

@@ -10,5 +10,6 @@ import { ExploreService } from './explore.service';
   imports: [ScansModule, WorkspacesModule, GithubApiModule],
   controllers: [ExploreController],
   providers: [ExploreService],
+  exports: [ExploreService],
 })
 export class ExploreModule {}

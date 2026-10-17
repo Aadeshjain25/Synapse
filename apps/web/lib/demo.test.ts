@@ -30,7 +30,7 @@ describe("demo citations", () => {
       139,
       "Refresh token has been revoked.",
     ],
-    ["apps/api/src/modules/auth/token.service.ts", 56, "hashToken("],
+    ["apps/api/src/modules/auth/token.service.ts", 57, "hashToken("],
     [
       "apps/api/src/modules/github/github-workspace.controller.ts",
       108,

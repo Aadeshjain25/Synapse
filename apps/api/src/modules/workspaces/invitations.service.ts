@@ -7,8 +7,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Membership, WorkspaceInvitation, WorkspaceRole } from '@prisma/client';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
+import { sha256Hex } from '../../common/hash';
 import type { AppConfig } from '../../config/app.config';
 import { PrismaService } from '../../core/database/prisma.service';
 import type {
@@ -167,8 +168,7 @@ export class InvitationsService {
   }
 }
 
-const hashToken = (token: string) =>
-  createHash('sha256').update(token).digest('hex');
+const hashToken = sha256Hex;
 
 const toDto = (i: WorkspaceInvitation): InvitationDto => ({
   id: i.id,
