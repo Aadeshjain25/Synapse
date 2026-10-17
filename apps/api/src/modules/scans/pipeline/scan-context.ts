@@ -1,5 +1,7 @@
 import type { GithubInstallation, Repository, Scan } from '@prisma/client';
 
+import type { ExtractedFile } from './archive';
+
 /**
  * Shared state passed through the scan pipeline. Each step reads what earlier
  * steps produced and adds its own results. Nothing here outlives the job.
@@ -11,6 +13,10 @@ export interface ScanContext {
   readonly stats: Record<string, number>;
   /** Commit the scan is pinned to (set by the fetch step). */
   commitSha?: string;
+  /** Source files with their database ids (set by the fetch step). */
+  files?: (ExtractedFile & { id: string })[];
+  /** tsconfig/jsconfig/package.json contents by path, for import resolution. */
+  configs?: Map<string, string>;
 }
 
 /** One stage of the pipeline (fetch → parse → analyse). Throwing fails the scan. */
