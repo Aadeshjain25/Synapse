@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
+import { sha256Hex } from '../../common/hash';
 import type { AuthConfig } from '../../config/auth.config';
 import { JWT_AUDIENCE, JWT_ISSUER } from './auth.constants';
 import type { AccessTokenPayload } from './auth.types';
@@ -54,6 +55,6 @@ export class TokenService {
 
   /** Only the SHA-256 of a refresh token is stored in the database. */
   hashToken(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
+    return sha256Hex(token);
   }
 }

@@ -34,7 +34,7 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     cites: [
       { n: 1, dir: AUTH, file: "auth.service.ts", lines: "L114" },
       { n: 2, dir: AUTH, file: "auth.service.ts", lines: "L128–139" },
-      { n: 3, dir: AUTH, file: "token.service.ts", lines: "L56" },
+      { n: 3, dir: AUTH, file: "token.service.ts", lines: "L57" },
     ],
   },
   {
