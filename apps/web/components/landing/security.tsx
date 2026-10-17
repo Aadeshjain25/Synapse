@@ -6,8 +6,8 @@ import { SectionHeading } from "./section-heading";
 const ITEMS = [
   {
     icon: Eye,
-    title: "Read-only by design",
-    body: "The GitHub App reads contents and metadata. It can never push, merge or change settings.",
+    title: "Read-only on your code",
+    body: "The GitHub App reads contents and metadata. Its only write is one comment per pull request, which you can turn off. It can never push, merge or change settings.",
   },
   {
     icon: ShieldCheck,

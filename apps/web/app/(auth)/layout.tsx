@@ -157,7 +157,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
         <p className="text-xs text-muted-foreground">
-          Read-only GitHub access · Your code is never used for training
+          Never writes to your code · Never used for training
         </p>
       </div>
 

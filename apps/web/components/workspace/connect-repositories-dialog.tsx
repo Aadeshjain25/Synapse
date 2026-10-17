@@ -195,8 +195,8 @@ export function ConnectRepositoriesDialog({
         <DialogHeader>
           <DialogTitle>Add repositories</DialogTitle>
           <DialogDescription>
-            Pick the repositories Synapse should map. Access is read-only, and
-            you can remove a repository at any time.
+            Pick the repositories Synapse should map. It never writes to your
+            code, and you can remove a repository at any time.
           </DialogDescription>
         </DialogHeader>
 

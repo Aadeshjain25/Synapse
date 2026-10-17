@@ -22,8 +22,9 @@ export function EarlyAccess() {
             <span className="accent-serif">not guesswork.</span>
           </h2>
           <p className="max-w-[560px] text-[17px] leading-relaxed text-muted-foreground">
-            We&apos;re onboarding a small group of engineering teams as design
-            partners. Early teams shape the roadmap.
+            Live today. We&apos;re onboarding a small group of engineering teams
+            as design partners: free for three months, and you shape the
+            roadmap.
           </p>
           <div className="mt-3.5 flex w-full justify-center">
             <WaitlistForm />

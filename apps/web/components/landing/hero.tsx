@@ -185,6 +185,24 @@ export function Hero() {
 
       <div className="relative z-10 mx-auto max-w-6xl px-6 pt-[360px] pb-10 sm:pt-[400px] lg:flex lg:min-h-[calc(100vh-4rem)] lg:items-center lg:pt-0 lg:pb-24">
         <div className="max-w-[720px]">
+          <Link
+            href="#product"
+            className={cn(
+              "mb-7 inline-flex max-w-full animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-2 rounded-full px-3 py-1.5 text-[13px] text-zinc-300 transition-colors hover:text-white",
+              glass,
+            )}
+          >
+            <span aria-hidden className="relative flex size-2 shrink-0">
+              <span className="absolute inset-0 animate-ping rounded-full bg-success/70" />
+              <span className="relative size-2 rounded-full bg-success" />
+            </span>
+            <span className="truncate">
+              <span className="font-medium text-white">Live now</span>
+              {" · "}PR bot · Claude Code &amp; Cursor
+              <span className="hidden sm:inline"> via MCP</span>
+            </span>
+            <ArrowRight className="size-3.5 shrink-0" aria-hidden />
+          </Link>
           <AnimatedHeadline />
 
           <p
@@ -269,7 +287,8 @@ export function Hero() {
             className="mt-5 animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-[13px] text-zinc-500"
             style={{ animationDelay: "1200ms" }}
           >
-            Read-only GitHub App · Your code never trains models
+            Works with GitHub · Claude Code · Cursor · Your code never trains
+            models
           </p>
         </div>
       </div>

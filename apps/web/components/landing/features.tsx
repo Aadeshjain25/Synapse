@@ -6,13 +6,26 @@ import { surface } from "./surface";
 
 const card = `${surface} flex min-w-0 flex-col gap-3.5 p-7`;
 
+/** "LIVE" is green with a pulse: it means the feature ships today. */
 function Tag({ children }: { children: string }) {
   return (
-    <span className="rounded-full border border-brand/30 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2 py-0.5 font-mono text-[11px] text-success">
+      <span aria-hidden className="relative flex size-1.5">
+        <span className="absolute inset-0 animate-ping rounded-full bg-success/70" />
+        <span className="relative size-1.5 rounded-full bg-success" />
+      </span>
       {children}
     </span>
   );
 }
+
+const CALLERS = [
+  ["auth.controller.ts", "L42"],
+  ["session.guard.ts", "L18"],
+  ["invitations.service.ts", "L77"],
+] as const;
+
+const AGENT_TOOLS = ["plan_change", "why", "blast_radius", "find_existing"];
 
 export function Features() {
   return (
@@ -34,7 +47,7 @@ export function Features() {
               <h3 className="font-display text-[22px] font-semibold tracking-tight">
                 Every line knows why
               </h3>
-              <Tag>BUILDING</Tag>
+              <Tag>LIVE</Tag>
             </div>
             <p className="max-w-[520px] text-[15px] leading-relaxed text-muted-foreground">
               Decisions from pull requests, reviews and reverts, linked to the
@@ -50,37 +63,28 @@ export function Features() {
           <SpotlightCard className={`${card} h-full`}>
             <div className="flex items-center gap-2.5">
               <h3 className="font-display text-xl font-semibold tracking-tight">
-                Living repo map
+                Know what breaks
               </h3>
-              <Tag>BUILDING</Tag>
+              <Tag>LIVE</Tag>
             </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              See how services, modules and data models connect — generated from
-              code, never hand-drawn, never stale.
+              Every caller of a file or function, straight from the code graph.
+              Rebuilt on every push, never hand-drawn, never stale.
             </p>
-            <svg
-              viewBox="0 0 280 150"
-              role="img"
-              aria-label="Small graph of connected modules"
-              className="mt-auto h-auto w-full"
-            >
-              <g stroke="#3f3f46" strokeWidth="1.2" fill="none">
-                <path d="M40 40 L120 70 L200 35 M120 70 L150 120 L240 110 M40 40 L60 115 L150 120 M200 35 L240 110" />
-              </g>
-              <circle cx="40" cy="40" r="7" fill="#8b5cf6" />
-              <circle cx="120" cy="70" r="9" fill="#fafafa">
-                <animate
-                  attributeName="r"
-                  values="9;11;9"
-                  dur="2.4s"
-                  repeatCount="indefinite"
-                />
-              </circle>
-              <circle cx="200" cy="35" r="6" fill="#22d3ee" />
-              <circle cx="150" cy="120" r="7" fill="#34d399" />
-              <circle cx="60" cy="115" r="5" fill="#a78bfa" />
-              <circle cx="240" cy="110" r="6" fill="#22d3ee" />
-            </svg>
+            <div className="mt-auto flex flex-col gap-1.5 font-mono text-[12px]">
+              <div className="text-[11px] text-zinc-500">
+                token.service.ts · hashToken() · 3 callers
+              </div>
+              {CALLERS.map(([file, line]) => (
+                <div
+                  key={file}
+                  className="flex justify-between rounded-lg border border-white/[0.06] bg-black/30 px-3 py-2"
+                >
+                  <span className="truncate">{file}</span>
+                  <span className="text-zinc-500">{line}</span>
+                </div>
+              ))}
+            </div>
           </SpotlightCard>
         </Reveal>
 
@@ -90,12 +94,23 @@ export function Features() {
               <h3 className="font-display text-xl font-semibold tracking-tight">
                 Guardrails for AI agents
               </h3>
-              <Tag>NEXT</Tag>
+              <Tag>LIVE</Tag>
             </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              Before Cursor or Claude writes code: the exact files and lines to
-              touch, functions to reuse, and past decisions not to break.
+              Connect Claude Code or Cursor over MCP in one command. Before your
+              agent writes code, it gets the exact files and lines to touch,
+              functions to reuse, and past decisions not to break.
             </p>
+            <div className="mt-auto flex flex-wrap gap-1.5">
+              {AGENT_TOOLS.map((tool) => (
+                <span
+                  key={tool}
+                  className="rounded-md border border-white/[0.06] bg-black/30 px-2 py-1 font-mono text-[11.5px] text-brand"
+                >
+                  {tool}
+                </span>
+              ))}
+            </div>
           </SpotlightCard>
         </Reveal>
 
@@ -105,11 +120,12 @@ export function Features() {
               <h3 className="font-display text-xl font-semibold tracking-tight">
                 Every PR, checked
               </h3>
-              <Tag>NEXT</Tag>
+              <Tag>LIVE</Tag>
             </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              Blast radius, risk, duplicate and dead code, and what broke in
-              these files before. Ship small, ship safe.
+              One comment on every pull request: risk, blast radius, duplicate
+              and dead code, API calls in loops, and the past decisions it
+              touches. Ship small, ship safe.
             </p>
           </SpotlightCard>
         </Reveal>
