@@ -10,6 +10,7 @@ import {
   ChevronDown,
   FileSearch,
   FolderTree,
+  GitPullRequest,
   History,
   Loader2,
   RefreshCw,
@@ -332,6 +333,23 @@ function ExploreView() {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  const togglePrBot = useMutation({
+    mutationFn: (enabled: boolean) =>
+      repositoriesApi.update(workspaceId, repositoryId, {
+        prBotEnabled: enabled,
+      }),
+    onSuccess: async (repo) => {
+      toast.success(
+        repo.prBotEnabled
+          ? "PR bot on: new pushes to open PRs get a Synapse comment."
+          : "PR bot off for this repository.",
+      );
+      await queryClient.invalidateQueries({
+        queryKey: ["repository", repositoryId],
+      });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
   const syncHistory = useMutation({
     mutationFn: () => exploreApi.syncHistory(workspaceId, repositoryId),
     onSuccess: () =>
@@ -394,7 +412,31 @@ function ExploreView() {
               </h1>
               {overview.data && <ScanSummary overview={overview.data} />}
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {canAdmin && repo && (
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    togglePrBot.mutate(!(repo.prBotEnabled ?? true))
+                  }
+                  disabled={togglePrBot.isPending}
+                  aria-pressed={repo.prBotEnabled ?? true}
+                  title="Synapse comments on pull requests with the why, blast radius and risk"
+                >
+                  <GitPullRequest aria-hidden />
+                  PR bot
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[10px] font-semibold",
+                      (repo.prBotEnabled ?? true)
+                        ? "bg-success/15 text-success"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {(repo.prBotEnabled ?? true) ? "ON" : "OFF"}
+                  </span>
+                </Button>
+              )}
               {canAdmin && (
                 <Button
                   variant="outline"

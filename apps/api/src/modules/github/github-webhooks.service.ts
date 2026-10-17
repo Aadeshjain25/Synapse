@@ -34,6 +34,14 @@ interface PullRequestEvent extends InstallationEvent {
   repository: { id: number };
 }
 
+/** pull_request actions after which the PR bot refreshes its comment. */
+const REVIEW_ACTIONS = new Set([
+  'opened',
+  'reopened',
+  'synchronize',
+  'ready_for_review',
+]);
+
 /** pull_request actions that change what we store about the PR. */
 const PR_ACTIONS = new Set([
   'opened',
@@ -245,7 +253,11 @@ export class GithubWebhooksService {
     return repos.length > 0;
   }
 
-  /** PR opened/edited/merged… → re-sync just that PR's history (and its decisions). */
+  /**
+   * PR opened/edited/merged… → re-sync just that PR's history (and its
+   * decisions). New code pushed → the PR bot refreshes its comment, once per
+   * GitHub repository even if several workspaces connected it.
+   */
   private async onPullRequest(event: PullRequestEvent): Promise<boolean> {
     if (!PR_ACTIONS.has(event.action)) return false;
     const repos = await this.findConnectedRepositories(event);
@@ -254,6 +266,14 @@ export class GithubWebhooksService {
         'history-sync-pr',
         { repositoryId: repo.id, number: event.number },
         { singletonKey: `${repo.id}:${event.number}` },
+      );
+    }
+    const reviewer = repos.find((r) => r.prBotEnabled);
+    if (REVIEW_ACTIONS.has(event.action) && reviewer) {
+      await this.jobs.enqueue(
+        'pr-review',
+        { repositoryId: reviewer.id, number: event.number },
+        { singletonKey: `${reviewer.id}:${event.number}` },
       );
     }
     return repos.length > 0;
@@ -273,7 +293,8 @@ export class GithubWebhooksService {
           status: InstallationStatus.ACTIVE,
         },
       },
-      select: { id: true },
+      select: { id: true, prBotEnabled: true },
+      orderBy: { createdAt: 'asc' },
     });
   }
 

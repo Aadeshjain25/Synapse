@@ -1,6 +1,6 @@
 import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { RepositoryStatus } from '@prisma/client';
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
 
 import { CreateRepositoryDto } from './create-repository.dto';
 
@@ -12,4 +12,11 @@ export class UpdateRepositoryDto extends PartialType(
   @IsOptional()
   @IsEnum(RepositoryStatus)
   status?: RepositoryStatus;
+
+  @ApiPropertyOptional({
+    description: 'Post Synapse context comments on pull requests',
+  })
+  @IsOptional()
+  @IsBoolean()
+  prBotEnabled?: boolean;
 }
