@@ -77,6 +77,9 @@ const TOOLS = [
     "existing helpers, so the agent reuses instead of duplicating",
   ],
   ["tests_for", "only the tests that cover the change"],
+  ["repo_map", "one-screen map of an unfamiliar repo"],
+  ["show_pattern", "how this codebase already does something"],
+  ["check_change", "checks the git diff before the agent finishes"],
 ] as const;
 
 type Client = "claude" | "cursor";

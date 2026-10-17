@@ -12,6 +12,11 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
+import { parseHunkRanges, type LineRange } from '../history/patch';
+import { changedCodeFlags, type ParsedChange } from '../pr-bot/changed-code';
+import { overlaps } from '../pr-bot/pr-analysis';
+import { isTestPath } from '../scans/pipeline/cleanup/paths';
+import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ExploreService } from '../explore/explore.service';
 import { ScansService } from '../scans/scans.service';
 import {
@@ -23,6 +28,8 @@ import {
   signatureOf,
 } from './code';
 import { CommitHistoryService, formatCommit } from './commit-history.service';
+import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
+import { buildRepoMap } from './repo-map';
 import { buildPlan, findSymbols, testsFor, type PlanSymbol } from './plan';
 
 type RepoWithInstallation = Repository & {
@@ -34,6 +41,10 @@ const PLAN_CODE_FILES = 4;
 const PLAN_CODE_SYMBOLS = 2;
 /** Caller files whose lines blast_radius quotes. */
 const BLAST_CODE_FILES = 10;
+/** check_change limits: diff size, files parsed for duplicate/loop checks. */
+const MAX_DIFF_BYTES = 400_000;
+const CHECK_PARSE_FILES = 20;
+const CODE_FILE = /\.(c|m)?(t|j)sx?$/;
 
 export { MCP_TOOLS, type McpTool } from './mcp-tools.definitions';
 
@@ -76,6 +87,12 @@ export class McpToolsService {
         return this.readCode(workspaceId, args);
       case 'tests_for':
         return this.testsFor(workspaceId, args);
+      case 'repo_map':
+        return this.repoMap(workspaceId, args);
+      case 'show_pattern':
+        return this.showPattern(workspaceId, args);
+      case 'check_change':
+        return this.checkChange(workspaceId, args);
       case 'list_repositories':
         return this.listRepositories(workspaceId);
       default:
@@ -384,11 +401,7 @@ export class McpToolsService {
       out.push('', `Imported by ${story.importedBy.length} file(s):`);
       story.importedBy.slice(0, 30).forEach((p) => out.push(`- ${p}`));
     }
-    const tests = story.importedBy.filter((p) =>
-      /\.(test|spec|e2e-spec)\.[cm]?[jt]sx?$|(^|\/)(__tests__|test|tests)\//.test(
-        p,
-      ),
-    );
+    const tests = story.importedBy.filter((p) => isTestPath(p));
     if (tests.length) {
       out.push('', 'Tests to run:');
       tests.forEach((t) => out.push(`- ${t}`));
@@ -561,6 +574,329 @@ export class McpToolsService {
     return out.join('\n');
   }
 
+  private async repoMap(
+    workspaceId: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const { repo, scan } = await this.context(workspaceId, args.repository);
+    const data = await this.graph(scan.id);
+    return buildRepoMap({
+      name: repo.fullName,
+      commit: scan.commitSha,
+      files: data.files,
+      symbols: data.symbols,
+    }).join('\n');
+  }
+
+  private async showPattern(
+    workspaceId: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const query = str(args.query);
+    if (!query) throw new ToolInputError('"query" is required.');
+    const { repo, scan } = await this.context(workspaceId, args.repository);
+    const data = await this.graph(scan.id);
+    const pathById = new Map(data.files.map((f) => [f.id, f.path]));
+    const hits = findSymbols(query, data.symbols, pathById, 8);
+    // An example people actually use beats an unused one.
+    const best = hits.find((h) => h.usedBy > 0) ?? hits[0];
+    if (!best)
+      return `No existing code in ${repo.fullName} matches "${query}". There's no house pattern to follow; keep it simple and put it next to related code.`;
+
+    const out = [
+      `# How ${repo.fullName} does "${query}"`,
+      `Best example: ${best.qualifiedName} (${best.kind.toLowerCase()}, used by ${best.usedBy}) in ${best.path}`,
+    ];
+    const text = await this.source(workspaceId, repo, best.path);
+    if (text) {
+      const size = best.endLine - best.startLine + 1;
+      const end = size > 40 ? best.startLine + 29 : best.endLine;
+      out.push('', 'Definition:', numbered(text, best.startLine, end));
+      if (end < best.endLine)
+        out.push(`… ${best.endLine - end} more lines (read_code for all).`);
+    }
+
+    const edges = await this.prisma.symbolEdge.findMany({
+      where: { toSymbolId: best.id },
+      select: {
+        line: true,
+        fromSymbol: {
+          select: {
+            qualifiedName: true,
+            startLine: true,
+            file: { select: { path: true } },
+          },
+        },
+      },
+      take: 50,
+    });
+    const seen = new Set<string>();
+    const uses = edges.filter((e) => {
+      const p = e.fromSymbol.file.path;
+      if (seen.has(p) || isTestPath(p)) return false;
+      seen.add(p);
+      return true;
+    });
+    if (uses.length) {
+      out.push(
+        '',
+        `Used like this (${edges.length} place${edges.length === 1 ? '' : 's'} in total):`,
+      );
+      for (const e of uses.slice(0, 3)) {
+        const p = e.fromSymbol.file.path;
+        const line = e.line ?? e.fromSymbol.startLine;
+        const caller = await this.source(workspaceId, repo, p);
+        out.push(`- ${p} in ${e.fromSymbol.qualifiedName}:`);
+        if (caller)
+          out.push(
+            numbered(
+              caller,
+              Math.max(1, line - 2),
+              Math.min(caller.length, line + 2),
+            ),
+          );
+        else out.push(`  L${line}`);
+      }
+    }
+    const others = hits.filter((h) => h.id !== best.id).slice(0, 4);
+    if (others.length) {
+      out.push('', 'Related:');
+      others.forEach((h) =>
+        out.push(
+          `- ${h.qualifiedName} in ${h.path}:${h.startLine} (used by ${h.usedBy})`,
+        ),
+      );
+    }
+    return out.join('\n');
+  }
+
+  private async checkChange(
+    workspaceId: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const diff = typeof args.diff === 'string' ? args.diff : '';
+    if (!diff.trim())
+      throw new ToolInputError(
+        '"diff" is required: pass the output of `git diff` (or `git diff HEAD` to include staged changes).',
+      );
+    if (diff.length > MAX_DIFF_BYTES)
+      throw new ToolInputError(
+        `That diff is ${Math.round(diff.length / 1000)} KB; check_change takes up to ${MAX_DIFF_BYTES / 1000} KB. Check a few files at a time (git diff -- <paths>).`,
+      );
+    const files = parseUnifiedDiff(diff);
+    if (!files.length)
+      throw new ToolInputError(
+        "Couldn't read any files from that diff. Pass unified diff text as printed by `git diff`.",
+      );
+    const { repo, scan } = await this.context(workspaceId, args.repository);
+    const data = await this.graph(scan.id);
+    const fileByPath = new Map(data.files.map((f) => [f.path, f]));
+    const changedPaths = new Set(
+      files
+        .flatMap((f) => [f.oldPath, f.newPath])
+        .filter((p): p is string => !!p),
+    );
+
+    const warnings: string[] = [];
+    const notes: string[] = [];
+
+    // 1. Code that was there before: removed or re-signed declarations that
+    //    are still used outside this change, and decisions it touches.
+    const before = files.filter((f) => f.oldPath && fileByPath.has(f.oldPath));
+    const touched: { file: DiffFile; ranges: LineRange[] }[] = before.map(
+      (f) => ({
+        file: f,
+        ranges:
+          f.status === 'removed'
+            ? [{ start: 1, end: Number.MAX_SAFE_INTEGER }]
+            : parseHunkRanges(f.patch, 'old'),
+      }),
+    );
+    const symbolsHit = touched.flatMap(({ file, ranges }) => {
+      const fileId = fileByPath.get(file.oldPath as string)?.id;
+      const addedText = file.added.map((a) => a.text).join('\n');
+      return data.symbols
+        .filter(
+          (s) =>
+            s.fileId === fileId && overlaps(ranges, s.startLine, s.startLine),
+        )
+        .map((s) => {
+          const declRemoved = file.removed.some((r) => r.line === s.startLine);
+          const stillThere = new RegExp(`\\b${escapeRegExp(s.name)}\\b`).test(
+            addedText,
+          );
+          return {
+            sym: s,
+            path: file.oldPath as string,
+            change:
+              file.status === 'removed' || (declRemoved && !stillThere)
+                ? ('removed' as const)
+                : declRemoved
+                  ? ('signature' as const)
+                  : null,
+          };
+        })
+        .filter((x) => x.change);
+    });
+    if (symbolsHit.length) {
+      const edges = await this.prisma.symbolEdge.findMany({
+        where: { toSymbolId: { in: symbolsHit.map((h) => h.sym.id) } },
+        select: {
+          toSymbolId: true,
+          line: true,
+          fromSymbol: {
+            select: { startLine: true, file: { select: { path: true } } },
+          },
+        },
+        take: 2000,
+      });
+      for (const hit of symbolsHit) {
+        const callers = edges
+          .filter(
+            (e) =>
+              e.toSymbolId === hit.sym.id &&
+              !changedPaths.has(e.fromSymbol.file.path),
+          )
+          .map(
+            (e) =>
+              `${e.fromSymbol.file.path}:${e.line ?? e.fromSymbol.startLine}`,
+          );
+        if (!callers.length) continue;
+        const where = `\`${hit.sym.qualifiedName}\` (${hit.path}:${hit.sym.startLine})`;
+        const list = `${callers.slice(0, 5).join(', ')}${callers.length > 5 ? ` and ${callers.length - 5} more` : ''}`;
+        warnings.push(
+          hit.change === 'removed'
+            ? `Removed ${where} is still used outside this change by ${callers.length} call site${callers.length === 1 ? '' : 's'}: ${list}`
+            : `Changed the declaration of ${where}; ${callers.length} call site${callers.length === 1 ? '' : 's'} outside this change may need updating: ${list}`,
+        );
+      }
+    }
+    const links = await this.prisma.decisionLink.findMany({
+      where: {
+        path: { in: before.map((f) => f.oldPath as string) },
+        decision: { repositoryId: repo.id, status: { not: 'REJECTED' } },
+      },
+      include: {
+        decision: { include: { pullRequest: { select: { number: true } } } },
+      },
+      take: 200,
+    });
+    const seenDecisions = new Set<string>();
+    for (const l of links) {
+      const t = touched.find((x) => x.file.oldPath === l.path);
+      if (!t || seenDecisions.has(l.decisionId)) continue;
+      if (
+        l.startLine &&
+        !overlaps(t.ranges, l.startLine, l.endLine ?? l.startLine)
+      )
+        continue;
+      seenDecisions.add(l.decisionId);
+      warnings.push(
+        `Touches a ${l.decision.status === 'CONFIRMED' ? 'confirmed ' : ''}decision: "${l.decision.summary}" (${l.path}${l.startLine ? ` ${lines(l.startLine, l.endLine)}` : ''}${l.decision.pullRequest ? `, PR #${l.decision.pullRequest.number}` : ''}). Make sure it still holds.`,
+      );
+    }
+
+    // 2. What the change adds: rebuild each new file (scanned version + diff),
+    //    parse it, and run the PR bot's checks.
+    const parsed: ParsedChange[] = [];
+    const skipped: string[] = [];
+    const candidates = files
+      .filter(
+        (f) =>
+          f.newPath &&
+          f.status !== 'removed' &&
+          CODE_FILE.test(f.newPath) &&
+          !f.newPath.endsWith('.d.ts'),
+      )
+      .slice(0, CHECK_PARSE_FILES);
+    await Promise.all(
+      candidates.map(async (f) => {
+        const path = f.newPath as string;
+        let content: string[] | null = null;
+        if (f.status === 'added') content = f.added.map((a) => a.text);
+        else if (f.oldPath && fileByPath.has(f.oldPath)) {
+          const base = await this.source(workspaceId, repo, f.oldPath);
+          content = base ? applyHunks(base, f.patch) : null;
+        }
+        if (!content) {
+          if (f.oldPath && fileByPath.has(f.oldPath)) skipped.push(path);
+          return;
+        }
+        parsed.push({
+          path,
+          ranges:
+            f.status === 'added'
+              ? [{ start: 1, end: Number.MAX_SAFE_INTEGER }]
+              : parseHunkRanges(f.patch, 'new'),
+          analysis: parseFile(path, content.join('\n')),
+        });
+      }),
+    );
+    const flags = await changedCodeFlags(this.prisma, scan.id, parsed);
+    for (const flag of flags) warnings.push(flag.message);
+    if (skipped.length)
+      notes.push(
+        `Couldn't apply the diff to the scanned version of ${skipped.join(', ')} (your branch moved on since the last scan), so duplicate and loop checks skipped ${skipped.length === 1 ? 'it' : 'them'}.`,
+      );
+    if (parsed.length && !flags.some((f) => f.kind === 'duplicate'))
+      notes.push('No added function duplicates an existing one.');
+    if (parsed.length && !flags.some((f) => f.kind === 'n_plus_one'))
+      notes.push(
+        'No database or network calls inside loops in the added code.',
+      );
+    if (before.length && !symbolsHit.length)
+      notes.push('No existing declaration was removed or re-declared.');
+
+    // 3. Tests.
+    const found = testsFor(
+      [...changedPaths].filter((p) => fileByPath.has(p)),
+      data.files.map((f) => f.path),
+      data.importers,
+    );
+    const newTests = files
+      .filter((f) => f.status === 'added' && f.newPath && isTestPath(f.newPath))
+      .map((f) => f.newPath as string);
+
+    const added = files.reduce((n, f) => n + f.added.length, 0);
+    const removed = files.reduce((n, f) => n + f.removed.length, 0);
+    const out = [
+      `# Check: ${files.length} file${files.length === 1 ? '' : 's'}, +${added} −${removed} (against scan ${scan.commitSha?.slice(0, 7) ?? 'latest'})`,
+    ];
+    if (warnings.length) {
+      out.push('', `## Needs attention (${warnings.length})`);
+      warnings.slice(0, 15).forEach((w) => out.push(`- ${w}`));
+    } else {
+      out.push('', 'Nothing needs attention.');
+    }
+    if (notes.length) {
+      out.push('', '## Checked');
+      notes.forEach((x) => out.push(`- ${x}`));
+    }
+    const tests = [...new Set([...found.direct, ...newTests])];
+    if (tests.length || found.indirect.length) {
+      out.push('', '## Run these tests');
+      tests.forEach((t) => out.push(`- ${t}`));
+      found.indirect
+        .slice(0, 8)
+        .forEach((t) => out.push(`- ${t.path} (via ${t.via})`));
+    } else {
+      out.push('', 'No tests cover these files; consider adding one.');
+    }
+    const unknownFiles = files.filter(
+      (f) =>
+        f.status !== 'added' &&
+        f.oldPath &&
+        !fileByPath.has(f.oldPath) &&
+        CODE_FILE.test(f.oldPath),
+    );
+    if (unknownFiles.length)
+      out.push(
+        '',
+        `Not in the last scan: ${unknownFiles.map((f) => f.oldPath).join(', ')}`,
+      );
+    return out.join('\n');
+  }
+
   // ─── data ───────────────────────────────────────────────────────────────
 
   /** The file's lines at the scanned commit (cached), or null if GitHub can't serve it. */
@@ -660,7 +996,7 @@ export class McpToolsService {
     const [files, symbols, usage, imports, dead] = await Promise.all([
       this.prisma.sourceFile.findMany({
         where: { scanId },
-        select: { id: true, path: true },
+        select: { id: true, path: true, loc: true },
       }),
       this.prisma.codeSymbol.findMany({
         where: { scanId },
@@ -739,3 +1075,6 @@ function groupByPackage(paths: string[]): Map<string, string[]> {
   }
   return groups;
 }
+
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

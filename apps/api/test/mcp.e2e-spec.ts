@@ -86,6 +86,15 @@ describe('MCP server (e2e)', () => {
       "it('rotates', () => new TokenService().rotateRefreshToken('a'));",
     ].join('\n'),
     'src/billing/invoice.ts': 'export function createInvoice() { return 1; }',
+    'src/billing/totals.ts': [
+      'export function sumTotals(lines: { price: number; qty: number }[]) {',
+      '  let total = 0;',
+      '  for (const line of lines) {',
+      '    total += line.price * line.qty;',
+      '  }',
+      '  return Math.round(total * 100) / 100;',
+      '}',
+    ].join('\n'),
   };
 
   beforeAll(async () => {
@@ -322,6 +331,9 @@ describe('MCP server (e2e)', () => {
         'blast_radius',
         'find_existing',
         'tests_for',
+        'repo_map',
+        'show_pattern',
+        'check_change',
         'list_repositories',
       ]);
       expect(tools[0].inputSchema).toMatchObject({ required: ['task'] });
@@ -472,6 +484,101 @@ describe('MCP server (e2e)', () => {
       const { text } = await call('find_existing', { query: 'hash token' });
       expect(text).toContain(
         'TokenService.hashToken (method) in src/auth/token.service.ts:5',
+      );
+    });
+
+    it('repo_map: areas, most used code, tests', async () => {
+      const { text } = await call('repo_map', {});
+      expect(text).toContain('# Map of acme/shop (scan ccccccc): 5 files');
+      expect(text).toContain('## Areas');
+      expect(text).toContain('- src/  4 files');
+      expect(text).toContain('## Tests: 1 file · *.spec.* next to code (1)');
+    });
+
+    it('show_pattern: a real example and how it is used', async () => {
+      const { text } = await call('show_pattern', { query: 'hash token' });
+      expect(text).toContain(
+        'Best example: TokenService.hashToken (method, used by 1) in src/auth/token.service.ts',
+      );
+      expect(text).toContain('5  hashToken(value: string) {');
+      expect(text).toContain(
+        '- src/auth/token.service.ts in TokenService.rotateRefreshToken:',
+      );
+      expect(text).toContain('3      return this.hashToken(id);');
+      const none = await call('show_pattern', {
+        query: 'send push notification',
+      });
+      expect(none.text).toContain('No existing code in acme/shop matches');
+    });
+
+    it('check_change: callers of a changed signature, decisions, duplicates, loops, tests', async () => {
+      const diff = [
+        'diff --git a/src/auth/token.service.ts b/src/auth/token.service.ts',
+        '--- a/src/auth/token.service.ts',
+        '+++ b/src/auth/token.service.ts',
+        '@@ -1,4 +1,4 @@',
+        ' export class TokenService {',
+        '-  rotateRefreshToken(id: string) {',
+        '+  rotateRefreshToken(id: string, family: string) {',
+        '     return this.hashToken(id);',
+        '   }',
+        'diff --git a/src/billing/report.ts b/src/billing/report.ts',
+        'new file mode 100644',
+        '--- /dev/null',
+        '+++ b/src/billing/report.ts',
+        '@@ -0,0 +1,14 @@',
+        '+export function addUp(items: { price: number; qty: number }[]) {',
+        '+  let sum = 0;',
+        '+  for (const item of items) {',
+        '+    sum += item.price * item.qty;',
+        '+  }',
+        '+  return Math.round(sum * 100) / 100;',
+        '+}',
+        '+export async function loadUsers(prisma: any, ids: string[]) {',
+        '+  const users = [];',
+        '+  for (const id of ids) {',
+        '+    users.push(await prisma.user.findUnique({ where: { id } }));',
+        '+  }',
+        '+  return users;',
+        '+}',
+      ].join('\n');
+      const { text, isError } = await call('check_change', { diff });
+      expect(isError).toBe(false);
+      expect(text).toContain('# Check: 2 files, +15 −1');
+      expect(text).toContain(
+        'Changed the declaration of `TokenService.rotateRefreshToken` (src/auth/token.service.ts:2); 1 call site outside this change may need updating: src/auth/auth.controller.ts:5',
+      );
+      expect(text).toContain(
+        'Touches a confirmed decision: "Rotate refresh tokens on every use" (src/auth/token.service.ts L2–4, PR #12)',
+      );
+      expect(text).toContain('looks identical to existing `sumTotals`');
+      expect(text).toContain(
+        '`prisma.user.findUnique()` runs once per item inside a loop',
+      );
+      expect(text).toContain(
+        '`loadUsers` (report.ts:8) is new and exported, but nothing uses it yet',
+      );
+      expect(text).toContain('## Run these tests');
+      expect(text).toContain('- src/auth/token.service.spec.ts');
+
+      const bad = await call('check_change', { diff: 'not a diff' });
+      expect(bad.isError).toBe(true);
+      expect(bad.text).toContain("Couldn't read any files from that diff");
+    });
+
+    it('check_change: says so when the diff no longer matches the scan', async () => {
+      const { text } = await call('check_change', {
+        diff: [
+          '--- a/src/auth/token.service.ts',
+          '+++ b/src/auth/token.service.ts',
+          '@@ -1,2 +1,2 @@',
+          ' export class SomethingElse {',
+          '-  old() {',
+          '+  renamed() {',
+        ].join('\n'),
+      });
+      expect(text).toContain(
+        "Couldn't apply the diff to the scanned version of src/auth/token.service.ts",
       );
     });
 
