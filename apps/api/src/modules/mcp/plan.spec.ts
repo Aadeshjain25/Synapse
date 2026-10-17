@@ -1,6 +1,8 @@
 import {
   buildPlan,
   findSymbols,
+  isBroad,
+  rerankPatterns,
   testsFor,
   tokenize,
   type PlanSymbol,
@@ -163,6 +165,65 @@ describe('buildPlan', () => {
   });
 });
 
+describe('buildPlan precision', () => {
+  it('drops weak tail matches and broad "PR edited the file" decisions', () => {
+    const noisy = buildPlan({
+      task: 'Add rate limiting to the refresh token endpoint',
+      hints: [],
+      files: [
+        ...files,
+        { id: 'f7', path: 'apps/api/src/modules/mcp/api-tokens.controller.ts' },
+      ],
+      symbols: [...symbols, sym('s7', 'f7', 'ApiTokensController.list', 1)],
+      decisions: [
+        {
+          summary: 'MCP server for Claude Code and Cursor',
+          rationale: null,
+          confirmed: false,
+          pullRequest: 36,
+          path: 'apps/api/src/modules/auth/token.service.ts',
+          startLine: 1,
+          endLine: 60,
+        },
+      ],
+      importers: new Map(),
+      deadCode: new Map(),
+    });
+    const paths = noisy.files.map((f) => f.path);
+    expect(paths).toContain('apps/api/src/modules/auth/token.service.ts');
+    expect(paths).not.toContain(
+      'apps/api/src/modules/mcp/api-tokens.controller.ts',
+    );
+    expect(noisy.files.flatMap((f) => f.decisions)).toEqual([]);
+    expect(noisy.guardrails.join(' ')).not.toContain('MCP server');
+  });
+
+  it('isBroad: long unconfirmed links only', () => {
+    expect(isBroad({ confirmed: false, startLine: 1, endLine: 60 })).toBe(true);
+    expect(isBroad({ confirmed: true, startLine: 1, endLine: 60 })).toBe(false);
+    expect(isBroad({ confirmed: false, startLine: 10, endLine: 20 })).toBe(
+      false,
+    );
+  });
+});
+
+describe('rerankPatterns', () => {
+  it('prefers examples used from a controller for endpoint questions', () => {
+    const ranked = rerankPatterns(
+      'rate limit an endpoint',
+      [
+        { id: 'history', score: 3.4 },
+        { id: 'credential', score: 3.2 },
+      ],
+      new Map([
+        ['history', ['src/history/history.service.ts']],
+        ['credential', ['src/auth/auth.controller.ts']],
+      ]),
+    );
+    expect(ranked.map((r) => r.id)).toEqual(['credential', 'history']);
+  });
+});
+
 describe('testsFor', () => {
   const all = [
     'src/auth/token.service.ts',
@@ -194,6 +255,18 @@ describe('testsFor', () => {
       ],
       indirect: [],
       unknown: ['src/new.ts'],
+    });
+    // e2e tests reach code over HTTP: matched by name (auth ↔ src/auth/).
+    expect(
+      testsFor(
+        ['src/auth/session.ts'],
+        [...all, 'src/auth/session.ts'],
+        importers,
+      ),
+    ).toEqual({
+      direct: [],
+      indirect: [{ path: 'test/auth.e2e-spec.ts', via: 'name matches auth/' }],
+      unknown: [],
     });
     expect(testsFor(['src/billing/invoice.ts'], all, importers)).toEqual({
       direct: [],

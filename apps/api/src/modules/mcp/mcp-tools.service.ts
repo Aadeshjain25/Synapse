@@ -30,7 +30,15 @@ import {
 import { CommitHistoryService, formatCommit } from './commit-history.service';
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { buildRepoMap } from './repo-map';
-import { buildPlan, findSymbols, testsFor, type PlanSymbol } from './plan';
+import {
+  buildPlan,
+  expandKeywords,
+  findSymbols,
+  rerankPatterns,
+  testsFor,
+  tokenize,
+  type PlanSymbol,
+} from './plan';
 
 type RepoWithInstallation = Repository & {
   installation: GithubInstallation | null;
@@ -41,6 +49,8 @@ const PLAN_CODE_FILES = 4;
 const PLAN_CODE_SYMBOLS = 2;
 /** Caller files whose lines blast_radius quotes. */
 const BLAST_CODE_FILES = 10;
+/** Unconfirmed decision links longer than this read as "PR edited the file". */
+const BROAD_DECISION_LINES = 40;
 /** check_change limits: diff size, files parsed for duplicate/loop checks. */
 const MAX_DIFF_BYTES = 400_000;
 const CHECK_PARSE_FILES = 20;
@@ -265,15 +275,22 @@ export class McpToolsService {
           `Line ${line} is in ${at.qualifiedName} (${lines(at.startLine, at.endLine)}, used by ${at.usedBy}).`,
         );
     }
-    const covers = (d: (typeof story.decisions)[number]) =>
+    type Decision = (typeof story.decisions)[number];
+    // A link spanning most of a file usually means "this PR edited the file",
+    // not "this is why these lines exist": report those separately.
+    const broad = (d: Decision) =>
+      d.status !== 'CONFIRMED' &&
+      !!d.startLine &&
+      (d.endLine ?? d.startLine) - d.startLine + 1 > BROAD_DECISION_LINES;
+    const covers = (d: Decision) =>
       !!line &&
       !!d.startLine &&
       d.startLine <= line &&
       (d.endLine ?? d.startLine) >= line;
-    const decisions = [...story.decisions].sort(
-      (a, b) => Number(covers(b)) - Number(covers(a)),
-    );
-    const atLine = line ? decisions.filter(covers) : decisions;
+    const focused = story.decisions.filter((d) => !broad(d));
+    const wide = story.decisions.filter(broad);
+    const atLine = line ? focused.filter(covers) : focused;
+    const elsewhere = line ? focused.filter((d) => !covers(d)) : [];
 
     // Commit messages explain code that never went through a PR.
     const commitLines: string[] = [];
@@ -309,14 +326,10 @@ export class McpToolsService {
       }
     }
 
-    if (decisions.length) {
-      out.push(
-        '',
-        line && !atLine.length
-          ? `## Decisions elsewhere in this file (none cover line ${line})`
-          : '## Decisions',
-      );
-      for (const d of decisions.slice(0, 6)) {
+    const pushDecisions = (title: string, list: Decision[]) => {
+      if (!list.length) return;
+      out.push('', title);
+      for (const d of list.slice(0, 6)) {
         out.push(
           `- ${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}${d.pullRequest ? ` · PR #${d.pullRequest}` : ''}${d.status === 'CONFIRMED' ? ' · confirmed' : ''}`,
         );
@@ -324,7 +337,26 @@ export class McpToolsService {
           out.push(`  ${d.rationale.replace(/\s+/g, ' ').slice(0, 400)}`);
         if (d.url) out.push(`  ${d.url}`);
       }
-    } else {
+    };
+    pushDecisions('## Decisions', atLine);
+    if (commitLines.length) out.push('', ...commitLines);
+    pushDecisions(
+      line
+        ? `## Decisions elsewhere in this file (not line ${line})`
+        : '## Decisions',
+      elsewhere,
+    );
+    if (wide.length) {
+      out.push(
+        '',
+        '## PRs that changed most of this file (not specific to any line)',
+      );
+      for (const d of wide.slice(0, 4))
+        out.push(
+          `- ${d.pullRequest ? `PR #${d.pullRequest} ` : ''}${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}`,
+        );
+    }
+    if (!focused.length && !commitLines.length) {
       const words = story.pullRequests.filter((p) => p.excerpt).slice(0, 3);
       if (words.length) {
         out.push(
@@ -333,14 +365,13 @@ export class McpToolsService {
         );
         for (const pr of words)
           out.push(`- PR #${pr.number} ${pr.title}: ${pr.excerpt}`);
-      } else if (!commitLines.length) {
+      } else if (!wide.length) {
         out.push(
           '',
           'No recorded decisions, PRs or commit messages for this file. Treat odd-looking code as intentional until you can confirm otherwise.',
         );
       }
     }
-    if (commitLines.length) out.push('', ...commitLines);
     if (story.owners.length) {
       out.push(
         '',
@@ -561,7 +592,9 @@ export class McpToolsService {
     }
     if (found.indirect.length) {
       out.push('', 'Indirect (test code that uses it):');
-      found.indirect.forEach((t) => out.push(`- ${t.path}  (via ${t.via})`));
+      found.indirect.forEach((t) =>
+        out.push(`- ${t.path}  (${viaLabel(t.via)})`),
+      );
     }
     const all = [...found.direct, ...found.indirect.map((t) => t.path)];
     out.push('', 'Run only these, grouped by package:');
@@ -597,7 +630,35 @@ export class McpToolsService {
     const { repo, scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
     const pathById = new Map(data.files.map((f) => [f.id, f.path]));
-    const hits = findSymbols(query, data.symbols, pathById, 8);
+    // The query's own words, plus synonyms (rate → throttle, …) at a discount.
+    const direct = findSymbols(query, data.symbols, pathById, 20);
+    const viaSynonyms = findSymbols(
+      expandKeywords(tokenize(query)).join(' '),
+      data.symbols,
+      pathById,
+      20,
+    ).map((h) => ({ ...h, score: h.score * 0.7 }));
+    const byId = new Map<string, (typeof direct)[number]>();
+    for (const h of [...direct, ...viaSynonyms]) {
+      const seen = byId.get(h.id);
+      if (!seen || seen.score < h.score) byId.set(h.id, h);
+    }
+    const candidates = [...byId.values()];
+    const callerEdges = await this.prisma.symbolEdge.findMany({
+      where: { toSymbolId: { in: candidates.map((c) => c.id) } },
+      select: {
+        toSymbolId: true,
+        fromSymbol: { select: { file: { select: { path: true } } } },
+      },
+      take: 2000,
+    });
+    const callers = new Map<string, string[]>();
+    for (const e of callerEdges) {
+      const list = callers.get(e.toSymbolId) ?? [];
+      list.push(e.fromSymbol.file.path);
+      callers.set(e.toSymbolId, list);
+    }
+    const hits = rerankPatterns(query, candidates, callers).slice(0, 8);
     // An example people actually use beats an unused one.
     const best = hits.find((h) => h.usedBy > 0) ?? hits[0];
     if (!best)
@@ -878,7 +939,7 @@ export class McpToolsService {
       tests.forEach((t) => out.push(`- ${t}`));
       found.indirect
         .slice(0, 8)
-        .forEach((t) => out.push(`- ${t.path} (via ${t.via})`));
+        .forEach((t) => out.push(`- ${t.path} (${viaLabel(t.via)})`));
     } else {
       out.push('', 'No tests cover these files; consider adding one.');
     }
@@ -1078,3 +1139,6 @@ function groupByPackage(paths: string[]): Map<string, string[]> {
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const viaLabel = (via: string) =>
+  via.startsWith('name matches') ? via : `via ${via}`;

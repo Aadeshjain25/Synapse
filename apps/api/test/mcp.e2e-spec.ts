@@ -231,6 +231,34 @@ describe('MCP server (e2e)', () => {
         },
       },
     });
+    // A PR that edited most of the file: not the reason for any one line.
+    const broadPr = await prisma.pullRequest.create({
+      data: {
+        repositoryId: repository.id,
+        number: 36,
+        title: 'MCP server for Claude Code and Cursor',
+        state: 'MERGED',
+        authorLogin: 'riya',
+        githubCreatedAt: new Date('2026-04-01'),
+        mergedAt: new Date('2026-04-02'),
+      },
+    });
+    await prisma.decision.create({
+      data: {
+        repositoryId: repository.id,
+        pullRequestId: broadPr.id,
+        source: 'PULL_REQUEST',
+        status: 'CANDIDATE',
+        summary: 'MCP server for Claude Code and Cursor',
+        links: {
+          create: {
+            path: 'src/auth/token.service.ts',
+            startLine: 1,
+            endLine: 60,
+          },
+        },
+      },
+    });
   });
 
   afterAll(async () => {
@@ -389,6 +417,7 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('- src/auth/token.service.spec.ts');
       expect(text).toContain('## Suggested steps');
       expect(text).not.toContain('src/billing/invoice.ts');
+      expect(text).not.toContain('MCP server');
     });
 
     it('why: the decision behind a line, the function there, who knows it', async () => {
@@ -408,6 +437,12 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('Who knows this code: riya (1 PRs)');
       // git blame: the commit message behind the line, trailers dropped.
       expect(text).toContain('## Commit that last changed line 3');
+      expect(text).toContain(
+        '## PRs that changed most of this file (not specific to any line)\n- PR #36 MCP server for Claude Code and Cursor (L1–60)',
+      );
+      expect(text.indexOf('MCP server')).toBeGreaterThan(
+        text.indexOf('## PRs that changed most'),
+      );
       expect(text).toContain(
         '- ddddddd 2026-01-10 riya: Reverse tokens before hashing',
       );
