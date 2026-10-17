@@ -30,12 +30,17 @@ export function Features() {
       <div className="mt-14 grid gap-4 md:grid-cols-3">
         <Reveal delay={0} className="md:col-span-2">
           <SpotlightCard className={`${card} h-full`}>
-            <h3 className="font-display text-[22px] font-semibold tracking-tight">
-              Answers with receipts
-            </h3>
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-display text-[22px] font-semibold tracking-tight">
+                Every line knows why
+              </h3>
+              <Tag>BUILDING</Tag>
+            </div>
             <p className="max-w-[520px] text-[15px] leading-relaxed text-muted-foreground">
-              Every claim is backed by a file and a line range. When Synapse
-              can&apos;t find evidence, it says so instead of guessing.
+              Decisions from pull requests, reviews and reverts, linked to the
+              exact lines they explain. Every answer cites a file and a line
+              range; when there&apos;s no evidence, Synapse says so instead of
+              guessing.
             </p>
             <CodeReceipt className="mt-2.5" animated />
           </SpotlightCard>
@@ -43,9 +48,12 @@ export function Features() {
 
         <Reveal delay={90}>
           <SpotlightCard className={`${card} h-full`}>
-            <h3 className="font-display text-xl font-semibold tracking-tight">
-              Living repo map
-            </h3>
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-display text-xl font-semibold tracking-tight">
+                Living repo map
+              </h3>
+              <Tag>BUILDING</Tag>
+            </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
               See how services, modules and data models connect — generated from
               code, never hand-drawn, never stale.
@@ -80,25 +88,28 @@ export function Features() {
           <SpotlightCard className={`${card} h-full`}>
             <div className="flex items-center gap-2.5">
               <h3 className="font-display text-xl font-semibold tracking-tight">
-                Change impact
+                Guardrails for AI agents
               </h3>
               <Tag>NEXT</Tag>
             </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              Before you merge: which routes, jobs and tables does this diff
-              actually touch?
+              Before Cursor or Claude writes code: the exact files and lines to
+              touch, functions to reuse, and past decisions not to break.
             </p>
           </SpotlightCard>
         </Reveal>
 
         <Reveal delay={270}>
           <SpotlightCard className={`${card} h-full`}>
-            <h3 className="font-display text-xl font-semibold tracking-tight">
-              Onboarding on day one
-            </h3>
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-display text-xl font-semibold tracking-tight">
+                Every PR, checked
+              </h3>
+              <Tag>NEXT</Tag>
+            </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              New engineers ask Synapse &ldquo;where does X happen?&rdquo;
-              instead of interrupting a senior for an hour.
+              Blast radius, risk, duplicate and dead code, and what broke in
+              these files before. Ship small, ship safe.
             </p>
           </SpotlightCard>
         </Reveal>
@@ -107,13 +118,12 @@ export function Features() {
           <SpotlightCard className={`${card} h-full`}>
             <div className="flex items-center gap-2.5">
               <h3 className="font-display text-xl font-semibold tracking-tight">
-                DevOps signals
+                Knowledge that never leaves
               </h3>
-              <Tag>ROADMAP</Tag>
             </div>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              Deploys, CI health and incidents, linked back to the exact code
-              that caused them.
+              When someone moves on, their reasoning stays. New engineers get
+              each file&apos;s story on day one. No blame, just context.
             </p>
           </SpotlightCard>
         </Reveal>

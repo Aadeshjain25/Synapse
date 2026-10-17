@@ -26,7 +26,7 @@ const WORKSPACES = "apps/api/src/modules/workspaces/";
 
 export const DEMO_QUESTIONS: DemoQuestion[] = [
   {
-    q: "Where are refresh tokens rotated, and what happens on reuse?",
+    q: "Why does replaying an old refresh token end the session?",
     a: "AuthService.refresh() issues a new token in the same session family and revokes the old one. If a revoked token is replayed after the 10-second grace window, the whole family is revoked and the user has to sign in again.",
     meta: "3 citations · 1.4s",
     route: "api → auth → database",
@@ -38,7 +38,7 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     ],
   },
   {
-    q: "Who is allowed to connect a GitHub repository?",
+    q: "Why can't members connect a GitHub repository?",
     a: "Only workspace admins and owners. The connect route is guarded by @RequireRole(ADMIN); members can list repositories but can't connect or remove them.",
     meta: "3 citations · 1.1s",
     route: "web → api → github",
@@ -60,7 +60,7 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     ],
   },
   {
-    q: "What happens when a repo is removed from the GitHub App?",
+    q: "Why do removed repositories keep their history?",
     a: "The installation_repositories webhook marks it DISCONNECTED inside one transaction. History is kept, and the repository comes back on its own if access is granted again.",
     meta: "3 citations · 1.2s",
     route: "github → api → database",

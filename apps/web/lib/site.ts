@@ -2,9 +2,9 @@
 /** Public site settings. Change these before launch. */
 export const SITE = {
   name: "Synapse",
-  tagline: "Ask your codebase anything. Get answers with receipts.",
+  tagline: "No blame, just context. Every line knows why it exists.",
   description:
-    "Synapse maps your repositories into a living graph and answers engineering questions with the exact files and lines as evidence.",
+    "Synapse is your team's memory, for humans and AI agents. It knows why every line exists, tells your AI exactly what to touch before it codes, and catches what it broke after.",
   /** Canonical origin for metadata/OG images (set NEXT_PUBLIC_SITE_URL in production). */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   contactEmail: "aadeshjain2004@gmail.com",

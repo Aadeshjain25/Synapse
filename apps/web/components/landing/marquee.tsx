@@ -1,8 +1,8 @@
 import { Sparkles } from "lucide-react";
 
 const ROW_A = [
-  "Where are refresh tokens rotated?",
-  "Who can connect a GitHub repo?",
+  "Why is this retry guarded by a lock?",
+  "Who knows the payments module best?",
   "What breaks if I rename this column?",
   "Which services call the billing API?",
   "Where is rate limiting configured?",
@@ -10,10 +10,10 @@ const ROW_A = [
 ];
 const ROW_B = [
   "What does this webhook do on uninstall?",
-  "Which env vars does the API need?",
+  "Does this function already exist?",
   "Where do we validate invitation tokens?",
   "Who owns the payments module?",
-  "What changed in auth last sprint?",
+  "Which code has zero callers?",
   "How is a workspace kept isolated?",
 ];
 

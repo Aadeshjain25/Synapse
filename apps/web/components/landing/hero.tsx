@@ -16,10 +16,14 @@ const ROUTES = DEMO_QUESTIONS.map((q) => q.clusters);
 
 /** Headline words; `accent` words use the serif italic gradient. */
 const HEADLINE: { text: string; muted?: boolean; accent?: boolean }[][] = [
-  [{ text: "Ask your codebase anything." }],
   [
-    { text: "Get answers with", muted: true },
-    { text: "receipts.", accent: true },
+    { text: "Every line knows" },
+    { text: "why", accent: true },
+    { text: "it exists." },
+  ],
+  [
+    { text: "No blame. Just", muted: true },
+    { text: "context.", accent: true },
   ],
 ];
 
@@ -187,8 +191,10 @@ export function Hero() {
             className="mt-6 max-w-[520px] animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-lg leading-relaxed text-muted-foreground"
             style={{ animationDelay: "750ms" }}
           >
-            Synapse maps your repositories into a living graph and answers
-            engineering questions with the exact files and lines as evidence.
+            Synapse is your team&apos;s memory, for humans and AI agents. It
+            knows why code is the way it is, tells your AI exactly what to touch
+            before it codes, and catches what it broke after. Knowledge that
+            never leaves.
           </p>
 
           <div
