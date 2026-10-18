@@ -1,107 +1,166 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
-import { SiteFooter } from "@/components/landing/site-footer";
-import { SiteHeader } from "@/components/landing/site-header";
+import { LegalPage, LegalSection } from "@/components/landing/legal";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy",
   description:
-    "What Synapse collects, why, and what it never does with your code.",
+    "What Synapse collects, why, who processes it, and what it never does with your code.",
 };
 
-const UPDATED = "13 October 2026";
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-      <div className="flex flex-col gap-3 text-[15px] leading-relaxed text-muted-foreground [&_strong]:font-medium [&_strong]:text-foreground">
-        {children}
-      </div>
-    </section>
-  );
-}
+const UPDATED = "18 October 2026";
 
 export default function PrivacyPage() {
+  const mail = (
+    <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>
+  );
   return (
-    <>
-      <SiteHeader />
-      <main className="mx-auto flex max-w-2xl flex-col gap-10 px-6 py-20">
-        <div className="flex flex-col gap-3">
-          <p className="font-mono text-[13px] text-brand">PRIVACY</p>
-          <h1 className="text-4xl font-semibold tracking-tight">
-            Your code stays yours.
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Last updated {UPDATED}. Synapse is in private beta; this page will
-            grow with the product, and we&apos;ll say here when it changes.
-          </p>
-        </div>
+    <LegalPage
+      eyebrow="PRIVACY"
+      title="Your code stays yours."
+      updated={UPDATED}
+      intro={
+        <>
+          This policy explains what Synapse (asksynapse.in) collects, why, and
+          your choices. It applies to the website, the app, the GitHub App, the
+          PR bot and the Synapse MCP server used from AI tools such as Claude,
+          Claude Code and Cursor. See also our{" "}
+          <Link href="/terms" className="underline underline-offset-4">
+            Terms
+          </Link>
+          .
+        </>
+      }
+    >
+      <LegalSection title="Who we are">
+        <p>
+          Synapse is operated by Aadesh Jain, Bengaluru, India (&quot;we&quot;,
+          &quot;us&quot;). For anything about your data, write to {mail}.
+        </p>
+      </LegalSection>
 
-        <Section title="What we collect">
-          <p>
-            <strong>Account details</strong> — your email, name, and avatar
-            (from GitHub if you sign in with it), plus a hashed password if you
-            set one. We never store passwords in plain text.
-          </p>
-          <p>
-            <strong>Waitlist details</strong> — the email and optional details
+      <LegalSection title="What we collect">
+        <ul>
+          <li>
+            <strong>Account details:</strong> your email, name and avatar (from
+            GitHub if you sign in with it), and a hashed password if you set
+            one. Passwords are never stored in plain text.
+          </li>
+          <li>
+            <strong>Workspace details:</strong> workspace names, members, roles
+            and invitations.
+          </li>
+          <li>
+            <strong>Repository data:</strong> for repositories you connect, the
+            GitHub App reads metadata, file contents and history (pull
+            requests, reviews, commits, linked issues) so Synapse can build a
+            code graph and link decisions to lines of code.
+          </li>
+          <li>
+            <strong>AI tool access:</strong> when you connect an AI tool, we
+            store the connection (or a hashed access token), its name and when
+            it was last used. We use the requests it makes only to answer them;
+            we don&apos;t keep a record of your prompts or your agent&apos;s
+            conversations.
+          </li>
+          <li>
+            <strong>Waitlist details:</strong> the email and optional details
             you submit in the early-access form, used only to contact you about
             Synapse.
-          </p>
-          <p>
-            <strong>Repository data</strong> — for repositories you connect, the
-            GitHub App reads metadata and file contents so Synapse can map and
-            answer questions about them. Its only write is a context comment on
-            pull requests, which you can turn off per repository.
-          </p>
-        </Section>
+          </li>
+          <li>
+            <strong>Technical data:</strong> basic request logs (such as IP
+            address, time and error details) kept by our hosting providers for
+            security and debugging, and privacy-friendly page analytics without
+            advertising cookies.
+          </li>
+        </ul>
+      </LegalSection>
 
-        <Section title="What we never do">
-          <p>
-            We <strong>never train models on your code</strong>, never send it
-            through free-tier AI services, and never sell or share it. The
-            GitHub App cannot push, merge, or change settings.
-          </p>
-        </Section>
+      <LegalSection title="How we use it">
+        <ul>
+          <li>To run Synapse: scan your code, answer questions and AI-tool requests, and post PR comments you&apos;ve turned on.</li>
+          <li>To keep accounts secure and the service reliable.</li>
+          <li>To contact you about your account, changes to Synapse and, if you joined the waitlist, early access.</li>
+          <li>To bill you, once paid plans start.</li>
+        </ul>
+        <p>We rely on providing the service you asked for, your consent (for the waitlist) and our legitimate interest in keeping Synapse secure.</p>
+      </LegalSection>
 
-        <Section title="Cookies">
-          <p>
-            Synapse uses two httpOnly cookies to keep you signed in. There are
-            no advertising or third-party tracking cookies.
-          </p>
-        </Section>
+      <LegalSection title="What we never do">
+        <p>
+          We <strong>never train AI models on your code</strong>, never sell or
+          share it, and never use it for advertising. Synapse answers from your
+          code graph without sending your code to an AI provider of ours. When
+          you use Synapse from an AI tool, the results go to that tool at your
+          request, under that tool&apos;s own terms. The GitHub App cannot
+          push, merge or change settings; its only write is the optional PR
+          comment, which you can turn off per repository.
+        </p>
+      </LegalSection>
 
-        <Section title="Isolation and deletion">
-          <p>
-            Every workspace is isolated: members of one workspace can&apos;t see
-            another&apos;s data. Removing a repository deletes its data from
-            Synapse; deleting a workspace deletes everything in it. You can
-            uninstall the GitHub App at any time from your GitHub settings.
-          </p>
-        </Section>
+      <LegalSection title="Who processes data for us">
+        <p>We use a few service providers to run Synapse, each only for its job:</p>
+        <ul>
+          <li><strong>Render</strong>: runs the Synapse API.</li>
+          <li><strong>Vercel</strong>: hosts the website and app, and provides page analytics.</li>
+          <li><strong>Neon</strong>: hosts the database (Singapore region).</li>
+          <li><strong>GitHub</strong>: the source of the repository data you connect.</li>
+          <li><strong>Payment provider</strong> (for example Razorpay): once paid plans start, processes payments. We never see or store full card details.</li>
+        </ul>
+        <p>Your data may be processed outside India by these providers.</p>
+      </LegalSection>
 
-        <Section title="Contact">
-          <p>
-            Questions or deletion requests:{" "}
-            <a
-              href={`mailto:${SITE.contactEmail}`}
-              className="text-foreground underline underline-offset-4"
-            >
-              {SITE.contactEmail}
-            </a>
-            .
-          </p>
-        </Section>
-      </main>
-      <SiteFooter />
-    </>
+      <LegalSection title="Cookies">
+        <p>
+          Synapse uses httpOnly cookies to keep you signed in and to protect
+          sign-in flows. There are no advertising or third-party tracking
+          cookies.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Security and isolation">
+        <p>
+          Every workspace is isolated: members of one workspace can&apos;t see
+          another&apos;s data. Access is role-based (Owner, Admin, Member),
+          traffic is encrypted in transit, and tokens and passwords are stored
+          hashed. No system is perfectly secure; if we learn of a breach that
+          affects you, we&apos;ll tell you without undue delay.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="How long we keep it">
+        <ul>
+          <li>Code graphs: the latest few scans of each repository; older ones are deleted automatically.</li>
+          <li>Removing a repository deletes its data; deleting a workspace deletes everything in it.</li>
+          <li>Account data: until you delete your account or ask us to.</li>
+          <li>Hosting logs: as long as our providers keep them, usually days to weeks.</li>
+        </ul>
+        <p>You can also uninstall the GitHub App at any time from your GitHub settings, and disconnect AI tools in Settings → AI agents.</p>
+      </LegalSection>
+
+      <LegalSection title="Your rights">
+        <p>
+          You can ask to access, correct, delete or export your personal data,
+          withdraw consent, or raise a concern, including under India&apos;s
+          Digital Personal Data Protection Act, 2023 and similar laws where you
+          live. Email {mail}; we reply within 30 days.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Children">
+        <p>Synapse is for professional use and not meant for anyone under 18.</p>
+      </LegalSection>
+
+      <LegalSection title="Changes">
+        <p>
+          If we change this policy, we&apos;ll update the date above, and for
+          significant changes we&apos;ll tell account owners by email before
+          they take effect.
+        </p>
+      </LegalSection>
+    </LegalPage>
   );
 }
