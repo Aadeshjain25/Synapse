@@ -537,6 +537,10 @@ export class McpToolsService {
     if (allTests.length) {
       out.push('## Tests to run (only these)');
       allTests.forEach((t) => out.push(`- ${t}`));
+      if (allTests.some((t) => /\.e2e-spec\.|\.e2e\./.test(t)))
+        out.push(
+          "(e2e tests need the test database; if it isn't running, run the unit tests and the type-check instead of retrying them.)",
+        );
       out.push('');
     }
     out.push('## Suggested steps (small, safe changes)');
