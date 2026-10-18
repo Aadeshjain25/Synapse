@@ -96,10 +96,14 @@ export class CommitHistoryService {
       );
       if (!range) return null;
       const c = range.commit;
+      const { headline, body } = joinCutHeadline(
+        c.messageHeadline,
+        c.messageBody,
+      );
       return {
         sha: c.oid,
-        headline: c.messageHeadline,
-        body: c.messageBody,
+        headline,
+        body,
         date: c.committedDate,
         author: c.author.user?.login ?? c.author.name,
         pullRequest: c.associatedPullRequests.nodes[0]?.number ?? null,
@@ -150,6 +154,23 @@ export class CommitHistoryService {
       return [];
     }
   }
+}
+
+/**
+ * GitHub's GraphQL cuts long commit titles at ~72 characters: "…rotating
+ * refresh tok…" + body "…ens (Part 3)\n…". Put the title back together.
+ */
+export function joinCutHeadline(
+  headline: string,
+  body: string,
+): { headline: string; body: string } {
+  if (!headline.endsWith('…') || !body.startsWith('…'))
+    return { headline, body };
+  const [rest, ...more] = body.slice(1).split('\n');
+  return {
+    headline: `${headline.slice(0, -1)}${rest}`.trim(),
+    body: more.join('\n').trim(),
+  };
 }
 
 /** "a1b2c3d 2026-03-01 riya: Rotate refresh tokens (PR #12)" + body excerpt. */

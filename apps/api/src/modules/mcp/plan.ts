@@ -1,3 +1,4 @@
+import { areaOf } from '../pr-bot/pr-analysis';
 import { isTestPath } from '../scans/pipeline/cleanup/paths';
 
 /**
@@ -61,6 +62,8 @@ export interface PlanSymbol {
 }
 
 export interface PlanDecision {
+  /** The "decision" is just the PR's title (no real reasoning recorded). */
+  fromTitle?: boolean;
   summary: string;
   rationale: string | null;
   confirmed: boolean;
@@ -150,6 +153,36 @@ const SYNONYMS: Record<string, string[]> = {
   test: ['spec'],
 };
 
+/** Below this rarity a word is "common" (found in many files). */
+const GENERIC_BELOW = 0.5;
+/** Rarity weighting only means something in a repository this big. */
+const RARITY_MIN_FILES = 20;
+
+/**
+ * How rare each task word is in the repository (0.35 = everywhere, 1 =
+ * almost nowhere), from the files whose path or declarations mention it.
+ */
+function wordRarity(
+  files: PlanFile[],
+  symbolsByFile: Map<string, PlanSymbol[]>,
+  words: Set<string>,
+): (word: string) => number {
+  const n = files.length;
+  if (n < RARITY_MIN_FILES) return () => 1;
+  const df = new Map<string, number>();
+  for (const file of files) {
+    const seen = new Set(tokenize(file.path));
+    for (const sym of symbolsByFile.get(file.id) ?? [])
+      for (const t of tokenize(sym.qualifiedName)) seen.add(t);
+    for (const w of words) if (seen.has(w)) df.set(w, (df.get(w) ?? 0) + 1);
+  }
+  return (word) => {
+    const d = df.get(word) ?? 0;
+    const rarity = Math.log((n + 1) / (d + 1)) / Math.log(n + 1);
+    return Math.min(1, Math.max(0.35, rarity));
+  };
+}
+
 /** Keep files scoring at least this share of the best match… */
 const RELATIVE_CUTOFF = 0.4;
 /** …but always the top few. */
@@ -200,6 +233,7 @@ export function buildPlan(input: PlanInput): Plan {
   const decisionsByPath = new Map<string, PlanDecision[]>();
   for (const d of input.decisions) {
     if (isBroad(d)) continue;
+    if (d.fromTitle && !d.confirmed) continue;
     const list = decisionsByPath.get(d.path) ?? [];
     list.push(d);
     decisionsByPath.set(d.path, list);
@@ -207,6 +241,7 @@ export function buildPlan(input: PlanInput): Plan {
   const hints = input.hints.map((h) => h.replace(/^\.?\//, '').toLowerCase());
 
   const original = new Set(keywords);
+  const idf = wordRarity(input.files, symbolsByFile, keySet);
   const scored: PlannedFile[] = [];
   /** Weak matches: kept only if they import a strong match (e.g. its controller). */
   const weak: PlannedFile[] = [];
@@ -217,8 +252,9 @@ export function buildPlan(input: PlanInput): Plan {
       file.path.slice(slash + 1).replace(/\.[^.]+$/, ''),
     );
     const dirTokens = tokenize(file.path.slice(0, Math.max(slash, 0)));
-    // Words from the task count fully; synonyms only nudge.
-    const weight = (t: string) => (original.has(t) ? 1 : 0.4);
+    // Words from the task count fully, synonyms only nudge, and words found
+    // all over the repo ("token") count less than rare ones ("throttle").
+    const weight = (t: string) => (original.has(t) ? 1 : 0.4) * idf(t);
     const matched = new Set<string>();
     let score = 0;
 
@@ -239,7 +275,11 @@ export function buildPlan(input: PlanInput): Plan {
       hits.forEach((h) => matched.add(h));
       const strength = hits.reduce((n, h) => n + weight(h), 0);
       symbolScore += 2 * strength;
-      relevant.push({ sym, hits: strength });
+      // A name made only of the task's words ("refresh") beats one that
+      // merely contains one ("refreshCookie").
+      const own = tokenize(sym.name);
+      const exact = own.length > 0 && own.every((t) => keySet.has(t));
+      relevant.push({ sym, hits: strength + (exact ? 0.5 : 0) });
     }
     score += Math.min(symbolScore, 10);
     const decisions = decisionsByPath.get(file.path) ?? [];
@@ -253,9 +293,12 @@ export function buildPlan(input: PlanInput): Plan {
       if (hits.some((h) => original.has(h))) decisionScore += 2;
     }
     score += Math.min(decisionScore, 4);
-    // Files that cover more of the task's own words rank higher.
-    const coverage = [...matched].filter((t) => original.has(t)).length;
-    score += 2 * coverage * coverage;
+    // Files that cover more of the task's own words rank higher; words that
+    // appear all over the repo count as half a match.
+    const own = [...matched].filter((t) => original.has(t));
+    const reach = own.reduce((n, t) => n + idf(t), 0);
+    score += 2 * reach * reach;
+    const coverage = own.filter((t) => idf(t) >= GENERIC_BELOW).length;
     const hinted = hints.some((h) => lower === h)
       ? 20
       : hints.some((h) => h && lower.includes(h))
@@ -296,9 +339,23 @@ export function buildPlan(input: PlanInput): Plan {
     }
   }
   const limit = input.limit ?? 8;
-  const ranked = scored
-    .filter((f) => !isTestPath(f.path))
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+  const byScore = (a: PlannedFile, b: PlannedFile) =>
+    b.score - a.score || a.path.localeCompare(b.path);
+  const ranked = scored.filter((f) => !isTestPath(f.path)).sort(byScore);
+  // Stay in the area of the best matches: a file in another module that
+  // shares only common words and has no import link to them counts half.
+  const anchors = new Set(ranked.slice(0, 2).map((f) => areaOf(f.path)));
+  const anchorFiles = ranked.filter((f) => anchors.has(areaOf(f.path)));
+  for (const f of ranked) {
+    if (anchors.has(areaOf(f.path))) continue;
+    const linked = anchorFiles.some(
+      (a) =>
+        input.importers.get(a.path)?.includes(f.path) ||
+        input.importers.get(f.path)?.includes(a.path),
+    );
+    if (!linked) f.score = Math.round(f.score * 5) / 10;
+  }
+  ranked.sort(byScore);
   // Drop the long tail: files far below the best match are usually noise
   // (e.g. every file that mentions "token" for a refresh-token task).
   const cutoff = (ranked[0]?.score ?? 0) * RELATIVE_CUTOFF;
@@ -355,9 +412,13 @@ export function buildPlan(input: PlanInput): Plan {
     .map((sym) => ({
       sym,
       path: pathById.get(sym.fileId) ?? '',
-      hits: matches(tokenize(sym.qualifiedName), keySet).length,
+      hits: matches(tokenize(sym.qualifiedName), keySet).reduce(
+        (n, t) => n + (original.has(t) ? 1 : 0.4) * idf(t),
+        0,
+      ),
     }))
-    .filter((r) => r.hits > 0 && r.path && !isTestPath(r.path))
+    // One common word ("token") isn't enough to suggest reusing something.
+    .filter((r) => r.hits >= 0.9 && r.path && !isTestPath(r.path))
     .sort((a, b) => b.hits - a.hits || b.sym.usedBy - a.sym.usedBy)
     .slice(0, 8)
     .map((r) => ({ ...r.sym, path: r.path }));

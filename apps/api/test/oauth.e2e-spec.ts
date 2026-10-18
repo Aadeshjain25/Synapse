@@ -215,6 +215,47 @@ describe('OAuth for MCP clients (e2e)', () => {
     }).expect(400);
   });
 
+  it('accepts clients that identify with a metadata URL (CIMD), like Claude', async () => {
+    const cimd = 'https://claude.ai/oauth/test-client-metadata';
+    const metadata = await http().get('/api/v1/oauth/metadata').expect(200);
+    expect(metadata.body).toMatchObject({
+      client_id_metadata_document_supported: true,
+    });
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () =>
+        Promise.resolve(
+          JSON.stringify({
+            client_id: cimd,
+            client_name: 'Claude',
+            redirect_uris: [callback],
+            token_endpoint_auth_method: 'none',
+          }),
+        ),
+    } as Response);
+    const info = await http()
+      .get('/api/v1/oauth/authorize/check')
+      .query({ client_id: cimd, redirect_uri: callback })
+      .expect(200);
+    expect(info.body).toEqual({
+      clientName: 'Claude',
+      redirectHost: 'claude.ai',
+    });
+    const approved = await approve({ clientId: cimd }).expect(200);
+    const code = codeFrom((approved.body as { redirectTo: string }).redirectTo);
+    const tokens = await token({
+      grant_type: 'authorization_code',
+      code,
+      code_verifier: verifier,
+      client_id: cimd,
+      redirect_uri: callback,
+    }).expect(200);
+    await mcp((tokens.body as TokenBody).access_token).expect(200);
+    fetchSpy.mockRestore();
+    await prisma.oAuthClient.deleteMany({ where: { id: cimd } });
+  });
+
   it("can't authorize a workspace you're not in, or without PKCE", async () => {
     await approve({ workspaceId: randomUUID() }).expect(403);
     await approve({ codeChallengeMethod: 'plain' }).expect(400);

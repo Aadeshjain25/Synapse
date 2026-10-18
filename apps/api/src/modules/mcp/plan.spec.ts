@@ -207,6 +207,85 @@ describe('buildPlan precision', () => {
   });
 });
 
+describe('buildPlan in a real-size repo (common words count less)', () => {
+  const base = 'apps/api/src/modules';
+  const realFiles = [
+    { id: 'ac', path: `${base}/auth/auth.controller.ts` },
+    { id: 'as', path: `${base}/auth/auth.service.ts` },
+    { id: 'ts', path: `${base}/auth/token.service.ts` },
+    { id: 'os', path: `${base}/oauth/oauth.service.ts` },
+    { id: 'oc', path: `${base}/oauth/oauth.controller.ts` },
+    { id: 'gh', path: `${base}/github/github-api.service.ts` },
+    { id: 'at', path: `${base}/mcp/api-tokens.service.ts` },
+    { id: 'iv', path: `${base}/workspaces/invitations.service.ts` },
+    { id: 'wl', path: 'apps/web/lib/api-tokens.ts' },
+    ...Array.from({ length: 16 }, (_, i) => ({
+      id: `x${i}`,
+      path: `${base}/area${i}/thing${i}.service.ts`,
+    })),
+  ];
+  const realSymbols = [
+    sym('r1', 'ac', 'AuthController.refresh', 0),
+    sym('r2', 'ac', 'AuthController.refreshCookie', 2),
+    sym('r3', 'ac', 'CREDENTIAL_LIMIT', 2, 'VARIABLE'),
+    sym('r4', 'as', 'AuthService.refresh', 1),
+    sym('r5', 'ts', 'TokenService.generateRefreshToken', 2),
+    sym('r6', 'ts', 'TokenService.hashToken', 4),
+    sym('r7', 'os', 'OAuthService.refresh', 1),
+    sym('r8', 'os', 'OAuthService.token', 1),
+    sym('r9', 'oc', 'OAuthController.token', 0),
+    sym('r10', 'gh', 'GithubApiService.getInstallationToken', 7),
+    sym('r11', 'at', 'ApiTokensService.resolve', 1),
+    sym('r12', 'iv', 'InvitationsService.token', 1),
+    sym('r13', 'wl', 'apiTokensApi', 2, 'VARIABLE'),
+  ];
+  const plan = buildPlan({
+    task: 'add rate limiting to the refresh token endpoint',
+    hints: [],
+    files: realFiles,
+    symbols: realSymbols,
+    decisions: [
+      {
+        summary: 'Fewer tokens for AI agents',
+        rationale: null,
+        confirmed: false,
+        fromTitle: true,
+        pullRequest: 37,
+        path: `${base}/auth/token.service.ts`,
+        startLine: 10,
+        endLine: 20,
+      },
+    ],
+    importers: new Map([
+      [`${base}/auth/token.service.ts`, [`${base}/auth/auth.service.ts`]],
+      [`${base}/auth/auth.service.ts`, [`${base}/auth/auth.controller.ts`]],
+    ]),
+    deadCode: new Map(),
+  });
+
+  it('starts at the endpoint and stays in its area', () => {
+    const paths = plan.files.map((f) => f.path);
+    expect(paths[0]).toBe(`${base}/auth/auth.controller.ts`);
+    expect(paths.some((p) => p.includes('/oauth/'))).toBe(false);
+    expect(paths.some((p) => p.includes('/github/'))).toBe(false);
+    // The handler itself before the helper that merely contains the word.
+    expect(plan.files[0].symbols[0].qualifiedName).toBe(
+      'AuthController.refresh',
+    );
+  });
+
+  it("doesn't suggest reusing things that only share a common word", () => {
+    expect(plan.reuse.map((r) => r.qualifiedName)).not.toContain(
+      'GithubApiService.getInstallationToken',
+    );
+  });
+
+  it('ignores "decisions" that are only a PR title', () => {
+    expect(plan.files.flatMap((f) => f.decisions)).toEqual([]);
+    expect(plan.guardrails.join(' ')).not.toContain('Fewer tokens');
+  });
+});
+
 describe('rerankPatterns', () => {
   it('prefers examples used from a controller for endpoint questions', () => {
     const ranked = rerankPatterns(
