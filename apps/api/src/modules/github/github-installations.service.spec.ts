@@ -11,6 +11,7 @@ import { ScansService } from '../scans/scans.service';
 import { GithubApiService } from './github-api.service';
 import { GithubInstallationsService } from './github-installations.service';
 import type { GithubRepo } from './github.types';
+import { PlansService } from '../plans/plans.service';
 
 const admin = (role: WorkspaceRole = WorkspaceRole.ADMIN): Membership => ({
   id: 'm-1',
@@ -59,6 +60,7 @@ describe('GithubInstallationsService', () => {
     prisma as unknown as PrismaService,
     github as unknown as GithubApiService,
     scans as unknown as ScansService,
+    { assertGithubRepos: jest.fn() } as unknown as PlansService,
   );
 
   beforeEach(() => {

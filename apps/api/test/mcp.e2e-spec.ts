@@ -787,6 +787,95 @@ describe('MCP server (e2e)', () => {
     });
   });
 
+  describe('plans', () => {
+    const ws = () => users.owner.ws;
+    const auth = () => ({ Authorization: `Bearer ${users.owner.jwt}` });
+    const month = new Date().toISOString().slice(0, 7);
+    const expire = () =>
+      prisma.workspace.update({
+        where: { id: ws() },
+        data: { plan: 'FREE', trialEndsAt: new Date(Date.now() - 1000) },
+      });
+    afterAll(async () => {
+      await prisma.workspace.update({
+        where: { id: ws() },
+        data: { plan: 'FREE', trialEndsAt: new Date(Date.now() + 86_400_000) },
+      });
+      await prisma.workspaceUsage.deleteMany({ where: { workspaceId: ws() } });
+    });
+
+    it('a new workspace is on a Team trial, and briefs are counted', async () => {
+      const res = await http()
+        .get(`/api/v1/workspaces/${ws()}/plan`)
+        .set(auth())
+        .expect(200);
+      const plan = res.body as {
+        plan: string;
+        trial: boolean;
+        limits: { briefsPerMonth: number; prBot: boolean };
+        usage: { briefs: number; repositories: number; developers: number };
+      };
+      expect(plan.plan).toBe('TEAM');
+      expect(plan.trial).toBe(true);
+      expect(plan.limits).toMatchObject({ briefsPerMonth: 2000, prBot: true });
+      expect(plan.usage.briefs).toBeGreaterThan(0);
+      expect(plan.usage.repositories).toBe(1);
+      expect(plan.usage.developers).toBe(1);
+    });
+
+    it('on Free, a used-up month answers with an upgrade note instead of a brief', async () => {
+      await expire();
+      await prisma.workspaceUsage.upsert({
+        where: { workspaceId_month: { workspaceId: ws(), month } },
+        create: { workspaceId: ws(), month, briefs: 50 },
+        update: { briefs: 50 },
+      });
+      const { text, isError } = await call('plan_change', {
+        task: 'Add rate limiting to the refresh token endpoint',
+      });
+      expect(isError).toBe(false);
+      expect(text).toContain('used its 50 Synapse briefs for this month');
+      expect(text).toContain('asksynapse.in/pricing');
+      expect(text).not.toContain('# Edit map');
+      // Other tools keep working.
+      expect((await call('list_repositories', {})).text).toContain('acme/shop');
+    });
+
+    it('on Free, a second repository, an invite and the PR bot are refused politely', async () => {
+      await expire();
+      const repo = await http()
+        .post(`/api/v1/workspaces/${ws()}/repositories`)
+        .set(auth())
+        .send({
+          githubRepoId: '999001',
+          owner: 'acme',
+          name: 'second',
+          defaultBranch: 'main',
+          visibility: 'PRIVATE',
+        })
+        .expect(403);
+      expect((repo.body as { message: string }).message).toContain(
+        'The Free plan includes 1 repository',
+      );
+      const invite = await http()
+        .post(`/api/v1/workspaces/${ws()}/invitations`)
+        .set(auth())
+        .send({ email: `teammate-${run}@synapse.test` })
+        .expect(403);
+      expect((invite.body as { message: string }).message).toContain(
+        'The Free plan includes 1 developer',
+      );
+      const bot = await http()
+        .patch(`/api/v1/workspaces/${ws()}/repositories/${repository.id}`)
+        .set(auth())
+        .send({ prBotEnabled: true })
+        .expect(403);
+      expect((bot.body as { message: string }).message).toContain(
+        'The PR bot is part of the Team plan',
+      );
+    });
+  });
+
   it('a token only sees its own workspace, and stops working when revoked', async () => {
     const other = await http()
       .post(`/api/v1/workspaces/${users.other.ws}/api-tokens`)

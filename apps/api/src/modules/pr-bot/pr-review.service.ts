@@ -36,6 +36,7 @@ import {
   type ReviewModel,
   type WhyItem,
 } from './pr-analysis';
+import { PlansService } from '../plans/plans.service';
 
 interface GhPullDetail {
   number: number;
@@ -96,6 +97,7 @@ export class PrReviewService implements OnApplicationBootstrap {
     private readonly scans: ScansService,
     @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
     config: ConfigService,
+    private readonly plans: PlansService,
   ) {
     this.webUrl = config.getOrThrow<AppConfig>('app').webUrl;
   }
@@ -130,6 +132,8 @@ export class PrReviewService implements OnApplicationBootstrap {
     ) {
       return 'skipped';
     }
+    // The PR bot is a Team feature: on Free it stays quiet.
+    if (!(await this.plans.prBotAllowed(repo.workspaceId))) return 'skipped';
     const installationId = repo.installation.installationId;
     const base = `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
 

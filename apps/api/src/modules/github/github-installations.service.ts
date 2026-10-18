@@ -28,6 +28,7 @@ import type {
 } from './dto/github.dto';
 import { GithubApiError, GithubApiService } from './github-api.service';
 import type { GithubRepo } from './github.types';
+import { PlansService } from '../plans/plans.service';
 
 @Injectable()
 export class GithubInstallationsService {
@@ -35,6 +36,7 @@ export class GithubInstallationsService {
     private readonly prisma: PrismaService,
     private readonly github: GithubApiService,
     private readonly scans: ScansService,
+    private readonly plans: PlansService,
   ) {}
 
   /**
@@ -166,6 +168,11 @@ export class GithubInstallationsService {
         `Not accessible through this installation: ${unknown.join(', ')}`,
       );
     }
+
+    await this.plans.assertGithubRepos(
+      membership.workspaceId,
+      dto.githubRepoIds,
+    );
 
     // One batch for every repository, then one insert for all their scans.
     const connected = await this.prisma.$transaction(

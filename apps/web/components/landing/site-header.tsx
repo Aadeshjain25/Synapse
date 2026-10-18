@@ -13,6 +13,8 @@ const LINKS = [
   { id: "security", label: "Security" },
   { id: "access", label: "Early access" },
 ];
+/** Separate pages, shown after the section links. */
+const PAGES = [{ href: "/pricing", label: "Pricing" }];
 
 /**
  * Which landing section is under the middle of the viewport. Sections that
@@ -126,6 +128,15 @@ export function SiteHeader() {
               </Link>
             );
           })}
+          {PAGES.map((page) => (
+            <Link
+              key={page.href}
+              href={page.href}
+              className="relative rounded-full px-3.5 py-1.5 text-muted-foreground transition-colors duration-300 hover:text-foreground"
+            >
+              {page.label}
+            </Link>
+          ))}
         </div>
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm" className="h-9 px-3.5">

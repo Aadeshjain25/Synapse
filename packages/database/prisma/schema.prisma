@@ -221,9 +221,14 @@ model Workspace {
   name      String
   /// URL-safe unique handle, e.g. "acme-labs".
   slug      String   @unique
+  /// Paid plan. FREE workspaces get TEAM limits until `trialEndsAt`.
+  plan        Plan      @default(FREE)
+  /// End of the free TEAM trial (new workspaces: 14 days).
+  trialEndsAt DateTime? @default(dbgenerated("(now() + '14 days'::interval)")) @map("trial_ends_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  usage         WorkspaceUsage[]
   memberships   Membership[]
   invitations   WorkspaceInvitation[]
   installations GithubInstallation[]
@@ -233,6 +238,27 @@ model Workspace {
   oauthGrants   OAuthGrant[]
 
   @@map("workspaces")
+}
+
+enum Plan {
+  FREE
+  TEAM
+  GROWTH
+
+  @@map("plan")
+}
+
+/// Metered usage per workspace per calendar month (UTC), e.g. "2026-10".
+model WorkspaceUsage {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  month       String
+  briefs      Int      @default(0)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, month])
+  @@map("workspace_usage")
 }
 
 model Membership {

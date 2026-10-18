@@ -14,6 +14,9 @@ export function SiteFooter() {
           <Link href="/#security" className="hover:text-foreground">
             Security
           </Link>
+          <Link href="/pricing" className="hover:text-foreground">
+            Pricing
+          </Link>
           <Link href="/privacy" className="hover:text-foreground">
             Privacy
           </Link>

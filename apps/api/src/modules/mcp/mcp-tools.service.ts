@@ -49,6 +49,7 @@ import {
   uncoveredWords,
   type PlanSymbol,
 } from './plan';
+import { PlansService } from '../plans/plans.service';
 
 type RepoWithInstallation = Repository & {
   installation: GithubInstallation | null;
@@ -112,6 +113,7 @@ export class McpToolsService {
     private readonly explore: ExploreService,
     private readonly commits: CommitHistoryService,
     private readonly github: GithubApiService,
+    private readonly plans: PlansService,
   ) {}
 
   private readonly state = new AsyncLocalStorage<CallState>();
@@ -220,6 +222,9 @@ export class McpToolsService {
     const targets = strings(args.targets);
     const terms = strings(args.terms);
     const { repo, scan } = await this.context(workspaceId, args.repository);
+    // Counted once the repository resolves, so a typo doesn't cost a brief.
+    const overLimit = await this.plans.useBrief(workspaceId);
+    if (overLimit) return overLimit;
     const data = await this.graph(scan.id);
     const decisions = await this.prisma.decisionLink.findMany({
       where: {

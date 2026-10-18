@@ -14,6 +14,7 @@ import {
 import { PrismaService } from '../../core/database/prisma.service';
 import { CreateRepositoryDto } from './dto/create-repository.dto';
 import { RepositoriesService } from './repositories.service';
+import { PlansService } from '../plans/plans.service';
 
 const WORKSPACE_ID = '0b5f8f9e-6d4f-4a43-9a8e-0f6a3f2a1c11';
 const REPO_ID = '7d1c2b3a-1e2f-4a5b-8c9d-0e1f2a3b4c5d';
@@ -86,6 +87,10 @@ describe('RepositoriesService', () => {
       providers: [
         RepositoriesService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: PlansService,
+          useValue: { assertRepositories: jest.fn(), assertPrBot: jest.fn() },
+        },
       ],
     }).compile();
 

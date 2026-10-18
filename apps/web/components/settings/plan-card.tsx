@@ -1,0 +1,181 @@
+"use client";
+
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Minus } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/errors";
+import {
+  daysLeft,
+  PLAN_NAME,
+  planKeys,
+  plansApi,
+  upgradeMailto,
+  type PlanSummary,
+} from "@/lib/plans";
+import { cn } from "@/lib/utils";
+
+function Meter({
+  label,
+  used,
+  limit,
+  hint,
+}: {
+  label: string;
+  used: number;
+  limit: number;
+  hint?: string;
+}) {
+  const pct = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span>{label}</span>
+        <span className="font-mono text-xs text-muted-foreground">
+          {used.toLocaleString("en-IN")} / {limit.toLocaleString("en-IN")}
+        </span>
+      </div>
+      <div
+        role="meter"
+        aria-label={label}
+        aria-valuenow={used}
+        aria-valuemin={0}
+        aria-valuemax={limit}
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width]",
+            pct >= 100
+              ? "bg-destructive"
+              : pct >= 80
+                ? "bg-amber-500"
+                : "bg-brand",
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </div>
+  );
+}
+
+function headline(p: PlanSummary): string {
+  if (p.trial && p.trialEndsAt) {
+    const d = daysLeft(p.trialEndsAt);
+    return `Free Team trial: ${d} ${d === 1 ? "day" : "days"} left. After that the workspace moves to Free unless you upgrade.`;
+  }
+  if (p.plan === "FREE")
+    return "1 developer, 1 repository and 50 briefs a month. Upgrade for your team.";
+  return `You're on ${PLAN_NAME[p.plan]}. Thanks for supporting Synapse.`;
+}
+
+export function PlanCard({
+  workspaceId,
+  canManage,
+}: {
+  workspaceId: string;
+  canManage: boolean;
+}) {
+  const query = useQuery({
+    queryKey: planKeys.detail(workspaceId),
+    queryFn: () => plansApi.get(workspaceId),
+  });
+  const p = query.data;
+  const resets = p
+    ? new Date(p.resetsAt).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+      })
+    : "";
+  const next = p?.plan === "TEAM" && !p.trial ? "GROWTH" : "TEAM";
+
+  return (
+    <Card>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <CardTitle className="text-base">Plan &amp; usage</CardTitle>
+          {p && (
+            <Badge
+              variant={
+                p.trial ? "brand" : p.plan === "FREE" ? "outline" : "success"
+              }
+            >
+              {p.trial ? "Team trial" : PLAN_NAME[p.plan]}
+            </Badge>
+          )}
+        </div>
+        <CardDescription>
+          {p ? headline(p) : "What this workspace can use this month."}
+        </CardDescription>
+      </div>
+
+      {query.isPending && (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-8" />
+          <Skeleton className="h-8" />
+          <Skeleton className="h-8" />
+        </div>
+      )}
+      {query.isError && (
+        <p className="text-sm text-destructive">{errorMessage(query.error)}</p>
+      )}
+
+      {p && (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Meter
+              label="Briefs this month"
+              used={p.usage.briefs}
+              limit={p.limits.briefsPerMonth}
+              hint={`Resets ${resets}`}
+            />
+            <Meter
+              label="Repositories"
+              used={p.usage.repositories}
+              limit={p.limits.repositories}
+            />
+            <Meter
+              label="Developers"
+              used={p.usage.developers}
+              limit={p.limits.developers}
+              hint="Includes pending invites"
+            />
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            {p.limits.prBot ? (
+              <Check className="size-4 text-brand" aria-hidden />
+            ) : (
+              <Minus className="size-4 text-muted-foreground" aria-hidden />
+            )}
+            <span className={cn(!p.limits.prBot && "text-muted-foreground")}>
+              PR bot {p.limits.prBot ? "included" : "is part of Team"}
+            </span>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {canManage && p.plan !== "GROWTH" && (
+              <Button asChild>
+                <a href={upgradeMailto(next, workspaceId)}>
+                  Upgrade to {PLAN_NAME[next]}
+                </a>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link href="/pricing">Compare plans</Link>
+            </Button>
+          </div>
+          {canManage && p.plan !== "GROWTH" && (
+            <p className="text-xs text-muted-foreground">
+              Online payment is coming soon. Until then, upgrading is one email:
+              we&apos;ll switch your plan the same day.
+            </p>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
