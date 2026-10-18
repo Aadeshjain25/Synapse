@@ -32,7 +32,7 @@ const FAQ = [
   },
   {
     q: "How do I pay?",
-    a: "Prices are monthly, in rupees, excluding GST. Online payment is coming soon; until then, email us and we'll switch your plan the same day and send an invoice.",
+    a: "Monthly, in rupees, excluding GST. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days and renewals add up. Prefer an invoice? Email us.",
   },
   {
     q: "Is my code used to train AI?",

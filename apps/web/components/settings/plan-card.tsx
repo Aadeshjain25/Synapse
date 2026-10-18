@@ -1,17 +1,25 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { Check, Minus } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2, Minus } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMe } from "@/hooks/use-me";
+import { ApiError } from "@/lib/api";
+import { billingApi, openCheckout } from "@/lib/billing";
 import { errorMessage } from "@/lib/errors";
 import {
   daysLeft,
+  formatInr,
   PLAN_NAME,
+  PLANS,
+  type PlanId,
   planKeys,
   plansApi,
   upgradeMailto,
@@ -69,18 +77,69 @@ function headline(p: PlanSummary): string {
     const d = daysLeft(p.trialEndsAt);
     return `Free Team trial: ${d} ${d === 1 ? "day" : "days"} left. After that the workspace moves to Free unless you upgrade.`;
   }
+  if (!p.trial && p.plan !== "FREE" && p.paidUntil) {
+    const until = new Date(p.paidUntil).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    return `You're on ${PLAN_NAME[p.plan]}, paid until ${until}.`;
+  }
   if (p.plan === "FREE")
     return "1 developer, 1 repository and 50 briefs a month. Upgrade for your team.";
   return `You're on ${PLAN_NAME[p.plan]}. Thanks for supporting Synapse.`;
 }
 
+/** Razorpay Checkout for one month of a plan; falls back to email if billing is off. */
+function useUpgrade(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const { data: me } = useMe();
+  const [pending, setPending] = useState<PlanId | null>(null);
+
+  async function upgrade(plan: PlanId, workspaceName: string) {
+    setPending(plan);
+    try {
+      const order = await billingApi.createOrder(workspaceId, plan);
+      const price = PLANS.find((x) => x.id === plan)?.priceInr ?? 0;
+      const outcome = await openCheckout(order, {
+        name: workspaceName,
+        description: `${PLAN_NAME[plan]} plan, 1 month (${formatInr(price)})`,
+        email: me?.email,
+      });
+      if (outcome.kind === "dismissed") {
+        toast("Payment cancelled. You haven't been charged.");
+        return;
+      }
+      if (outcome.kind === "failed") {
+        toast.error(outcome.message);
+        return;
+      }
+      const summary = await billingApi.verify(workspaceId, outcome.payment);
+      queryClient.setQueryData(planKeys.detail(workspaceId), summary);
+      toast.success(`You're on ${PLAN_NAME[summary.plan]}. Thank you!`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 503) {
+        window.location.href = upgradeMailto(plan, workspaceId);
+        return;
+      }
+      toast.error(errorMessage(error));
+    } finally {
+      setPending(null);
+    }
+  }
+  return { upgrade, pending };
+}
+
 export function PlanCard({
   workspaceId,
+  workspaceName,
   canManage,
 }: {
   workspaceId: string;
+  workspaceName: string;
   canManage: boolean;
 }) {
+  const { upgrade, pending } = useUpgrade(workspaceId);
   const query = useQuery({
     queryKey: planKeys.detail(workspaceId),
     queryFn: () => plansApi.get(workspaceId),
@@ -92,7 +151,9 @@ export function PlanCard({
         month: "short",
       })
     : "";
-  const next = p?.plan === "TEAM" && !p.trial ? "GROWTH" : "TEAM";
+  const paidTeam = p?.plan === "TEAM" && !p.trial;
+  const next: PlanId = paidTeam ? "GROWTH" : "TEAM";
+  const nextPrice = PLANS.find((x) => x.id === next)?.priceInr ?? 0;
 
   return (
     <Card>
@@ -157,21 +218,38 @@ export function PlanCard({
             </span>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            {canManage && p.plan !== "GROWTH" && (
-              <Button asChild>
-                <a href={upgradeMailto(next, workspaceId)}>
-                  Upgrade to {PLAN_NAME[next]}
-                </a>
+            {canManage && (p.plan !== "GROWTH" || p.trial) && (
+              <Button
+                disabled={pending !== null}
+                onClick={() => void upgrade(next, workspaceName)}
+              >
+                {pending === next && (
+                  <Loader2 className="animate-spin" aria-hidden />
+                )}
+                {p.trial ? "Buy" : "Upgrade to"} {PLAN_NAME[next]} ·{" "}
+                {formatInr(nextPrice)}/mo
+              </Button>
+            )}
+            {canManage && !p.trial && p.plan !== "FREE" && p.paidUntil && (
+              <Button
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => void upgrade(p.plan, workspaceName)}
+              >
+                {pending === p.plan && (
+                  <Loader2 className="animate-spin" aria-hidden />
+                )}
+                Renew {PLAN_NAME[p.plan]} for a month
               </Button>
             )}
             <Button asChild variant="outline">
               <Link href="/pricing">Compare plans</Link>
             </Button>
           </div>
-          {canManage && p.plan !== "GROWTH" && (
+          {canManage && (
             <p className="text-xs text-muted-foreground">
-              Online payment is coming soon. Until then, upgrading is one email:
-              we&apos;ll switch your plan the same day.
+              Paid securely with Razorpay (UPI, cards, netbanking). One payment
+              = 30 days; renew any time and the days add up. Prices exclude GST.
             </p>
           )}
         </>

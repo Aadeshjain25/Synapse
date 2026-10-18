@@ -44,6 +44,13 @@ export const validationSchema = Joi.object({
   API_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })
     .optional(),
+  // Payments (Razorpay). Both empty = billing off (upgrades by email).
+  RAZORPAY_KEY_ID: Joi.string()
+    .pattern(/^rzp_(test|live)_\w+$/)
+    .allow('')
+    .optional(),
+  RAZORPAY_KEY_SECRET: Joi.string().allow('').optional(),
+
   GITHUB_APP_ID: Joi.string().pattern(/^\d+$/).allow('').optional(),
   GITHUB_APP_SLUG: Joi.string()
     .pattern(/^[a-z0-9-]+$/, 'slug (lower-case, no "github.com/apps/")')
