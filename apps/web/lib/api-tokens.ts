@@ -48,14 +48,14 @@ export const cursorConfig = (url: string, token: string) =>
     2,
   );
 
-/** Claude.ai, Claude Desktop and Cowork: a custom connector with a header. */
-export const claudeAppSteps = (url: string, token: string) =>
+/** Claude.ai, Claude Desktop and Cowork: a custom connector + Sign in with Synapse. */
+export const claudeAppSteps = (url: string) =>
   [
     "Customize → Connectors → + Add → Add custom connector",
     "Name: Synapse",
     `URL: ${url}`,
-    "Authentication: No sign in",
-    `Request header: Authorization = Bearer ${token}`,
+    "Click Add, then Connect: sign in to Synapse and click Allow.",
+    "No token needed. Disconnect any time below.",
   ].join("\n");
 
 /** The Claude Code hook that adds the Synapse brief before every coding prompt. */

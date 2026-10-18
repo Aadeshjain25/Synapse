@@ -20,9 +20,8 @@ describe("agent setup snippets", () => {
         synapse: { url, headers: { Authorization: "Bearer syn_x" } },
       },
     });
-    expect(claudeAppSteps(url, "syn_x")).toContain(
-      "Request header: Authorization = Bearer syn_x",
-    );
+    expect(claudeAppSteps(url)).toContain(`URL: ${url}`);
+    expect(claudeAppSteps(url)).toContain("sign in to Synapse and click Allow");
   });
 
   it("sets up the Claude Code brief hook", () => {

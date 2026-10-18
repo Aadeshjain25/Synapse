@@ -4,6 +4,14 @@ export interface McpTool {
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** MCP tool annotations; Claude's connector directory requires them. */
+  annotations?: {
+    title: string;
+    readOnlyHint: boolean;
+    destructiveHint: boolean;
+    idempotentHint: boolean;
+    openWorldHint: boolean;
+  };
 }
 
 const REPOSITORY_ARG = {
@@ -25,7 +33,7 @@ const HEAD_ARG = {
  * request, so they stay short; `instructions` (initialize) says when to use
  * each one.
  */
-export const MCP_TOOLS: McpTool[] = [
+const TOOLS: McpTool[] = [
   {
     name: 'plan_change',
     title: 'Plan a code change',
@@ -188,6 +196,18 @@ export const MCP_TOOLS: McpTool[] = [
     inputSchema: { type: 'object', properties: {} },
   },
 ];
+
+/** Every Synapse tool only reads: none writes, deletes or calls out. */
+export const MCP_TOOLS: McpTool[] = TOOLS.map((tool) => ({
+  ...tool,
+  annotations: {
+    title: tool.title,
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+}));
 
 /** Sent once per session in `initialize`; tells the agent when to use what. */
 export const MCP_INSTRUCTIONS = [

@@ -10,8 +10,9 @@ import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
 import { takePendingInvite } from "@/lib/pending-invite";
+import { takePendingReturn } from "@/lib/pending-return";
 
-/** /workspaces → finish a pending invite, or open the user's first workspace. */
+/** /workspaces → finish a pending invite or consent, or open the first workspace. */
 export default function WorkspacesIndexPage() {
   const { data: me } = useMe();
   const router = useRouter();
@@ -20,8 +21,12 @@ export default function WorkspacesIndexPage() {
 
   useEffect(() => {
     const invite = takePendingInvite();
+    const back = invite ? null : takePendingReturn();
     if (invite) {
       router.replace(`/invite?token=${encodeURIComponent(invite)}`);
+    } else if (back) {
+      // e.g. the "Sign in with Synapse" consent page, after GitHub sign-in.
+      router.replace(back);
     } else if (first) {
       router.replace(`/workspaces/${first.workspaceId}/repositories`);
     }

@@ -2,7 +2,15 @@
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Copy, KeyRound, Loader2, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Check,
+  Copy,
+  KeyRound,
+  Link2,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -30,6 +38,7 @@ import {
   type CreatedApiToken,
 } from "@/lib/api-tokens";
 import { errorMessage } from "@/lib/errors";
+import { oauthApi } from "@/lib/oauth";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -90,11 +99,66 @@ type Client = "claude" | "cursor" | "app" | "hook";
 const CLIENTS = [
   ["claude", "Claude Code"],
   ["cursor", "Cursor"],
-  ["app", "Claude app"],
+  ["app", "Claude app (sign in)"],
   ["hook", "Auto brief (hook)"],
 ] as const;
 
 const noop = () => () => {};
+
+/** Apps connected with "Sign in with Synapse" (Claude.ai, Cowork…). */
+function ConnectedApps({ workspaceId }: { workspaceId: string }) {
+  const queryClient = useQueryClient();
+  const key = ["connected-apps", workspaceId] as const;
+  const apps = useQuery({
+    queryKey: key,
+    queryFn: () => oauthApi.connectedApps(workspaceId),
+  });
+  const disconnect = useMutation({
+    mutationFn: (id: string) => oauthApi.disconnect(workspaceId, id),
+    onSuccess: async () => {
+      toast.success("Disconnected. The app loses access right away.");
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  if (!apps.data?.length) return null;
+  return (
+    <div className="flex flex-col gap-3 border-t pt-4">
+      <h3 className="flex items-center gap-2 text-sm font-medium">
+        <Link2 className="size-4 text-muted-foreground" aria-hidden />
+        Connected apps
+      </h3>
+      <ul className="divide-y rounded-lg border">
+        {apps.data.map((a) => (
+          <li
+            key={a.id}
+            className="flex items-center gap-3 px-3 py-2.5 text-sm"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{a.client}</span>
+              <span className="text-xs text-muted-foreground">
+                connected {relativeTime(a.createdAt)} ·{" "}
+                {a.lastUsedAt
+                  ? `last used ${relativeTime(a.lastUsedAt)}`
+                  : "never used"}
+              </span>
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 shrink-0"
+              aria-label={`Disconnect ${a.client}`}
+              disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate(a.id)}
+            >
+              <Trash2 aria-hidden />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * Personal tokens for AI agents and the copy-paste setup for Claude Code and
@@ -191,10 +255,16 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
           ))}
         </div>
         {client === "claude" && (
-          <CopyBlock
-            label="Run in your project folder"
-            text={claudeCodeCommand(url, placeholder)}
-          />
+          <>
+            <CopyBlock
+              label="Sign in with Synapse (no token): run in your project folder, then /mcp → Authenticate"
+              text={`claude mcp add --transport http synapse ${url}`}
+            />
+            <CopyBlock
+              label="Or with a personal token"
+              text={claudeCodeCommand(url, placeholder)}
+            />
+          </>
         )}
         {client === "cursor" && (
           <CopyBlock
@@ -205,7 +275,7 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
         {client === "app" && (
           <CopyBlock
             label="Claude.ai, Claude Desktop and Cowork"
-            text={claudeAppSteps(url, placeholder)}
+            text={claudeAppSteps(url)}
           />
         )}
         {client === "hook" && (
@@ -297,6 +367,8 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
           </ul>
         )}
       </div>
+
+      <ConnectedApps workspaceId={workspaceId} />
 
       <Dialog
         open={!!created}
