@@ -42,6 +42,7 @@ import {
   rerankPatterns,
   testsFor,
   tokenize,
+  uncoveredWords,
   type PlanSymbol,
 } from './plan';
 
@@ -274,6 +275,9 @@ export class McpToolsService {
     // their callers: what the agent would otherwise open files to find.
     let bodyBudget = BRIEF_BODY_LINES;
     const bodyQuoted = new Set<string>();
+    // Task words the quoted code already speaks to; the pattern search uses
+    // the rest ("rate limit" in "rate limit the refresh endpoint").
+    const covered = new Set<string>();
     const quotedIds: string[] = [];
     for (const f of plan.files.slice(0, PLAN_CODE_FILES))
       for (const sym of f.symbols.slice(0, PLAN_CODE_SYMBOLS))
@@ -322,6 +326,10 @@ export class McpToolsService {
         ) {
           bodyBudget -= size;
           bodyQuoted.add(sym.qualifiedName);
+          for (const w of tokenize(
+            `${sym.qualifiedName} ${text.slice(sym.startLine - 1, sym.endLine).join(' ')}`,
+          ))
+            covered.add(w);
           out.push(
             numbered(text, sym.startLine, sym.endLine)
               .split('\n')
@@ -382,7 +390,13 @@ export class McpToolsService {
     // Prefer an example used in the very files the change touches (e.g. the
     // rate limit already applied to login, next to the refresh endpoint).
     const planPaths = new Set(plan.files.map((f) => f.path));
-    const pattern = (await this.patternCandidates(task, data))
+    const uncovered = uncoveredWords(plan.keywords, covered);
+    const pattern = (
+      await this.patternCandidates(
+        uncovered.length ? uncovered.join(' ') : task,
+        data,
+      )
+    )
       .map((h) => ({
         ...h,
         score:

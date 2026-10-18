@@ -32,6 +32,18 @@ export function tokenize(text: string): string[] {
   return [...new Set(words)];
 }
 
+/**
+ * Task keywords the quoted code doesn't already cover, in task order. For
+ * "add rate limiting to the refresh token endpoint" with the refresh handler
+ * quoted, that's ["rate", "limit", "endpoint"]: what to find a pattern for.
+ */
+export function uncoveredWords(
+  keywords: string[],
+  covered: Set<string>,
+): string[] {
+  return keywords.filter((k) => !covered.has(k));
+}
+
 function stem(word: string): string {
   if (word.length > 5 && word.endsWith('ing')) return word.slice(0, -3);
   if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;

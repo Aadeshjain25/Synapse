@@ -1,4 +1,5 @@
 import {
+  uncoveredWords,
   buildPlan,
   findSymbols,
   isBroad,
@@ -365,5 +366,27 @@ describe('findSymbols', () => {
       findSymbols('rateLimit', symbols, byId).map((s) => s.qualifiedName)[0],
     ).toBe('rateLimit');
     expect(findSymbols('send email', symbols, byId)).toEqual([]);
+  });
+});
+
+describe('uncoveredWords', () => {
+  it('keeps the task words the quoted code does not speak to', () => {
+    const keywords = tokenize(
+      'add rate limiting to the refresh token endpoint',
+    );
+    const covered = new Set(
+      tokenize(
+        'AuthController.refresh async refresh(req, res) { const token = req.cookies[REFRESH_TOKEN_COOKIE]; }',
+      ),
+    );
+    expect(uncoveredWords(keywords, covered)).toEqual(
+      expect.arrayContaining(['rate', 'limit']),
+    );
+    expect(uncoveredWords(keywords, covered)).not.toContain('refresh');
+    expect(uncoveredWords(keywords, covered)).not.toContain('token');
+  });
+
+  it('is empty when everything is covered', () => {
+    expect(uncoveredWords(['refresh'], new Set(['refresh']))).toEqual([]);
   });
 });
