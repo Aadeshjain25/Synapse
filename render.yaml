@@ -23,7 +23,7 @@ services:
       - key: TRUST_PROXY
         value: "2" # Render's load balancer + the Vercel proxy
       - key: SIGNUPS_OPEN
-        value: "false" # invite-only soft launch
+        value: "true" # invite-only soft launch
       - key: JWT_ACCESS_SECRET
         generateValue: true
       # Set these in the Render dashboard (never commit them):
