@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import {
   BadGatewayException,
   Injectable,
@@ -6,6 +8,7 @@ import {
 import {
   FindingType,
   RepositoryStatus,
+  ScanTrigger,
   type GithubInstallation,
   type Repository,
   type Scan,
@@ -18,6 +21,7 @@ import { overlaps } from '../pr-bot/pr-analysis';
 import { isTestPath } from '../scans/pipeline/cleanup/paths';
 import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ExploreService } from '../explore/explore.service';
+import { GithubApiError, GithubApiService } from '../github/github-api.service';
 import { ScansService } from '../scans/scans.service';
 import {
   keyLines,
@@ -29,6 +33,7 @@ import {
 } from './code';
 import { CommitHistoryService, formatCommit } from './commit-history.service';
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
+import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
 import {
   buildPlan,
@@ -43,6 +48,23 @@ import {
 type RepoWithInstallation = Repository & {
   installation: GithubInstallation | null;
 };
+
+/** Per-call state: the scan an answer came from and how current it is. */
+interface CallState {
+  /** The agent's commit (`git rev-parse HEAD`), when it passed one. */
+  head?: string;
+  repo?: RepoWithInstallation;
+  scan?: Scan;
+  freshness?: Freshness;
+  /** Files changed between the scan and HEAD (or the default branch). */
+  changed: Set<string>;
+  /** Commit to read changed files at, so quoted code is current. */
+  ref: string | null;
+}
+
+/** Freshness checks are cached briefly: one GitHub call per minute at most. */
+const FRESHNESS_TTL_MS = 60_000;
+const HEAD_SHA = /^[0-9a-f]{7,40}$/i;
 
 /** Files whose code plan_change quotes (signature + key lines). */
 const PLAN_CODE_FILES = 4;
@@ -77,9 +99,47 @@ export class McpToolsService {
     private readonly scans: ScansService,
     private readonly explore: ExploreService,
     private readonly commits: CommitHistoryService,
+    private readonly github: GithubApiService,
   ) {}
 
+  private readonly state = new AsyncLocalStorage<CallState>();
+  private readonly freshnessCache = new Map<
+    string,
+    {
+      at: number;
+      value: Pick<CallState, 'freshness' | 'ref'> & { changed: string[] };
+    }
+  >();
+
+  /**
+   * Runs one tool. Every answer that came from a scan ends with a line saying
+   * which scan, how old, and whether the code moved on since.
+   */
   async call(
+    workspaceId: string,
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const head = str(args.head);
+    if (head && !HEAD_SHA.test(head))
+      throw new ToolInputError(
+        '"head" should be a commit SHA, e.g. the output of `git rev-parse HEAD`.',
+      );
+    const state: CallState = { head, changed: new Set(), ref: null };
+    const text = await this.state.run(state, () =>
+      this.dispatch(workspaceId, name, args),
+    );
+    if (!state.scan || !state.repo || !state.freshness) return text;
+    return `${text}\n\n${freshnessNote({
+      sha: state.scan.commitSha,
+      branch: state.scan.branch ?? state.repo.defaultBranch,
+      scannedAt: state.scan.finishedAt,
+      now: new Date(),
+      freshness: state.freshness,
+    })}`;
+  }
+
+  private dispatch(
     workspaceId: string,
     name: string,
     args: Record<string, unknown>,
@@ -183,22 +243,42 @@ export class McpToolsService {
 
     // Quote the signature and the lines that mention the task for the top
     // files, so the agent can plan without opening them.
-    const code = new Map<string, string[] | null>();
+    const code = new Map<
+      string,
+      { lines: string[] | null; live: boolean; at: Map<string, LineSpan> }
+    >();
     await Promise.all(
-      plan.files
-        .slice(0, PLAN_CODE_FILES)
-        .map(async (f) =>
-          code.set(f.path, await this.source(workspaceId, repo, f.path)),
-        ),
+      plan.files.slice(0, PLAN_CODE_FILES).map(async (f) => {
+        const { lines: text, live } = await this.liveSource(
+          workspaceId,
+          repo,
+          f.path,
+        );
+        code.set(f.path, {
+          lines: text,
+          live,
+          at: live && text ? locate(f.path, text) : new Map<string, LineSpan>(),
+        });
+      }),
     );
 
     out.push('## Files to touch (most relevant first)');
     plan.files.forEach((f, i) => {
+      const quoted = code.get(f.path);
+      const changed = this.changedSinceScan(f.path);
       out.push(
-        `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]`,
+        `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]${changed ? (quoted?.live ? '  (changed since scan: lines below are current)' : '  (changed since scan: re-check lines)') : ''}`,
       );
-      const text = code.get(f.path);
-      f.symbols.forEach((sym, k) => {
+      const text = quoted?.lines ?? null;
+      f.symbols.forEach((scanned, k) => {
+        const span = quoted?.live
+          ? quoted.at.get(scanned.qualifiedName)
+          : undefined;
+        if (quoted?.live && !span) {
+          out.push(`   - ${scanned.qualifiedName} (no longer in this file)`);
+          return;
+        }
+        const sym = span ? { ...scanned, ...span } : scanned;
         out.push(
           `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)} (${sym.kind.toLowerCase()}${sym.usedBy ? `, used by ${sym.usedBy}` : ''})`,
         );
@@ -297,11 +377,14 @@ export class McpToolsService {
     if (repo.installation && scan.commitSha && (line || !atLine.length)) {
       const { installationId } = repo.installation;
       if (line) {
+        const fresh = this.state.getStore();
         const commit = await this.commits.blameLine(
           installationId,
           repo.owner,
           repo.name,
-          scan.commitSha,
+          fresh?.ref && this.changedSinceScan(path)
+            ? fresh.ref
+            : scan.commitSha,
           path,
           line,
         );
@@ -420,8 +503,12 @@ export class McpToolsService {
     ];
     for (const g of groups) {
       out.push(`- ${g.path}`);
+      const moved = this.changedSinceScan(g.path);
+      if (moved) out.push('  (changed since scan: re-check these lines)');
       for (const c of g.calls.slice(0, 10)) {
-        const text = lineAt(callerCode.get(g.path) ?? null, c.line);
+        const text = moved
+          ? ''
+          : lineAt(callerCode.get(g.path) ?? null, c.line);
         out.push(
           `  - L${c.line} in ${c.symbol} → ${c.target}${text ? `: ${text}` : ''}`,
         );
@@ -475,16 +562,44 @@ export class McpToolsService {
       where: { scanId_path: { scanId: scan.id, path } },
       select: { id: true, loc: true },
     });
-    if (!file)
+    const changed = this.changedSinceScan(path);
+    if (!file && !(changed && CODE_FILE.test(path)))
       throw new ToolInputError(
         `${path} isn't in the latest scan (only TypeScript/JavaScript files are mapped). Check the path, or use find_existing.`,
       );
-    const symbols = await this.fileSymbols(file.id);
-    const text = await this.source(workspaceId, repo, path);
+    const scanned = file ? await this.fileSymbols(file.id) : [];
+    const { lines: text, live } = await this.liveSource(
+      workspaceId,
+      repo,
+      path,
+    );
+    if (!file && !text)
+      throw new ToolInputError(
+        `${path} changed since the last scan and couldn't be read from GitHub right now. Read it directly.`,
+      );
+    // Changed since the scan: parse the current version so line ranges are
+    // right; usage counts still come from the scan.
+    let symbols = scanned;
+    if (live && text) {
+      const usage = new Map(scanned.map((s) => [s.qualifiedName, s.usedBy]));
+      symbols = parseFile(path, text.join('\n')).symbols.map((s) => ({
+        id: s.qualifiedName,
+        name: s.name,
+        qualifiedName: s.qualifiedName,
+        kind: s.kind,
+        startLine: s.startLine,
+        endLine: s.endLine,
+        exported: s.exported,
+        usedBy: usage.get(s.qualifiedName) ?? 0,
+      }));
+    }
+    const loc =
+      live && text ? text.filter((l) => l.trim()).length : (file?.loc ?? 0);
+    const freshTag = live ? ' (current version: changed since scan)' : '';
 
     if (!wanted) {
       const out = [
-        `# ${path} · outline (${file.loc} lines of code, ${symbols.length} declarations)`,
+        `# ${path} · outline (${loc} lines of code, ${symbols.length} declarations)${freshTag}`,
         ...outline(symbols, text),
       ];
       if (!symbols.length) out.push('No declarations found in this file.');
@@ -523,7 +638,7 @@ export class McpToolsService {
       ].join('\n');
     }
     const sym = matches[0];
-    const header = `# ${sym.qualifiedName} · ${path} ${lines(sym.startLine, sym.endLine)} · ${sym.kind.toLowerCase()}${sym.usedBy ? ` · used by ${sym.usedBy}` : ''}`;
+    const header = `# ${sym.qualifiedName} · ${path} ${lines(sym.startLine, sym.endLine)} · ${sym.kind.toLowerCase()}${sym.usedBy ? ` · used by ${sym.usedBy}` : ''}${freshTag}`;
     if (!text) {
       throw new ToolInputError(
         `Couldn't read ${path} from GitHub right now. Read ${lines(sym.startLine, sym.endLine)} of the file directly.`,
@@ -876,7 +991,12 @@ export class McpToolsService {
         let content: string[] | null = null;
         if (f.status === 'added') content = f.added.map((a) => a.text);
         else if (f.oldPath && fileByPath.has(f.oldPath)) {
-          const base = await this.source(workspaceId, repo, f.oldPath);
+          // The diff is against the agent's HEAD: rebuild on that version.
+          const { lines: base } = await this.liveSource(
+            workspaceId,
+            repo,
+            f.oldPath,
+          );
           content = base ? applyHunks(base, f.patch) : null;
         }
         if (!content) {
@@ -1033,7 +1153,140 @@ export class McpToolsService {
       throw new ToolInputError(
         `${repo.fullName} has no finished scan yet. Run a scan in Synapse first.`,
       );
+    const state = this.state.getStore();
+    if (state && !state.scan) {
+      state.repo = repo;
+      state.scan = scan;
+      await this.checkFreshness(state, repo, scan);
+    }
     return { repo, scan };
+  }
+
+  /**
+   * Compares the scanned commit with the agent's HEAD (or, without one, the
+   * default branch): which files changed since, so they can be read fresh.
+   * If the default branch moved on, a rescan is queued.
+   */
+  private async checkFreshness(
+    state: CallState,
+    repo: RepoWithInstallation,
+    scan: Scan,
+  ): Promise<void> {
+    const scanned = scan.commitSha;
+    if (!repo.installation || !scanned) {
+      state.freshness = { kind: 'unchecked' };
+      return;
+    }
+    const key = `${repo.id}:${scanned}:${state.head ?? 'branch'}`;
+    const hit = this.freshnessCache.get(key);
+    if (hit && Date.now() - hit.at < FRESHNESS_TTL_MS) {
+      state.freshness = hit.value.freshness;
+      state.ref = hit.value.ref;
+      state.changed = new Set(hit.value.changed);
+      return;
+    }
+    const { installationId } = repo.installation;
+    const against = state.head ? ('head' as const) : ('branch' as const);
+    let value: Pick<CallState, 'freshness' | 'ref'> & { changed: string[] };
+    try {
+      const target =
+        state.head ??
+        (await this.github.getBranchHeadSha(
+          installationId,
+          repo.owner,
+          repo.name,
+          repo.defaultBranch,
+        ));
+      const same =
+        scanned.toLowerCase().startsWith(target.toLowerCase()) ||
+        target.toLowerCase().startsWith(scanned.toLowerCase());
+      const diff = same
+        ? null
+        : await this.github.compareCommits(
+            installationId,
+            repo.owner,
+            repo.name,
+            scanned,
+            target,
+          );
+      if (!diff || diff.status === 'identical') {
+        value = {
+          freshness: { kind: 'current', against },
+          ref: null,
+          changed: [],
+        };
+      } else {
+        let rescanQueued = false;
+        if (against === 'branch') {
+          rescanQueued = await this.scans
+            .request(repo.id, ScanTrigger.WEBHOOK)
+            .then(() => true)
+            .catch(() => false);
+        }
+        value = {
+          freshness: {
+            kind: 'behind',
+            against,
+            commits: diff.aheadBy || diff.behindBy,
+            changed: diff.files,
+            rescanQueued,
+          },
+          ref: target,
+          changed: diff.files,
+        };
+      }
+    } catch (error) {
+      if (!(error instanceof GithubApiError)) throw error;
+      value = {
+        freshness:
+          error.status === 404 && against === 'head'
+            ? { kind: 'unknown-head' }
+            : { kind: 'unchecked' },
+        ref: null,
+        changed: [],
+      };
+    }
+    this.freshnessCache.set(key, { at: Date.now(), value });
+    if (this.freshnessCache.size > 500) {
+      const oldest = this.freshnessCache.keys().next().value;
+      if (oldest) this.freshnessCache.delete(oldest);
+    }
+    state.freshness = value.freshness;
+    state.ref = value.ref;
+    state.changed = new Set(value.changed);
+  }
+
+  /**
+   * A file's current lines: read at the agent's HEAD (or the newer branch
+   * head) when it changed since the scan, otherwise at the scanned commit.
+   */
+  private async liveSource(
+    workspaceId: string,
+    repo: RepoWithInstallation,
+    path: string,
+  ): Promise<{ lines: string[] | null; live: boolean }> {
+    const state = this.state.getStore();
+    if (state?.ref && state.changed.has(path) && repo.installation) {
+      try {
+        const lines = await this.explore.textAt(
+          repo.installation.installationId,
+          repo.owner,
+          repo.name,
+          state.ref,
+          path,
+        );
+        return { lines, live: true };
+      } catch (error) {
+        if (!(error instanceof BadGatewayException)) throw error;
+        return { lines: null, live: false };
+      }
+    }
+    return { lines: await this.source(workspaceId, repo, path), live: false };
+  }
+
+  /** Whether `path` changed between the scan and HEAD / the branch head. */
+  private changedSinceScan(path: string): boolean {
+    return this.state.getStore()?.changed.has(path) ?? false;
   }
 
   private async fileStory(
@@ -1142,3 +1395,18 @@ const escapeRegExp = (text: string) =>
 
 const viaLabel = (via: string) =>
   via.startsWith('name matches') ? via : `via ${via}`;
+
+interface LineSpan {
+  startLine: number;
+  endLine: number;
+}
+
+/** Current line ranges of a file's declarations, by qualified name. */
+function locate(path: string, text: string[]): Map<string, LineSpan> {
+  return new Map(
+    parseFile(path, text.join('\n')).symbols.map((s) => [
+      s.qualifiedName,
+      { startLine: s.startLine, endLine: s.endLine },
+    ]),
+  );
+}

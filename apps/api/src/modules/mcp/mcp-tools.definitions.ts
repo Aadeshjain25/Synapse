@@ -14,6 +14,12 @@ const REPOSITORY_ARG = {
 
 const PATH_ARG = { type: 'string', description: 'Repo-relative file path.' };
 
+const HEAD_ARG = {
+  type: 'string',
+  description:
+    'Your current commit (`git rev-parse HEAD`). Synapse then flags files changed since its last scan and reads them at your HEAD.',
+};
+
 /**
  * What the agent sees in tools/list. Descriptions are sent with every
  * request, so they stay short; `instructions` (initialize) says when to use
@@ -34,6 +40,7 @@ export const MCP_TOOLS: McpTool[] = [
             'What you are about to do, in plain words (e.g. "add rate limiting to the refresh token endpoint").',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
         paths: {
           type: 'array',
           items: { type: 'string' },
@@ -58,6 +65,7 @@ export const MCP_TOOLS: McpTool[] = [
             'Function, method or class name, e.g. "refresh" or "AuthController.refresh".',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['path'],
     },
@@ -73,6 +81,7 @@ export const MCP_TOOLS: McpTool[] = [
         path: PATH_ARG,
         line: { type: 'number', description: 'Optional line number.' },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['path'],
     },
@@ -91,6 +100,7 @@ export const MCP_TOOLS: McpTool[] = [
           description: 'Optional function/class/method name in that file.',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['path'],
     },
@@ -165,6 +175,7 @@ export const MCP_TOOLS: McpTool[] = [
             'Unified diff, e.g. the output of `git diff` (or `git diff HEAD`).',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['diff'],
     },
@@ -188,5 +199,5 @@ export const MCP_INSTRUCTIONS = [
   '4. Before writing a helper: find_existing.',
   '5. Before changing or deleting code that looks odd: why.',
   '6. Before you finish: check_change with your `git diff`, then run only the tests it (or tests_for) lists, not the whole suite.',
-  'Line numbers are from the last scan; if the file changed since, re-check before editing.',
+  'Pass `head` (the output of `git rev-parse HEAD`) to Synapse tools: answers then say which files changed since the last scan and quote those at your HEAD. Every answer ends with a line saying how current it is; trust line numbers only when it says "up to date".',
 ].join('\n');
