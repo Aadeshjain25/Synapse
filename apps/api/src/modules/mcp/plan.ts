@@ -632,7 +632,9 @@ export function buildPlan(input: PlanInput): Plan {
     .map((r) => ({ ...r.sym, path: r.path }));
 
   const guardrails: string[] = [];
-  for (const sym of input.symbols.filter((x) => named.has(x.id))) {
+  // Only a rename risks touching a same-named symbol by mistake.
+  const renaming = /\brenam/i.test(input.task);
+  for (const sym of input.symbols.filter((x) => renaming && named.has(x.id))) {
     for (const other of input.symbols) {
       if (other.name !== sym.name || named.has(other.id)) continue;
       guardrails.push(

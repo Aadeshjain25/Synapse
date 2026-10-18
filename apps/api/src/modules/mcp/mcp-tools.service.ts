@@ -439,9 +439,34 @@ export class McpToolsService {
     // API change.
     const appOf = (p: string) => p.split('/').slice(0, 2).join('/');
     const planApps = new Set(plan.files.map((f) => appOf(f.path)));
+    // First choice: an example already in the files being changed that
+    // matches what the task adds (CREDENTIAL_LIMIT next to the refresh
+    // endpoint), so the change copies its own neighbour.
+    const uncoveredSet = new Set(uncovered);
+    const planFileIds = new Map(
+      data.files
+        .filter((f) => plan.files.slice(0, 3).some((pf) => pf.path === f.path))
+        .map((f) => [f.id, f.path]),
+    );
+    const local = data.symbols
+      .filter(
+        (sym) =>
+          planFileIds.has(sym.fileId) &&
+          sym.usedBy > 0 &&
+          sym.kind !== 'CLASS' &&
+          !bodyQuoted.has(sym.qualifiedName),
+      )
+      .map((sym) => ({
+        ...sym,
+        path: planFileIds.get(sym.fileId) ?? '',
+        overlap: tokenize(sym.name).filter((w) => uncoveredSet.has(w)).length,
+      }))
+      .filter((sym) => sym.overlap > 0)
+      .sort((a, b) => b.overlap - a.overlap || b.usedBy - a.usedBy)[0];
     const pattern = settings
       ? undefined
-      : (
+      : (local ??
+        (
           await this.patternCandidates(
             uncovered.length ? uncovered.join(' ') : task,
             data,
@@ -462,7 +487,7 @@ export class McpToolsService {
               !bodyQuoted.has(h.qualifiedName) &&
               h.score >= 3 &&
               (!planApps.size || planApps.has(appOf(h.path))),
-          );
+          ));
     if (pattern) {
       const text = await this.source(workspaceId, repo, pattern.path);
       out.push(
