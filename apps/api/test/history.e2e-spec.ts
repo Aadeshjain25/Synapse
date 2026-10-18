@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 
 import { PrismaService } from '../src/core/database/prisma.service';
+import { JOB_QUEUE, type JobQueue } from '../src/core/jobs/jobs.types';
 import type { AuthResponseDto } from '../src/modules/auth/dto/auth-response.dto';
 import { GithubApiService } from '../src/modules/github/github-api.service';
 import { HistorySyncService } from '../src/modules/history/history-sync.service';
@@ -276,6 +277,38 @@ describe('History sync (e2e)', () => {
       .syncRepository(repositoryId);
     expect(result?.pulls).toBe(0);
     expect(calls).toHaveLength(1); // just the PR list
+  });
+
+  it('first sync: the PR bot reviews the newest open pull request', async () => {
+    await prisma.pullRequest.create({
+      data: {
+        repositoryId,
+        number: 9,
+        title: 'Work in progress',
+        state: 'OPEN',
+        githubCreatedAt: new Date(),
+      },
+    });
+    await prisma.repository.update({
+      where: { id: repositoryId },
+      data: { historySyncedAt: null },
+    });
+    const enqueue = jest.spyOn(app.get<JobQueue>(JOB_QUEUE), 'enqueue');
+    await app.get(HistorySyncService).syncRepository(repositoryId);
+    expect(enqueue).toHaveBeenCalledWith(
+      'pr-review',
+      { repositoryId, number: 9 },
+      { singletonKey: `${repositoryId}:9` },
+    );
+    // Later syncs don't review again.
+    enqueue.mockClear();
+    await app.get(HistorySyncService).syncRepository(repositoryId);
+    expect(enqueue).not.toHaveBeenCalledWith(
+      'pr-review',
+      expect.anything(),
+      expect.anything(),
+    );
+    await prisma.pullRequest.deleteMany({ where: { repositoryId, number: 9 } });
   });
 
   it('GET history returns status and counts to members', async () => {

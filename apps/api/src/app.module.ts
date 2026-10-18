@@ -18,6 +18,7 @@ import { HealthModule } from './modules/health/health.module';
 import { HistoryModule } from './modules/history/history.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { OAuthModule } from './modules/oauth/oauth.module';
+import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { PrBotModule } from './modules/pr-bot/pr-bot.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { ScansModule } from './modules/scans/scans.module';
@@ -48,6 +49,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     PrBotModule,
     McpModule,
     OAuthModule,
+    OnboardingModule,
     HealthModule,
     WaitlistModule,
   ],

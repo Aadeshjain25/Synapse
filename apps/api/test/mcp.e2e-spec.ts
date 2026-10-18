@@ -730,6 +730,20 @@ describe('MCP server (e2e)', () => {
       if (queued) await prisma.scan.delete({ where: { id: queued.id } });
     });
 
+    it('onboarding: scanned repo and a used agent token count as done', async () => {
+      const res = await http()
+        .get(`/api/v1/workspaces/${users.owner.ws}/onboarding`)
+        .set({ Authorization: `Bearer ${users.owner.jwt}` })
+        .expect(200);
+      expect(res.body).toEqual({
+        repositories: 1,
+        scanned: 0, // the mini scan doesn't stamp lastScannedAt
+        historySynced: 0,
+        latestReview: null,
+        aiConnected: true,
+      });
+    });
+
     it('list_repositories and helpful errors', async () => {
       expect((await call('list_repositories', {})).text).toContain('acme/shop');
       const missing = await call('why', { path: 'src/nope.ts' });

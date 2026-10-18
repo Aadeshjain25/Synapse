@@ -92,6 +92,29 @@ export class HistorySyncService implements OnApplicationBootstrap {
   }
 
   /**
+   * First run: right after a repository's history is mined for the first
+   * time, the PR bot reviews its newest open pull request, so a new team sees
+   * Synapse on real work within minutes instead of waiting for the next PR.
+   */
+  private async firstReview(repo: {
+    id: string;
+    prBotEnabled: boolean;
+  }): Promise<void> {
+    if (!repo.prBotEnabled) return;
+    const latest = await this.prisma.pullRequest.findFirst({
+      where: { repositoryId: repo.id, state: PullRequestState.OPEN },
+      orderBy: { githubCreatedAt: 'desc' },
+      select: { number: true },
+    });
+    if (!latest) return;
+    await this.jobs.enqueue(
+      'pr-review',
+      { repositoryId: repo.id, number: latest.number },
+      { singletonKey: `${repo.id}:${latest.number}` },
+    );
+  }
+
+  /**
    * @param full ignore the watermark and re-read every PR (manual "Sync
    * history"): refreshes candidate decisions when extraction rules improve.
    */
@@ -138,6 +161,7 @@ export class HistorySyncService implements OnApplicationBootstrap {
       this.logger.log(
         `history ${repo.fullName}: ${result.pulls} PRs, ${result.decisions} new decisions`,
       );
+      if (!repo.historySyncedAt) await this.firstReview(repo);
       return result;
     } catch (error) {
       await this.prisma.repository.update({
