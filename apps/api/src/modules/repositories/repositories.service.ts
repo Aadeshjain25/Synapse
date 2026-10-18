@@ -11,6 +11,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { CreateRepositoryDto } from './dto/create-repository.dto';
 import { ListRepositoriesQueryDto } from './dto/list-repositories-query.dto';
 import { UpdateRepositoryDto } from './dto/update-repository.dto';
+import { PlansService } from '../plans/plans.service';
 
 export interface PaginatedRepositories {
   data: Repository[];
@@ -24,12 +25,16 @@ export interface PaginatedRepositories {
  */
 @Injectable()
 export class RepositoriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly plans: PlansService,
+  ) {}
 
   async create(
     workspaceId: string,
     dto: CreateRepositoryDto,
   ): Promise<Repository> {
+    await this.plans.assertRepositories(workspaceId, 1);
     try {
       return await this.prisma.repository.create({
         data: {
@@ -105,6 +110,7 @@ export class RepositoriesService {
     dto: UpdateRepositoryDto,
   ): Promise<Repository> {
     const existing = await this.findOne(workspaceId, id);
+    if (dto.prBotEnabled === true) await this.plans.assertPrBot(workspaceId);
     const owner = dto.owner ?? existing.owner;
     const name = dto.name ?? existing.name;
 

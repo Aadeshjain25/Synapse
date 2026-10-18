@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import { INVITATION_TTL_MS, InvitationsService } from './invitations.service';
+import { PlansService } from '../plans/plans.service';
 
 const NOW = new Date('2026-10-12T10:00:00Z');
 const sha256 = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -72,6 +73,7 @@ describe('InvitationsService', () => {
     service = new InvitationsService(
       prisma as unknown as PrismaService,
       config,
+      { assertSeat: jest.fn() } as unknown as PlansService,
     );
   });
   afterEach(() => jest.useRealTimers());

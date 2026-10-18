@@ -1,0 +1,186 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Check } from "lucide-react";
+
+import { LandingBackdrop } from "@/components/landing/backdrop";
+import { SiteFooter } from "@/components/landing/site-footer";
+import { SiteHeader } from "@/components/landing/site-header";
+import { surface } from "@/components/landing/surface";
+import { Button } from "@/components/ui/button";
+import { formatInr, PLANS, upgradeMailto, type PlanCard } from "@/lib/plans";
+import { SITE } from "@/lib/site";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = {
+  title: "Pricing",
+  description:
+    "Free for one developer. Team and Growth plans for teams shipping with AI agents. Every new workspace starts with a 14-day Team trial.",
+};
+
+const FAQ = [
+  {
+    q: "What's a brief?",
+    a: "One plan_change call: when your AI agent (Claude Code, Claude, Cursor) starts a task, Synapse tells it which files and lines to touch, the pattern to follow, the decisions not to break and the tests to run. Other Synapse tools, like why, don't count.",
+  },
+  {
+    q: "What happens when the briefs run out?",
+    a: "Nothing breaks. Your agent is told the month's briefs are used up and carries on the usual way, searching the repository itself. Briefs reset on the 1st of every month.",
+  },
+  {
+    q: "How does the trial work?",
+    a: "Every new workspace gets Team for 14 days, no card needed. When it ends, the workspace moves to Free and keeps its data. Upgrade any time to keep Team.",
+  },
+  {
+    q: "How do I pay?",
+    a: "Prices are monthly, in rupees, excluding GST. Online payment is coming soon; until then, email us and we'll switch your plan the same day and send an invoice.",
+  },
+  {
+    q: "Is my code used to train AI?",
+    a: "Never. The GitHub App is read-only apart from the optional PR comment, every workspace is isolated, and you can delete everything at any time.",
+  },
+];
+
+function Tier({ plan }: { plan: PlanCard }) {
+  const featured = plan.id === "TEAM";
+  const cta =
+    plan.id === "FREE"
+      ? { label: "Get early access", href: "/#access" }
+      : plan.id === "TEAM"
+        ? { label: "Start 14-day trial", href: "/#access" }
+        : { label: "Talk to us", href: upgradeMailto("GROWTH") };
+  return (
+    <div
+      className={cn(
+        surface,
+        "flex flex-col gap-6 p-7",
+        featured &&
+          "border-brand/50 bg-brand/[0.06] shadow-[0_0_60px_-20px_rgba(139,92,246,0.55)] hover:border-brand/70",
+      )}
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-xl font-semibold tracking-tight">
+            {plan.name}
+          </h2>
+          {featured && (
+            <span className="rounded-full border border-brand/40 bg-brand/15 px-2.5 py-0.5 font-mono text-[11px] tracking-wide text-brand">
+              MOST TEAMS
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">{plan.blurb}</p>
+      </div>
+      <div className="flex items-baseline gap-2">
+        <span className="font-display text-4xl font-semibold tracking-tight">
+          {plan.priceInr === 0 ? "₹0" : formatInr(plan.priceInr)}
+        </span>
+        <span className="text-sm text-muted-foreground">
+          {plan.priceInr === 0 ? "forever" : `/ month · ${plan.usd}`}
+        </span>
+      </div>
+      <ul className="flex flex-1 flex-col gap-2.5 text-sm">
+        {plan.features.map((f) => (
+          <li key={f} className="flex gap-2.5">
+            <Check className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+            <span>{f}</span>
+          </li>
+        ))}
+      </ul>
+      <Button
+        asChild
+        variant={featured ? "default" : "outline"}
+        className="h-10"
+      >
+        {cta.href.startsWith("mailto:") ? (
+          <a href={cta.href}>{cta.label}</a>
+        ) : (
+          <Link href={cta.href}>{cta.label}</Link>
+        )}
+      </Button>
+    </div>
+  );
+}
+
+export default function PricingPage() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="relative isolate">
+        <LandingBackdrop />
+        <section className="mx-auto flex max-w-6xl flex-col gap-14 px-6 pt-20 pb-24">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <p className="font-mono text-[12.5px] tracking-[0.14em] text-brand">
+              PRICING
+            </p>
+            <h1 className="max-w-3xl font-display text-[40px] leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-[56px]">
+              Pay for the team,{" "}
+              <span className="accent-serif">not the tokens.</span>
+            </h1>
+            <p className="max-w-xl text-[15px] text-muted-foreground">
+              Start free. Every new workspace gets the Team plan for 14 days, no
+              card needed. In our benchmarks, agents with a Synapse brief used
+              about a third fewer tokens.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            {PLANS.map((p) => (
+              <Tier key={p.id} plan={p} />
+            ))}
+          </div>
+
+          <div
+            className={cn(
+              surface,
+              "flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center",
+            )}
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="font-semibold">
+                Design partners: 3 months of Team, free
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                For early teams who&apos;ll tell us what works and what
+                doesn&apos;t. A short call a month, that&apos;s it.
+              </p>
+            </div>
+            <Button asChild variant="outline" className="shrink-0">
+              <a
+                href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent("Synapse design partner")}`}
+              >
+                Become a design partner
+              </a>
+            </Button>
+          </div>
+
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+            <h2 className="font-display text-2xl font-semibold tracking-tight">
+              Questions
+            </h2>
+            <dl className="flex flex-col divide-y divide-white/[0.06] border-y border-white/[0.06]">
+              {FAQ.map(({ q, a }) => (
+                <div key={q} className="flex flex-col gap-2 py-5">
+                  <dt className="font-medium">{q}</dt>
+                  <dd className="text-[15px] leading-relaxed text-muted-foreground">
+                    {a}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-sm text-muted-foreground">
+              Prices exclude GST. See our{" "}
+              <Link
+                href="/terms"
+                className="text-foreground underline underline-offset-4"
+              >
+                Terms
+              </Link>{" "}
+              for billing details.
+            </p>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

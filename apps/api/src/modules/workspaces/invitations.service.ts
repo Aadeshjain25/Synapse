@@ -17,6 +17,7 @@ import type {
   CreateInvitationDto,
   InvitationDto,
 } from './dto/workspace.dto';
+import { PlansService } from '../plans/plans.service';
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -27,6 +28,7 @@ export class InvitationsService {
   constructor(
     private readonly prisma: PrismaService,
     configService: ConfigService,
+    private readonly plans: PlansService,
   ) {
     this.webUrl = configService.getOrThrow<AppConfig>('app').webUrl;
   }
@@ -47,6 +49,7 @@ export class InvitationsService {
         'This person is already a member of the workspace.',
       );
     }
+    await this.plans.assertSeat(actor.workspaceId);
 
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
@@ -135,6 +138,9 @@ export class InvitationsService {
         'This invitation was sent to a different email address.',
       );
     }
+
+    // The invitation already holds a seat; only check members already in.
+    await this.plans.assertSeat(invitation.workspaceId, false);
 
     return this.prisma.$transaction(async (tx) => {
       // Conditional update: a double-click or replay can only accept once.
