@@ -1,6 +1,7 @@
 import { ScanStatus } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
+import type { GithubApiService } from '../github/github-api.service';
 import type { JobQueue } from '../../core/jobs/jobs.types';
 import { ScanError, type ScanStep } from './pipeline/scan-context';
 import { ScanRunnerService } from './scan-runner.service';
@@ -22,14 +23,16 @@ describe('ScanRunnerService', () => {
     sourceFile: { deleteMany: jest.fn() },
     $transaction: jest.fn(),
   };
-  const scans = { enqueue: jest.fn() };
+  const scans = { enqueue: jest.fn(), request: jest.fn() };
   const jobs = { enabled: true, enqueue: jest.fn(), process: jest.fn() };
   const steps: ScanStep[] = [];
+  const github = { getBranchHeadSha: jest.fn() };
   const runner = new ScanRunnerService(
     prisma as unknown as PrismaService,
     scans as unknown as ScansService,
     jobs as unknown as JobQueue,
     steps,
+    github as unknown as GithubApiService,
   );
 
   beforeEach(() => {
@@ -90,6 +93,47 @@ describe('ScanRunnerService', () => {
         }) as unknown,
       }),
     );
+  });
+
+  it('scans again when the branch moved on during the scan', async () => {
+    const repository = {
+      id: 'r-1',
+      owner: 'acme',
+      name: 'shop',
+      defaultBranch: 'main',
+      installation: { installationId: '42' },
+    };
+    prisma.scan.findUniqueOrThrow.mockResolvedValue({
+      id: 's-1',
+      commitSha: null,
+      repository,
+    });
+    steps.push({
+      name: 'fetch',
+      run: (ctx) => {
+        ctx.commitSha = 'a'.repeat(40);
+        return Promise.resolve();
+      },
+    });
+
+    github.getBranchHeadSha.mockResolvedValue('b'.repeat(40));
+    await runner.run('s-1');
+    expect(github.getBranchHeadSha).toHaveBeenCalledWith(
+      '42',
+      'acme',
+      'shop',
+      'main',
+    );
+    expect(scans.request).toHaveBeenCalledWith('r-1', 'WEBHOOK');
+
+    scans.request.mockClear();
+    github.getBranchHeadSha.mockResolvedValue('a'.repeat(40));
+    await runner.run('s-1');
+    expect(scans.request).not.toHaveBeenCalled();
+
+    github.getBranchHeadSha.mockRejectedValue(new Error('GitHub down'));
+    await expect(runner.run('s-1')).resolves.toBeUndefined();
+    expect(scans.request).not.toHaveBeenCalled();
   });
 
   it('queues the first history sync after a repository is scanned for the first time', async () => {
@@ -171,6 +215,7 @@ describe('ScanRunnerService', () => {
       scans as unknown as ScansService,
       { ...jobs, enabled: false } as unknown as JobQueue,
       steps,
+      github as unknown as GithubApiService,
     );
     await disabled.onApplicationBootstrap();
     expect(jobs.process).not.toHaveBeenCalled();

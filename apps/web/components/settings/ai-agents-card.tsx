@@ -2,7 +2,15 @@
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Copy, KeyRound, Loader2, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Check,
+  Copy,
+  KeyRound,
+  Link2,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -21,12 +29,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   apiTokenKeys,
   apiTokensApi,
+  claudeAppSteps,
   claudeCodeCommand,
   cursorConfig,
+  hookSettings,
+  hookSetup,
   mcpUrl,
   type CreatedApiToken,
 } from "@/lib/api-tokens";
 import { errorMessage } from "@/lib/errors";
+import { oauthApi } from "@/lib/oauth";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -82,9 +94,71 @@ const TOOLS = [
   ["check_change", "checks the git diff before the agent finishes"],
 ] as const;
 
-type Client = "claude" | "cursor";
+type Client = "claude" | "cursor" | "app" | "hook";
+
+const CLIENTS = [
+  ["claude", "Claude Code"],
+  ["cursor", "Cursor"],
+  ["app", "Claude app (sign in)"],
+  ["hook", "Auto brief (hook)"],
+] as const;
 
 const noop = () => () => {};
+
+/** Apps connected with "Sign in with Synapse" (Claude.ai, Cowork…). */
+function ConnectedApps({ workspaceId }: { workspaceId: string }) {
+  const queryClient = useQueryClient();
+  const key = ["connected-apps", workspaceId] as const;
+  const apps = useQuery({
+    queryKey: key,
+    queryFn: () => oauthApi.connectedApps(workspaceId),
+  });
+  const disconnect = useMutation({
+    mutationFn: (id: string) => oauthApi.disconnect(workspaceId, id),
+    onSuccess: async () => {
+      toast.success("Disconnected. The app loses access right away.");
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  if (!apps.data?.length) return null;
+  return (
+    <div className="flex flex-col gap-3 border-t pt-4">
+      <h3 className="flex items-center gap-2 text-sm font-medium">
+        <Link2 className="size-4 text-muted-foreground" aria-hidden />
+        Connected apps
+      </h3>
+      <ul className="divide-y rounded-lg border">
+        {apps.data.map((a) => (
+          <li
+            key={a.id}
+            className="flex items-center gap-3 px-3 py-2.5 text-sm"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{a.client}</span>
+              <span className="text-xs text-muted-foreground">
+                connected {relativeTime(a.createdAt)} ·{" "}
+                {a.lastUsedAt
+                  ? `last used ${relativeTime(a.lastUsedAt)}`
+                  : "never used"}
+              </span>
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 shrink-0"
+              aria-label={`Disconnect ${a.client}`}
+              disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate(a.id)}
+            >
+              <Trash2 aria-hidden />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * Personal tokens for AI agents and the copy-paste setup for Claude Code and
@@ -97,6 +171,7 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
   const [client, setClient] = useState<Client>("claude");
   // The origin is only known in the browser; render a relative URL on the server.
   const url = useSyncExternalStore(noop, mcpUrl, () => "/api/v1/mcp");
+  const origin = url.replace(/\/api\/v1\/mcp$/, "");
 
   const tokens = useQuery({
     queryKey: apiTokenKeys.list(workspaceId),
@@ -161,13 +236,8 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
       </ul>
 
       <div className="flex flex-col gap-3">
-        <div className="flex gap-1 rounded-lg border bg-background/40 p-1 text-xs w-fit">
-          {(
-            [
-              ["claude", "Claude Code"],
-              ["cursor", "Cursor"],
-            ] as const
-          ).map(([value, label]) => (
+        <div className="flex w-fit flex-wrap gap-1 rounded-lg border bg-background/40 p-1 text-xs">
+          {CLIENTS.map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -184,16 +254,47 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
             </button>
           ))}
         </div>
-        {client === "claude" ? (
-          <CopyBlock
-            label="Run in your project folder"
-            text={claudeCodeCommand(url, placeholder)}
-          />
-        ) : (
+        {client === "claude" && (
+          <>
+            <CopyBlock
+              label="Sign in with Synapse (no token): run in your project folder, then /mcp → Authenticate"
+              text={`claude mcp add --transport http synapse ${url}`}
+            />
+            <CopyBlock
+              label="Or with a personal token"
+              text={claudeCodeCommand(url, placeholder)}
+            />
+          </>
+        )}
+        {client === "cursor" && (
           <CopyBlock
             label="Add to .cursor/mcp.json (project) or ~/.cursor/mcp.json"
             text={cursorConfig(url, placeholder)}
           />
+        )}
+        {client === "app" && (
+          <CopyBlock
+            label="Claude.ai, Claude Desktop and Cowork"
+            text={claudeAppSteps(url)}
+          />
+        )}
+        {client === "hook" && (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Claude Code only: before each coding prompt, the Synapse brief is
+              added automatically, so Claude starts with the right files,
+              callers and tests instead of searching. Add the MCP server too
+              (Claude Code tab) for check_change and the other tools.
+            </p>
+            <CopyBlock
+              label="1 · Download the hook and set your token"
+              text={hookSetup(origin, placeholder)}
+            />
+            <CopyBlock
+              label="2 · Add to .claude/settings.json"
+              text={hookSettings()}
+            />
+          </>
         )}
         <p className="text-xs text-muted-foreground">
           Create a token below; the setup is filled in with it, ready to copy.
@@ -266,6 +367,8 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
           </ul>
         )}
       </div>
+
+      <ConnectedApps workspaceId={workspaceId} />
 
       <Dialog
         open={!!created}

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import {
   BadGatewayException,
   Injectable,
@@ -6,6 +8,7 @@ import {
 import {
   FindingType,
   RepositoryStatus,
+  ScanTrigger,
   type GithubInstallation,
   type Repository,
   type Scan,
@@ -18,6 +21,7 @@ import { overlaps } from '../pr-bot/pr-analysis';
 import { isTestPath } from '../scans/pipeline/cleanup/paths';
 import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ExploreService } from '../explore/explore.service';
+import { GithubApiError, GithubApiService } from '../github/github-api.service';
 import { ScansService } from '../scans/scans.service';
 import {
   keyLines,
@@ -29,18 +33,49 @@ import {
 } from './code';
 import { CommitHistoryService, formatCommit } from './commit-history.service';
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
+import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
-import { buildPlan, findSymbols, testsFor, type PlanSymbol } from './plan';
+import {
+  buildPlan,
+  expandKeywords,
+  findSymbols,
+  rerankPatterns,
+  testsFor,
+  tokenize,
+  type PlanSymbol,
+} from './plan';
 
 type RepoWithInstallation = Repository & {
   installation: GithubInstallation | null;
 };
 
+/** Per-call state: the scan an answer came from and how current it is. */
+interface CallState {
+  /** The agent's commit (`git rev-parse HEAD`), when it passed one. */
+  head?: string;
+  repo?: RepoWithInstallation;
+  scan?: Scan;
+  freshness?: Freshness;
+  /** Files changed between the scan and HEAD (or the default branch). */
+  changed: Set<string>;
+  /** Commit to read changed files at, so quoted code is current. */
+  ref: string | null;
+}
+
+/** Freshness checks are cached briefly: one GitHub call per minute at most. */
+const FRESHNESS_TTL_MS = 60_000;
+const HEAD_SHA = /^[0-9a-f]{7,40}$/i;
+
 /** Files whose code plan_change quotes (signature + key lines). */
 const PLAN_CODE_FILES = 4;
 const PLAN_CODE_SYMBOLS = 2;
+/** plan_change quotes whole functions up to this size, this many lines in total. */
+const BRIEF_BODY_MAX = 30;
+const BRIEF_BODY_LINES = 90;
 /** Caller files whose lines blast_radius quotes. */
 const BLAST_CODE_FILES = 10;
+/** Unconfirmed decision links longer than this read as "PR edited the file". */
+const BROAD_DECISION_LINES = 40;
 /** check_change limits: diff size, files parsed for duplicate/loop checks. */
 const MAX_DIFF_BYTES = 400_000;
 const CHECK_PARSE_FILES = 20;
@@ -67,9 +102,47 @@ export class McpToolsService {
     private readonly scans: ScansService,
     private readonly explore: ExploreService,
     private readonly commits: CommitHistoryService,
+    private readonly github: GithubApiService,
   ) {}
 
+  private readonly state = new AsyncLocalStorage<CallState>();
+  private readonly freshnessCache = new Map<
+    string,
+    {
+      at: number;
+      value: Pick<CallState, 'freshness' | 'ref'> & { changed: string[] };
+    }
+  >();
+
+  /**
+   * Runs one tool. Every answer that came from a scan ends with a line saying
+   * which scan, how old, and whether the code moved on since.
+   */
   async call(
+    workspaceId: string,
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const head = str(args.head);
+    if (head && !HEAD_SHA.test(head))
+      throw new ToolInputError(
+        '"head" should be a commit SHA, e.g. the output of `git rev-parse HEAD`.',
+      );
+    const state: CallState = { head, changed: new Set(), ref: null };
+    const text = await this.state.run(state, () =>
+      this.dispatch(workspaceId, name, args),
+    );
+    if (!state.scan || !state.repo || !state.freshness) return text;
+    return `${text}\n\n${freshnessNote({
+      sha: state.scan.commitSha,
+      branch: state.scan.branch ?? state.repo.defaultBranch,
+      scannedAt: state.scan.finishedAt,
+      now: new Date(),
+      freshness: state.freshness,
+    })}`;
+  }
+
+  private dispatch(
     workspaceId: string,
     name: string,
     args: Record<string, unknown>,
@@ -173,38 +246,107 @@ export class McpToolsService {
 
     // Quote the signature and the lines that mention the task for the top
     // files, so the agent can plan without opening them.
-    const code = new Map<string, string[] | null>();
+    const code = new Map<
+      string,
+      { lines: string[] | null; live: boolean; at: Map<string, LineSpan> }
+    >();
     await Promise.all(
-      plan.files
-        .slice(0, PLAN_CODE_FILES)
-        .map(async (f) =>
-          code.set(f.path, await this.source(workspaceId, repo, f.path)),
-        ),
+      plan.files.slice(0, PLAN_CODE_FILES).map(async (f) => {
+        const { lines: text, live } = await this.liveSource(
+          workspaceId,
+          repo,
+          f.path,
+        );
+        code.set(f.path, {
+          lines: text,
+          live,
+          at: live && text ? locate(f.path, text) : new Map<string, LineSpan>(),
+        });
+      }),
     );
+
+    // The functions most likely to change, in full (within a budget), with
+    // their callers: what the agent would otherwise open files to find.
+    let bodyBudget = BRIEF_BODY_LINES;
+    const quotedIds: string[] = [];
+    for (const f of plan.files.slice(0, PLAN_CODE_FILES))
+      for (const sym of f.symbols.slice(0, PLAN_CODE_SYMBOLS))
+        if (sym.kind !== 'CLASS') quotedIds.push(sym.id);
+    const callerRows = quotedIds.length
+      ? await this.prisma.symbolEdge.findMany({
+          where: { toSymbolId: { in: quotedIds } },
+          select: {
+            toSymbolId: true,
+            line: true,
+            fromSymbol: {
+              select: { startLine: true, file: { select: { path: true } } },
+            },
+          },
+          take: 500,
+        })
+      : [];
 
     out.push('## Files to touch (most relevant first)');
     plan.files.forEach((f, i) => {
+      const quoted = code.get(f.path);
+      const changed = this.changedSinceScan(f.path);
       out.push(
-        `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]`,
+        `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]${changed ? (quoted?.live ? '  (changed since scan: lines below are current)' : '  (changed since scan: re-check lines)') : ''}`,
       );
-      const text = code.get(f.path);
-      f.symbols.forEach((sym, k) => {
+      const text = quoted?.lines ?? null;
+      f.symbols.forEach((scanned, k) => {
+        const span = quoted?.live
+          ? quoted.at.get(scanned.qualifiedName)
+          : undefined;
+        if (quoted?.live && !span) {
+          out.push(`   - ${scanned.qualifiedName} (no longer in this file)`);
+          return;
+        }
+        const sym = span ? { ...scanned, ...span } : scanned;
         out.push(
           `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)} (${sym.kind.toLowerCase()}${sym.usedBy ? `, used by ${sym.usedBy}` : ''})`,
         );
         if (!text || k >= PLAN_CODE_SYMBOLS) return;
-        out.push(
-          `       ${sym.startLine}: ${signatureOf(text, sym.startLine)}`,
-        );
+        const size = sym.endLine - sym.startLine + 1;
         // A class's body is its members, already listed on their own.
-        if (sym.kind === 'CLASS') return;
-        for (const key of keyLines(
-          text,
-          sym.startLine,
-          sym.endLine,
-          plan.keywords,
-        ))
-          out.push(`       ${key.line}: ${key.text}`);
+        if (
+          sym.kind !== 'CLASS' &&
+          size <= BRIEF_BODY_MAX &&
+          size <= bodyBudget
+        ) {
+          bodyBudget -= size;
+          out.push(
+            numbered(text, sym.startLine, sym.endLine)
+              .split('\n')
+              .map((l) => `       ${l}`)
+              .join('\n'),
+          );
+        } else {
+          out.push(
+            `       ${sym.startLine}: ${signatureOf(text, sym.startLine)}`,
+          );
+          if (sym.kind !== 'CLASS')
+            for (const key of keyLines(
+              text,
+              sym.startLine,
+              sym.endLine,
+              plan.keywords,
+            ))
+              out.push(`       ${key.line}: ${key.text}`);
+        }
+        const callers = callerRows
+          .filter(
+            (e) =>
+              e.toSymbolId === scanned.id && e.fromSymbol.file.path !== f.path,
+          )
+          .map(
+            (e) =>
+              `${e.fromSymbol.file.path}:${e.line ?? e.fromSymbol.startLine}`,
+          );
+        if (callers.length)
+          out.push(
+            `       callers (update them if the signature changes): ${callers.slice(0, 4).join(', ')}${callers.length > 4 ? ` +${callers.length - 4} more` : ''}`,
+          );
       });
       for (const d of f.decisions) {
         out.push(
@@ -228,9 +370,41 @@ export class McpToolsService {
       plan.guardrails.forEach((g) => out.push(`- ${g}`));
       out.push('');
     }
-    if (plan.tests.length) {
-      out.push('## Tests to run');
-      plan.tests.forEach((t) => out.push(`- ${t}`));
+    // How the codebase already does this kind of thing, so the change
+    // follows the house pattern on the first try.
+    const quotedNames = new Set(
+      plan.files.flatMap((f) => f.symbols.map((x) => x.qualifiedName)),
+    );
+    const pattern = (await this.patternCandidates(task, data)).find(
+      (h) => h.usedBy > 0 && !quotedNames.has(h.qualifiedName) && h.score >= 3,
+    );
+    if (pattern) {
+      const text = await this.source(workspaceId, repo, pattern.path);
+      out.push(
+        `## Existing pattern to follow: ${pattern.qualifiedName} (${pattern.path}, used by ${pattern.usedBy})`,
+      );
+      if (text) {
+        const end = Math.min(pattern.endLine, pattern.startLine + 11);
+        out.push(numbered(text, pattern.startLine, end));
+        if (end < pattern.endLine) out.push('…');
+      }
+      out.push('');
+    }
+
+    const tests = testsFor(
+      plan.files.map((f) => f.path),
+      data.files.map((f) => f.path),
+      data.importers,
+    );
+    const allTests = [
+      ...new Set([...plan.tests, ...tests.direct]),
+      ...tests.indirect
+        .slice(0, 3)
+        .map((t) => `${t.path} (${viaLabel(t.via)})`),
+    ];
+    if (allTests.length) {
+      out.push('## Tests to run (only these)');
+      allTests.forEach((t) => out.push(`- ${t}`));
       out.push('');
     }
     out.push('## Suggested steps (small, safe changes)');
@@ -238,9 +412,9 @@ export class McpToolsService {
       out.push(`${i + 1}. ${s.title}: ${s.files.join(', ')}`),
     );
     out.push(
-      `${plan.steps.length + 1}. Run the tests above; check callers of anything whose signature changed (use blast_radius).`,
+      `${plan.steps.length + 1}. Update the callers listed above if a signature changed, then run only the tests above.`,
       '',
-      'Need more of a function? read_code with its name returns just that function. Line numbers are from the last scan.',
+      "This brief is complete for starting the task: don't search for or re-read code it quotes until you edit that file. Use other Synapse tools only for something it doesn't cover (why for an odd line, check_change with your diff before finishing).",
     );
     return out.join('\n');
   }
@@ -265,26 +439,36 @@ export class McpToolsService {
           `Line ${line} is in ${at.qualifiedName} (${lines(at.startLine, at.endLine)}, used by ${at.usedBy}).`,
         );
     }
-    const covers = (d: (typeof story.decisions)[number]) =>
+    type Decision = (typeof story.decisions)[number];
+    // A link spanning most of a file usually means "this PR edited the file",
+    // not "this is why these lines exist": report those separately.
+    const broad = (d: Decision) =>
+      d.status !== 'CONFIRMED' &&
+      !!d.startLine &&
+      (d.endLine ?? d.startLine) - d.startLine + 1 > BROAD_DECISION_LINES;
+    const covers = (d: Decision) =>
       !!line &&
       !!d.startLine &&
       d.startLine <= line &&
       (d.endLine ?? d.startLine) >= line;
-    const decisions = [...story.decisions].sort(
-      (a, b) => Number(covers(b)) - Number(covers(a)),
-    );
-    const atLine = line ? decisions.filter(covers) : decisions;
+    const focused = story.decisions.filter((d) => !broad(d));
+    const wide = story.decisions.filter(broad);
+    const atLine = line ? focused.filter(covers) : focused;
+    const elsewhere = line ? focused.filter((d) => !covers(d)) : [];
 
     // Commit messages explain code that never went through a PR.
     const commitLines: string[] = [];
     if (repo.installation && scan.commitSha && (line || !atLine.length)) {
       const { installationId } = repo.installation;
       if (line) {
+        const fresh = this.state.getStore();
         const commit = await this.commits.blameLine(
           installationId,
           repo.owner,
           repo.name,
-          scan.commitSha,
+          fresh?.ref && this.changedSinceScan(path)
+            ? fresh.ref
+            : scan.commitSha,
           path,
           line,
         );
@@ -309,14 +493,10 @@ export class McpToolsService {
       }
     }
 
-    if (decisions.length) {
-      out.push(
-        '',
-        line && !atLine.length
-          ? `## Decisions elsewhere in this file (none cover line ${line})`
-          : '## Decisions',
-      );
-      for (const d of decisions.slice(0, 6)) {
+    const pushDecisions = (title: string, list: Decision[]) => {
+      if (!list.length) return;
+      out.push('', title);
+      for (const d of list.slice(0, 6)) {
         out.push(
           `- ${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}${d.pullRequest ? ` · PR #${d.pullRequest}` : ''}${d.status === 'CONFIRMED' ? ' · confirmed' : ''}`,
         );
@@ -324,7 +504,26 @@ export class McpToolsService {
           out.push(`  ${d.rationale.replace(/\s+/g, ' ').slice(0, 400)}`);
         if (d.url) out.push(`  ${d.url}`);
       }
-    } else {
+    };
+    pushDecisions('## Decisions', atLine);
+    if (commitLines.length) out.push('', ...commitLines);
+    pushDecisions(
+      line
+        ? `## Decisions elsewhere in this file (not line ${line})`
+        : '## Decisions',
+      elsewhere,
+    );
+    if (wide.length) {
+      out.push(
+        '',
+        '## PRs that changed most of this file (not specific to any line)',
+      );
+      for (const d of wide.slice(0, 4))
+        out.push(
+          `- ${d.pullRequest ? `PR #${d.pullRequest} ` : ''}${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}`,
+        );
+    }
+    if (!focused.length && !commitLines.length) {
       const words = story.pullRequests.filter((p) => p.excerpt).slice(0, 3);
       if (words.length) {
         out.push(
@@ -333,14 +532,13 @@ export class McpToolsService {
         );
         for (const pr of words)
           out.push(`- PR #${pr.number} ${pr.title}: ${pr.excerpt}`);
-      } else if (!commitLines.length) {
+      } else if (!wide.length) {
         out.push(
           '',
           'No recorded decisions, PRs or commit messages for this file. Treat odd-looking code as intentional until you can confirm otherwise.',
         );
       }
     }
-    if (commitLines.length) out.push('', ...commitLines);
     if (story.owners.length) {
       out.push(
         '',
@@ -389,8 +587,12 @@ export class McpToolsService {
     ];
     for (const g of groups) {
       out.push(`- ${g.path}`);
+      const moved = this.changedSinceScan(g.path);
+      if (moved) out.push('  (changed since scan: re-check these lines)');
       for (const c of g.calls.slice(0, 10)) {
-        const text = lineAt(callerCode.get(g.path) ?? null, c.line);
+        const text = moved
+          ? ''
+          : lineAt(callerCode.get(g.path) ?? null, c.line);
         out.push(
           `  - L${c.line} in ${c.symbol} → ${c.target}${text ? `: ${text}` : ''}`,
         );
@@ -444,16 +646,44 @@ export class McpToolsService {
       where: { scanId_path: { scanId: scan.id, path } },
       select: { id: true, loc: true },
     });
-    if (!file)
+    const changed = this.changedSinceScan(path);
+    if (!file && !(changed && CODE_FILE.test(path)))
       throw new ToolInputError(
         `${path} isn't in the latest scan (only TypeScript/JavaScript files are mapped). Check the path, or use find_existing.`,
       );
-    const symbols = await this.fileSymbols(file.id);
-    const text = await this.source(workspaceId, repo, path);
+    const scanned = file ? await this.fileSymbols(file.id) : [];
+    const { lines: text, live } = await this.liveSource(
+      workspaceId,
+      repo,
+      path,
+    );
+    if (!file && !text)
+      throw new ToolInputError(
+        `${path} changed since the last scan and couldn't be read from GitHub right now. Read it directly.`,
+      );
+    // Changed since the scan: parse the current version so line ranges are
+    // right; usage counts still come from the scan.
+    let symbols = scanned;
+    if (live && text) {
+      const usage = new Map(scanned.map((s) => [s.qualifiedName, s.usedBy]));
+      symbols = parseFile(path, text.join('\n')).symbols.map((s) => ({
+        id: s.qualifiedName,
+        name: s.name,
+        qualifiedName: s.qualifiedName,
+        kind: s.kind,
+        startLine: s.startLine,
+        endLine: s.endLine,
+        exported: s.exported,
+        usedBy: usage.get(s.qualifiedName) ?? 0,
+      }));
+    }
+    const loc =
+      live && text ? text.filter((l) => l.trim()).length : (file?.loc ?? 0);
+    const freshTag = live ? ' (current version: changed since scan)' : '';
 
     if (!wanted) {
       const out = [
-        `# ${path} · outline (${file.loc} lines of code, ${symbols.length} declarations)`,
+        `# ${path} · outline (${loc} lines of code, ${symbols.length} declarations)${freshTag}`,
         ...outline(symbols, text),
       ];
       if (!symbols.length) out.push('No declarations found in this file.');
@@ -492,7 +722,7 @@ export class McpToolsService {
       ].join('\n');
     }
     const sym = matches[0];
-    const header = `# ${sym.qualifiedName} · ${path} ${lines(sym.startLine, sym.endLine)} · ${sym.kind.toLowerCase()}${sym.usedBy ? ` · used by ${sym.usedBy}` : ''}`;
+    const header = `# ${sym.qualifiedName} · ${path} ${lines(sym.startLine, sym.endLine)} · ${sym.kind.toLowerCase()}${sym.usedBy ? ` · used by ${sym.usedBy}` : ''}${freshTag}`;
     if (!text) {
       throw new ToolInputError(
         `Couldn't read ${path} from GitHub right now. Read ${lines(sym.startLine, sym.endLine)} of the file directly.`,
@@ -561,7 +791,9 @@ export class McpToolsService {
     }
     if (found.indirect.length) {
       out.push('', 'Indirect (test code that uses it):');
-      found.indirect.forEach((t) => out.push(`- ${t.path}  (via ${t.via})`));
+      found.indirect.forEach((t) =>
+        out.push(`- ${t.path}  (${viaLabel(t.via)})`),
+      );
     }
     const all = [...found.direct, ...found.indirect.map((t) => t.path)];
     out.push('', 'Run only these, grouped by package:');
@@ -596,13 +828,58 @@ export class McpToolsService {
     if (!query) throw new ToolInputError('"query" is required.');
     const { repo, scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
-    const pathById = new Map(data.files.map((f) => [f.id, f.path]));
-    const hits = findSymbols(query, data.symbols, pathById, 8);
+    const hits = await this.patternCandidates(query, data);
     // An example people actually use beats an unused one.
     const best = hits.find((h) => h.usedBy > 0) ?? hits[0];
     if (!best)
       return `No existing code in ${repo.fullName} matches "${query}". There's no house pattern to follow; keep it simple and put it next to related code.`;
+    return this.renderPattern(workspaceId, repo, query, best, hits);
+  }
 
+  /** Existing code that does what `query` describes, best example first. */
+  private async patternCandidates(
+    query: string,
+    data: Awaited<ReturnType<McpToolsService['graph']>>,
+  ) {
+    const pathById = new Map(data.files.map((f) => [f.id, f.path]));
+    // The query's own words, plus synonyms (rate → throttle, …) at a discount.
+    const direct = findSymbols(query, data.symbols, pathById, 20);
+    const viaSynonyms = findSymbols(
+      expandKeywords(tokenize(query)).join(' '),
+      data.symbols,
+      pathById,
+      20,
+    ).map((h) => ({ ...h, score: h.score * 0.7 }));
+    const byId = new Map<string, (typeof direct)[number]>();
+    for (const h of [...direct, ...viaSynonyms]) {
+      const seen = byId.get(h.id);
+      if (!seen || seen.score < h.score) byId.set(h.id, h);
+    }
+    const candidates = [...byId.values()];
+    const callerEdges = await this.prisma.symbolEdge.findMany({
+      where: { toSymbolId: { in: candidates.map((c) => c.id) } },
+      select: {
+        toSymbolId: true,
+        fromSymbol: { select: { file: { select: { path: true } } } },
+      },
+      take: 2000,
+    });
+    const callers = new Map<string, string[]>();
+    for (const e of callerEdges) {
+      const list = callers.get(e.toSymbolId) ?? [];
+      list.push(e.fromSymbol.file.path);
+      callers.set(e.toSymbolId, list);
+    }
+    return rerankPatterns(query, candidates, callers).slice(0, 8);
+  }
+
+  private async renderPattern(
+    workspaceId: string,
+    repo: RepoWithInstallation,
+    query: string,
+    best: Awaited<ReturnType<McpToolsService['patternCandidates']>>[number],
+    hits: Awaited<ReturnType<McpToolsService['patternCandidates']>>,
+  ): Promise<string> {
     const out = [
       `# How ${repo.fullName} does "${query}"`,
       `Best example: ${best.qualifiedName} (${best.kind.toLowerCase()}, used by ${best.usedBy}) in ${best.path}`,
@@ -815,7 +1092,12 @@ export class McpToolsService {
         let content: string[] | null = null;
         if (f.status === 'added') content = f.added.map((a) => a.text);
         else if (f.oldPath && fileByPath.has(f.oldPath)) {
-          const base = await this.source(workspaceId, repo, f.oldPath);
+          // The diff is against the agent's HEAD: rebuild on that version.
+          const { lines: base } = await this.liveSource(
+            workspaceId,
+            repo,
+            f.oldPath,
+          );
           content = base ? applyHunks(base, f.patch) : null;
         }
         if (!content) {
@@ -878,7 +1160,7 @@ export class McpToolsService {
       tests.forEach((t) => out.push(`- ${t}`));
       found.indirect
         .slice(0, 8)
-        .forEach((t) => out.push(`- ${t.path} (via ${t.via})`));
+        .forEach((t) => out.push(`- ${t.path} (${viaLabel(t.via)})`));
     } else {
       out.push('', 'No tests cover these files; consider adding one.');
     }
@@ -972,7 +1254,140 @@ export class McpToolsService {
       throw new ToolInputError(
         `${repo.fullName} has no finished scan yet. Run a scan in Synapse first.`,
       );
+    const state = this.state.getStore();
+    if (state && !state.scan) {
+      state.repo = repo;
+      state.scan = scan;
+      await this.checkFreshness(state, repo, scan);
+    }
     return { repo, scan };
+  }
+
+  /**
+   * Compares the scanned commit with the agent's HEAD (or, without one, the
+   * default branch): which files changed since, so they can be read fresh.
+   * If the default branch moved on, a rescan is queued.
+   */
+  private async checkFreshness(
+    state: CallState,
+    repo: RepoWithInstallation,
+    scan: Scan,
+  ): Promise<void> {
+    const scanned = scan.commitSha;
+    if (!repo.installation || !scanned) {
+      state.freshness = { kind: 'unchecked' };
+      return;
+    }
+    const key = `${repo.id}:${scanned}:${state.head ?? 'branch'}`;
+    const hit = this.freshnessCache.get(key);
+    if (hit && Date.now() - hit.at < FRESHNESS_TTL_MS) {
+      state.freshness = hit.value.freshness;
+      state.ref = hit.value.ref;
+      state.changed = new Set(hit.value.changed);
+      return;
+    }
+    const { installationId } = repo.installation;
+    const against = state.head ? ('head' as const) : ('branch' as const);
+    let value: Pick<CallState, 'freshness' | 'ref'> & { changed: string[] };
+    try {
+      const target =
+        state.head ??
+        (await this.github.getBranchHeadSha(
+          installationId,
+          repo.owner,
+          repo.name,
+          repo.defaultBranch,
+        ));
+      const same =
+        scanned.toLowerCase().startsWith(target.toLowerCase()) ||
+        target.toLowerCase().startsWith(scanned.toLowerCase());
+      const diff = same
+        ? null
+        : await this.github.compareCommits(
+            installationId,
+            repo.owner,
+            repo.name,
+            scanned,
+            target,
+          );
+      if (!diff || diff.status === 'identical') {
+        value = {
+          freshness: { kind: 'current', against },
+          ref: null,
+          changed: [],
+        };
+      } else {
+        let rescanQueued = false;
+        if (against === 'branch') {
+          rescanQueued = await this.scans
+            .request(repo.id, ScanTrigger.WEBHOOK)
+            .then(() => true)
+            .catch(() => false);
+        }
+        value = {
+          freshness: {
+            kind: 'behind',
+            against,
+            commits: diff.aheadBy || diff.behindBy,
+            changed: diff.files,
+            rescanQueued,
+          },
+          ref: target,
+          changed: diff.files,
+        };
+      }
+    } catch (error) {
+      if (!(error instanceof GithubApiError)) throw error;
+      value = {
+        freshness:
+          error.status === 404 && against === 'head'
+            ? { kind: 'unknown-head' }
+            : { kind: 'unchecked' },
+        ref: null,
+        changed: [],
+      };
+    }
+    this.freshnessCache.set(key, { at: Date.now(), value });
+    if (this.freshnessCache.size > 500) {
+      const oldest = this.freshnessCache.keys().next().value;
+      if (oldest) this.freshnessCache.delete(oldest);
+    }
+    state.freshness = value.freshness;
+    state.ref = value.ref;
+    state.changed = new Set(value.changed);
+  }
+
+  /**
+   * A file's current lines: read at the agent's HEAD (or the newer branch
+   * head) when it changed since the scan, otherwise at the scanned commit.
+   */
+  private async liveSource(
+    workspaceId: string,
+    repo: RepoWithInstallation,
+    path: string,
+  ): Promise<{ lines: string[] | null; live: boolean }> {
+    const state = this.state.getStore();
+    if (state?.ref && state.changed.has(path) && repo.installation) {
+      try {
+        const lines = await this.explore.textAt(
+          repo.installation.installationId,
+          repo.owner,
+          repo.name,
+          state.ref,
+          path,
+        );
+        return { lines, live: true };
+      } catch (error) {
+        if (!(error instanceof BadGatewayException)) throw error;
+        return { lines: null, live: false };
+      }
+    }
+    return { lines: await this.source(workspaceId, repo, path), live: false };
+  }
+
+  /** Whether `path` changed between the scan and HEAD / the branch head. */
+  private changedSinceScan(path: string): boolean {
+    return this.state.getStore()?.changed.has(path) ?? false;
   }
 
   private async fileStory(
@@ -1078,3 +1493,21 @@ function groupByPackage(paths: string[]): Map<string, string[]> {
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const viaLabel = (via: string) =>
+  via.startsWith('name matches') ? via : `via ${via}`;
+
+interface LineSpan {
+  startLine: number;
+  endLine: number;
+}
+
+/** Current line ranges of a file's declarations, by qualified name. */
+function locate(path: string, text: string[]): Map<string, LineSpan> {
+  return new Map(
+    parseFile(path, text.join('\n')).symbols.map((s) => [
+      s.qualifiedName,
+      { startLine: s.startLine, endLine: s.endLine },
+    ]),
+  );
+}

@@ -139,6 +139,43 @@ export class GithubApiService {
   }
 
   /**
+   * What changed between two commits: how far apart they are and which files
+   * differ (GitHub caps the list at 300). 404 when `head` isn't on GitHub,
+   * e.g. a local commit that hasn't been pushed.
+   */
+  async compareCommits(
+    installationId: string,
+    owner: string,
+    repo: string,
+    base: string,
+    head: string,
+  ): Promise<{
+    status: string;
+    aheadBy: number;
+    behindBy: number;
+    files: string[];
+  }> {
+    const token = await this.getInstallationToken(installationId);
+    const result = await this.request<{
+      status: string;
+      ahead_by: number;
+      behind_by: number;
+      files?: { filename: string; previous_filename?: string }[];
+    }>(
+      `/repos/${enc(owner)}/${enc(repo)}/compare/${enc(base)}...${enc(head)}?per_page=300`,
+      token,
+    );
+    return {
+      status: result.status,
+      aheadBy: result.ahead_by,
+      behindBy: result.behind_by,
+      files: (result.files ?? []).flatMap((f) =>
+        f.previous_filename ? [f.filename, f.previous_filename] : [f.filename],
+      ),
+    };
+  }
+
+  /**
    * The repository at `ref` as a gzipped tarball stream. GitHub redirects to
    * codeload.github.com with a short-lived signed URL; fetch follows it and
    * drops our Authorization header on the way (it isn't needed there).

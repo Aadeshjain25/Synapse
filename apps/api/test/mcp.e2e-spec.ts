@@ -5,7 +5,11 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 
 import { PrismaService } from '../src/core/database/prisma.service';
-import { GithubApiService } from '../src/modules/github/github-api.service';
+import {
+  GithubApiError,
+  GithubApiService,
+} from '../src/modules/github/github-api.service';
+import { McpToolsService } from '../src/modules/mcp/mcp-tools.service';
 import type { AuthResponseDto } from '../src/modules/auth/dto/auth-response.dto';
 import type {
   ApiTokenDto,
@@ -58,6 +62,21 @@ describe('MCP server (e2e)', () => {
     };
   };
 
+  /** The agent's HEAD: two commits after the scan, token.service.ts edited. */
+  const HEAD = 'e'.repeat(40);
+  const atHead: Record<string, string> = {
+    'src/auth/token.service.ts': [
+      '// Tokens are hashed before they are stored.',
+      'export class TokenService {',
+      '  rotateRefreshToken(id: string) {',
+      '    return this.hashToken(id);',
+      '  }',
+      '  hashToken(value: string, pepper = "") {',
+      '    return (pepper + value).split("").reverse().join("");',
+      '  }',
+      '}',
+    ].join('\n'),
+  };
   const sources: Record<string, string> = {
     'src/auth/token.service.ts': [
       'export class TokenService {',
@@ -140,9 +159,11 @@ describe('MCP server (e2e)', () => {
     jest
       .spyOn(github, 'getForInstallation')
       .mockImplementation((_id: string, path: string) => {
-        const file = /\/contents\/(.+)\?ref=/.exec(path);
+        const file = /\/contents\/(.+)\?ref=(\w+)/.exec(path);
         if (file) {
-          const text = sources[decodeURIComponent(file[1])];
+          const name = decodeURIComponent(file[1]);
+          const text =
+            file[2] === HEAD ? (atHead[name] ?? sources[name]) : sources[name];
           return Promise.resolve({
             encoding: 'base64',
             content: Buffer.from(text ?? '').toString('base64'),
@@ -171,6 +192,20 @@ describe('MCP server (e2e)', () => {
         }
         return Promise.reject(new Error(`unexpected GitHub call ${path}`));
       });
+    jest.spyOn(github, 'getBranchHeadSha').mockResolvedValue('c'.repeat(40));
+    jest
+      .spyOn(github, 'compareCommits')
+      .mockImplementation(
+        (_id: string, _o: string, _r: string, _base: string, head: string) =>
+          head === HEAD
+            ? Promise.resolve({
+                status: 'ahead',
+                aheadBy: 2,
+                behindBy: 0,
+                files: ['src/auth/token.service.ts'],
+              })
+            : Promise.reject(new GithubApiError(404, 'No commit found')),
+      );
     jest.spyOn(github, 'graphqlForInstallation').mockResolvedValue({
       repository: {
         object: {
@@ -227,6 +262,34 @@ describe('MCP server (e2e)', () => {
             path: 'src/auth/token.service.ts',
             startLine: 2,
             endLine: 4,
+          },
+        },
+      },
+    });
+    // A PR that edited most of the file: not the reason for any one line.
+    const broadPr = await prisma.pullRequest.create({
+      data: {
+        repositoryId: repository.id,
+        number: 36,
+        title: 'MCP server for Claude Code and Cursor',
+        state: 'MERGED',
+        authorLogin: 'riya',
+        githubCreatedAt: new Date('2026-04-01'),
+        mergedAt: new Date('2026-04-02'),
+      },
+    });
+    await prisma.decision.create({
+      data: {
+        repositoryId: repository.id,
+        pullRequestId: broadPr.id,
+        source: 'PULL_REQUEST',
+        status: 'CANDIDATE',
+        summary: 'MCP server for Claude Code and Cursor',
+        links: {
+          create: {
+            path: 'src/auth/token.service.ts',
+            startLine: 1,
+            endLine: 60,
           },
         },
       },
@@ -377,9 +440,14 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('1. src/auth/auth.controller.ts  ← entry point');
       expect(text).toMatch(/2\. src\/auth\/token\.service\.ts/);
       expect(text).toContain('TokenService.rotateRefreshToken L2–4');
-      // Signature and key lines quoted, so the agent needn't open the file.
-      expect(text).toContain('2: rotateRefreshToken(id: string)');
-      expect(text).toContain('3: return this.hashToken(id);');
+      // Key functions in full, with callers, so the agent needn't open files.
+      expect(text).toContain('2  rotateRefreshToken(id: string) {');
+      expect(text).toContain('3    return this.hashToken(id);');
+      expect(text).toContain(
+        'callers (update them if the signature changes): src/auth/auth.controller.ts:5',
+      );
+      expect(text).toContain('## Tests to run (only these)');
+      expect(text).toContain('This brief is complete for starting the task');
       expect(text).toContain(
         'why: "Rotate refresh tokens on every use" L2–4 (PR #12) [confirmed]',
       );
@@ -389,6 +457,7 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('- src/auth/token.service.spec.ts');
       expect(text).toContain('## Suggested steps');
       expect(text).not.toContain('src/billing/invoice.ts');
+      expect(text).not.toContain('MCP server');
     });
 
     it('why: the decision behind a line, the function there, who knows it', async () => {
@@ -408,6 +477,12 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('Who knows this code: riya (1 PRs)');
       // git blame: the commit message behind the line, trailers dropped.
       expect(text).toContain('## Commit that last changed line 3');
+      expect(text).toContain(
+        '## PRs that changed most of this file (not specific to any line)\n- PR #36 MCP server for Claude Code and Cursor (L1–60)',
+      );
+      expect(text.indexOf('MCP server')).toBeGreaterThan(
+        text.indexOf('## PRs that changed most'),
+      );
       expect(text).toContain(
         '- ddddddd 2026-01-10 riya: Reverse tokens before hashing',
       );
@@ -440,7 +515,7 @@ describe('MCP server (e2e)', () => {
         path: 'src/auth/token.service.ts',
         symbol: 'hashToken',
       });
-      expect(fn.text).toBe(
+      expect(fn.text.split('\n\nSynapse scan')[0]).toBe(
         [
           '# TokenService.hashToken · src/auth/token.service.ts L5–7 · method · used by 1',
           '5  hashToken(value: string) {',
@@ -580,6 +655,93 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain(
         "Couldn't apply the diff to the scanned version of src/auth/token.service.ts",
       );
+    });
+
+    it('every answer says which scan it came from and that it is current', async () => {
+      const { text } = await call('find_existing', { query: 'hash token' });
+      expect(text).toMatch(
+        /\n\nSynapse scan ccccccc of main, (just now|\d+ min ago) · up to date with main\.$/,
+      );
+    });
+
+    it('with `head`: flags files changed since the scan and reads them at HEAD', async () => {
+      const outline = await call('read_code', {
+        path: 'src/auth/token.service.ts',
+        head: HEAD,
+      });
+      expect(outline.text).toContain('(current version: changed since scan)');
+      expect(outline.text).toContain(
+        'L6-8  hashToken(value: string, pepper = "")',
+      );
+      expect(outline.text).not.toContain('legacyRotate');
+      expect(outline.text).toContain('⚠ Synapse scan ccccccc of main, ');
+      expect(outline.text).toContain(
+        'is 2 commits behind your HEAD. Changed since: src/auth/token.service.ts.',
+      );
+
+      const fn = await call('read_code', {
+        path: 'src/auth/token.service.ts',
+        symbol: 'hashToken',
+        head: HEAD,
+      });
+      expect(fn.text).toContain('6  hashToken(value: string, pepper = "") {');
+
+      // plan_change quotes the current lines of a changed file.
+      const plan = await call('plan_change', {
+        task: 'Add rate limiting to the refresh token endpoint',
+        head: HEAD,
+      });
+      expect(plan.text).toContain(
+        'src/auth/token.service.ts  [token, refresh; imported by 2]  (changed since scan: lines below are current)',
+      );
+      expect(plan.text).toContain('TokenService.rotateRefreshToken L3–5');
+      expect(plan.text).toContain('3  rotateRefreshToken(id: string) {');
+      expect(plan.text).toContain(
+        'TokenService.legacyRotate (no longer in this file)',
+      );
+    });
+
+    it('with an unpushed `head`: says local changes are not visible', async () => {
+      const { text } = await call('why', {
+        path: 'src/billing/invoice.ts',
+        head: 'f'.repeat(40),
+      });
+      expect(text).toContain("Your HEAD isn't on GitHub yet (not pushed)");
+      const bad = await call('why', {
+        path: 'src/billing/invoice.ts',
+        head: 'main',
+      });
+      expect(bad.isError).toBe(true);
+      expect(bad.text).toContain('"head" should be a commit SHA');
+    });
+
+    it('when the default branch moved on: says so and queues a rescan', async () => {
+      const github = app.get(GithubApiService);
+      // Freshness checks are cached for a minute; start this one fresh.
+      app.get(McpToolsService)['freshnessCache'].clear();
+      jest.spyOn(github, 'getBranchHeadSha').mockResolvedValueOnce(HEAD);
+      const { text } = await call('find_existing', { query: 'hash token' });
+      expect(text).toContain('is 2 commits behind main.');
+      expect(text).toContain('A rescan is queued.');
+      const queued = await prisma.scan.findFirst({
+        where: { repositoryId: repository.id, status: 'QUEUED' },
+      });
+      expect(queued).not.toBeNull();
+      if (queued) await prisma.scan.delete({ where: { id: queued.id } });
+    });
+
+    it('onboarding: scanned repo and a used agent token count as done', async () => {
+      const res = await http()
+        .get(`/api/v1/workspaces/${users.owner.ws}/onboarding`)
+        .set({ Authorization: `Bearer ${users.owner.jwt}` })
+        .expect(200);
+      expect(res.body).toEqual({
+        repositories: 1,
+        scanned: 0, // the mini scan doesn't stamp lastScannedAt
+        historySynced: 0,
+        latestReview: null,
+        aiConnected: true,
+      });
     });
 
     it('list_repositories and helpful errors', async () => {

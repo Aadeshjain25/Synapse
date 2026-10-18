@@ -27,6 +27,7 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { EmptyState } from "@/components/app/empty-state";
+import { GettingStarted } from "@/components/app/getting-started";
 import { PageHeader } from "@/components/app/page-header";
 import { ConnectGithubButton } from "@/components/workspace/connect-github-button";
 import { ConnectRepositoriesDialog } from "@/components/workspace/connect-repositories-dialog";
@@ -311,6 +312,8 @@ function RepositoriesView() {
         description="The code Synapse maps for this workspace. Every push keeps the map fresh."
         actions={installations.isSuccess ? headerActions : undefined}
       />
+
+      <GettingStarted workspaceId={workspaceId} />
 
       <Suspense>
         <GithubNotice />

@@ -13,6 +13,7 @@ import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 
 import { Public } from '../auth/decorators/public.decorator';
+import { OAuthService, OAUTH_ACCESS_PREFIX } from '../oauth/oauth.service';
 import { ApiTokensService } from './api-tokens.service';
 import { MCP_INSTRUCTIONS, MCP_TOOLS } from './mcp-tools.definitions';
 import { McpToolsService, ToolInputError } from './mcp-tools.service';
@@ -62,6 +63,7 @@ export class McpController {
   constructor(
     private readonly tokens: ApiTokensService,
     private readonly tools: McpToolsService,
+    private readonly oauth: OAuthService,
   ) {}
 
   @Post()
@@ -73,19 +75,24 @@ export class McpController {
     @Res() res: Response,
   ): Promise<void> {
     const token = /^Bearer\s+(.+)$/i.exec(authorization ?? '')?.[1]?.trim();
-    const owner = await this.tokens.resolve(token);
+    // A personal token (syn_…) or an OAuth access token (Sign in with Synapse).
+    const owner = token?.startsWith(OAUTH_ACCESS_PREFIX)
+      ? await this.oauth.resolveAccess(token)
+      : await this.tokens.resolve(token);
     if (!owner) {
+      // RFC 9728: point clients at the protected resource metadata so they
+      // can start "Sign in with Synapse".
       res
         .status(401)
         .set(
           'WWW-Authenticate',
-          'Bearer realm="synapse", error="invalid_token", error_description="Create a token in Synapse Settings, AI agents"',
+          `Bearer resource_metadata="${this.oauth.resourceMetadataUrl}"${token ? ', error="invalid_token"' : ''}, scope="synapse:read"`,
         )
         .json(
           rpcError(
             null,
             -32001,
-            'Missing or invalid Synapse token. Create one in Synapse → Settings → AI agents.',
+            'Missing or invalid Synapse token. Connect with "Sign in with Synapse", or create a token in Synapse → Settings → AI agents.',
           ),
         );
       return;

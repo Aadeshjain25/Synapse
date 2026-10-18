@@ -45,3 +45,12 @@ The checks on added code (duplicates, calls in loops, unused exports) moved from
   - `repo_map`.
   - `show_pattern`: an example with its usage, and no match.
   - `check_change`: changed signature with an outside caller, confirmed decision, duplicate of `sumTotals`, `findUnique` in a loop, unused new export, tests, bad input, and a diff that doesn't match the scan.
+
+## PR 17 · Fixes from the first real Claude Code run
+
+Using the tools on our own repository showed four problems. All four are fixed:
+
+- **`why` blamed an unrelated PR.** PR #36 (MCP) was linked to `token.service.ts` L1–60 because it edited most of the file. Unconfirmed links longer than 40 lines now appear under "PRs that changed most of this file (not specific to any line)", after the decisions and the commit for the line. `plan_change` ignores them.
+- **`plan_change` listed 8 files**, because many files mention "token". Files scoring under 40% of the best match are now dropped. When some files match two or more of the task's words, a file matching only one now stays only if it imports one of those files. The entry point must be on the list or reach the best match within two imports, so an unrelated controller is never promoted.
+- **`show_pattern` picked `HISTORY_LIMITS`** (a page cap) for "rate limit an endpoint". It now also searches synonyms at a discount (rate → throttle, endpoint → controller). Examples used from controllers or routes rank higher for endpoint questions, so `CREDENTIAL_LIMIT` wins.
+- **End-to-end tests were missed** (`check_change` said "No tests cover these files"). Tests that call routes over HTTP don't import the code. Now `test/auth.e2e-spec.ts` is matched to files under `…/auth/` by name, unless the name is generic like `app` or `utils`.

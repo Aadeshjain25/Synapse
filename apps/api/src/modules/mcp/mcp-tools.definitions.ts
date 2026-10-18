@@ -4,6 +4,14 @@ export interface McpTool {
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** MCP tool annotations; Claude's connector directory requires them. */
+  annotations?: {
+    title: string;
+    readOnlyHint: boolean;
+    destructiveHint: boolean;
+    idempotentHint: boolean;
+    openWorldHint: boolean;
+  };
 }
 
 const REPOSITORY_ARG = {
@@ -14,17 +22,23 @@ const REPOSITORY_ARG = {
 
 const PATH_ARG = { type: 'string', description: 'Repo-relative file path.' };
 
+const HEAD_ARG = {
+  type: 'string',
+  description:
+    'Your current commit (`git rev-parse HEAD`). Synapse then flags files changed since its last scan and reads them at your HEAD.',
+};
+
 /**
  * What the agent sees in tools/list. Descriptions are sent with every
  * request, so they stay short; `instructions` (initialize) says when to use
  * each one.
  */
-export const MCP_TOOLS: McpTool[] = [
+const TOOLS: McpTool[] = [
   {
     name: 'plan_change',
     title: 'Plan a code change',
     description:
-      'Call BEFORE writing code for a task. Returns the files, functions and line ranges to change (with their signatures and key lines), code to reuse, decisions not to break, tests to run and small steps. From the code graph, not guesses.',
+      'Call ONCE at the start of a coding task. A complete brief: files and line ranges to change, the key functions in full with their callers, the existing pattern to follow, decisions not to break and the only tests to run. From the code graph, not guesses.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -34,6 +48,7 @@ export const MCP_TOOLS: McpTool[] = [
             'What you are about to do, in plain words (e.g. "add rate limiting to the refresh token endpoint").',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
         paths: {
           type: 'array',
           items: { type: 'string' },
@@ -58,6 +73,7 @@ export const MCP_TOOLS: McpTool[] = [
             'Function, method or class name, e.g. "refresh" or "AuthController.refresh".',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['path'],
     },
@@ -73,6 +89,7 @@ export const MCP_TOOLS: McpTool[] = [
         path: PATH_ARG,
         line: { type: 'number', description: 'Optional line number.' },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['path'],
     },
@@ -91,6 +108,7 @@ export const MCP_TOOLS: McpTool[] = [
           description: 'Optional function/class/method name in that file.',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['path'],
     },
@@ -165,6 +183,7 @@ export const MCP_TOOLS: McpTool[] = [
             'Unified diff, e.g. the output of `git diff` (or `git diff HEAD`).',
         },
         repository: REPOSITORY_ARG,
+        head: HEAD_ARG,
       },
       required: ['diff'],
     },
@@ -178,15 +197,24 @@ export const MCP_TOOLS: McpTool[] = [
   },
 ];
 
+/** Every Synapse tool only reads: none writes, deletes or calls out. */
+export const MCP_TOOLS: McpTool[] = TOOLS.map((tool) => ({
+  ...tool,
+  annotations: {
+    title: tool.title,
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+}));
+
 /** Sent once per session in `initialize`; tells the agent when to use what. */
 export const MCP_INSTRUCTIONS = [
-  "Synapse is this team's memory of the codebase (code graph + PR and commit history). Use it to work faster and with fewer tokens:",
-  '0. New to this repository: call repo_map once instead of exploring folders.',
-  '1. Starting a task: call plan_change first. To follow how the codebase already does something, show_pattern.',
-  "2. Looking at code: use read_code (one function by name, or a file's outline) instead of opening whole files. Open a full file only right before you edit it.",
-  '3. Before changing a signature or deleting code: blast_radius (it shows each calling line, so you rarely need to open the callers).',
-  '4. Before writing a helper: find_existing.',
-  '5. Before changing or deleting code that looks odd: why.',
-  '6. Before you finish: check_change with your `git diff`, then run only the tests it (or tests_for) lists, not the whole suite.',
-  'Line numbers are from the last scan; if the file changed since, re-check before editing.',
+  "Synapse is this team's memory of the codebase (code graph + PR and commit history). Use it to get a change right the first time:",
+  '1. At the start of a coding task, call plan_change ONCE with the task and `head` (the output of `git rev-parse HEAD`). It returns the files to change with the key functions in full, their callers, the existing pattern to follow, decisions not to break and the only tests to run.',
+  "2. Trust that brief: don't grep for or re-read code it already quotes; open a file only when you're about to edit it.",
+  "3. Call other Synapse tools only for something the brief doesn't cover: why (before changing code that looks odd), blast_radius (a signature not covered), read_code (one more function), repo_map (only when asked about the overall structure).",
+  '4. Before you finish, call check_change with your `git diff` and `head`, then run only the tests it lists.',
+  'Each answer ends with a line saying how current it is; if it says files changed since the scan, re-check line numbers in those files before editing.',
 ].join('\n');

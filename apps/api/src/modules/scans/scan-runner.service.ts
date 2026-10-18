@@ -4,10 +4,11 @@ import {
   Logger,
   OnApplicationBootstrap,
 } from '@nestjs/common';
-import { Prisma, ScanStatus } from '@prisma/client';
+import { Prisma, ScanStatus, ScanTrigger } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
+import { GithubApiService } from '../github/github-api.service';
 import {
   SCAN_STEPS,
   ScanError,
@@ -35,6 +36,7 @@ export class ScanRunnerService implements OnApplicationBootstrap {
     private readonly scans: ScansService,
     @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
     @Inject(SCAN_STEPS) private readonly steps: ScanStep[],
+    private readonly github: GithubApiService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -99,6 +101,7 @@ export class ScanRunnerService implements OnApplicationBootstrap {
         );
       }
       await this.pruneOldGraphs(repository.id);
+      await this.catchUp(scan.repository, context.commitSha ?? scan.commitSha);
     } catch (error) {
       const message =
         error instanceof ScanError
@@ -119,6 +122,42 @@ export class ScanRunnerService implements OnApplicationBootstrap {
       // Don't leave a half-written graph behind.
       await this.purgeGraph([scanId]).catch((purgeError: unknown) =>
         this.logger.warn(`scan ${scanId}: purge failed: ${String(purgeError)}`),
+      );
+    }
+  }
+
+  /**
+   * Pushes that land while a scan runs are folded into it (one scan at a
+   * time per repository). If the branch moved on meanwhile, scan again so
+   * answers catch up with the latest push instead of waiting for the next.
+   */
+  private async catchUp(
+    repository: {
+      id: string;
+      owner: string;
+      name: string;
+      defaultBranch: string;
+      installation: { installationId: string } | null;
+    },
+    scanned: string | null,
+  ): Promise<void> {
+    if (!repository.installation || !scanned) return;
+    try {
+      const head = await this.github.getBranchHeadSha(
+        repository.installation.installationId,
+        repository.owner,
+        repository.name,
+        repository.defaultBranch,
+      );
+      if (head !== scanned) {
+        this.logger.log(
+          `repo ${repository.id}: ${repository.defaultBranch} moved to ${head.slice(0, 7)} during the scan; scanning again`,
+        );
+        await this.scans.request(repository.id, ScanTrigger.WEBHOOK);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `repo ${repository.id}: catch-up check failed: ${String(error)}`,
       );
     }
   }

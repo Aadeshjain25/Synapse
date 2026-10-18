@@ -165,6 +165,8 @@ model User {
   scansRequested      Scan[]
   decisionsConfirmed  Decision[]            @relation("DecisionConfirmedBy")
   apiTokens           ApiToken[]
+  oauthCodes          OAuthCode[]
+  oauthGrants         OAuthGrant[]
 
   @@map("users")
 }
@@ -227,6 +229,8 @@ model Workspace {
   installations GithubInstallation[]
   repositories  Repository[]
   apiTokens     ApiToken[]
+  oauthCodes    OAuthCode[]
+  oauthGrants   OAuthGrant[]
 
   @@map("workspaces")
 }
@@ -743,4 +747,61 @@ model ApiToken {
 
   @@index([workspaceId, userId])
   @@map("api_tokens")
+}
+
+/// An OAuth client that registered itself (RFC 7591), e.g. Claude.
+model OAuthClient {
+  id           String   @id
+  name         String
+  redirectUris String[] @map("redirect_uris")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  codes  OAuthCode[]
+  grants OAuthGrant[]
+
+  @@map("oauth_clients")
+}
+
+/// A one-time authorization code (10 minutes, PKCE S256). Only its hash is stored.
+model OAuthCode {
+  codeHash      String    @id @map("code_hash") @db.VarChar(64)
+  clientId      String    @map("client_id")
+  userId        String    @map("user_id") @db.Uuid
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  redirectUri   String    @map("redirect_uri")
+  codeChallenge String    @map("code_challenge")
+  scope         String?
+  expiresAt     DateTime  @map("expires_at")
+  usedAt        DateTime? @map("used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  client    OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_codes")
+}
+
+/// One connected app (e.g. Claude) for one user in one workspace: a short-lived
+/// access token and a rotating refresh token. Only hashes are stored.
+model OAuthGrant {
+  id               String    @id @default(uuid()) @db.Uuid
+  clientId         String    @map("client_id")
+  userId           String    @map("user_id") @db.Uuid
+  workspaceId      String    @map("workspace_id") @db.Uuid
+  scope            String?
+  accessHash       String    @unique @map("access_hash") @db.VarChar(64)
+  accessExpiresAt  DateTime  @map("access_expires_at")
+  refreshHash      String    @unique @map("refresh_hash") @db.VarChar(64)
+  refreshExpiresAt DateTime  @map("refresh_expires_at")
+  lastUsedAt       DateTime? @map("last_used_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  client    OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId])
+  @@map("oauth_grants")
 }

@@ -92,6 +92,8 @@ export interface PlannedFile {
   symbols: PlanSymbol[];
   decisions: PlanDecision[];
   dependents: number;
+  /** How many of the task's own words the file matches. */
+  coverage: number;
   deadCode: string[];
 }
 
@@ -148,8 +150,23 @@ const SYNONYMS: Record<string, string[]> = {
   test: ['spec'],
 };
 
+/** Keep files scoring at least this share of the best match… */
+const RELATIVE_CUTOFF = 0.4;
+/** …but always the top few. */
+const MIN_FILES = 2;
+/** Unconfirmed decision links longer than this mean "a PR edited the file". */
+const BROAD_LINES = 40;
+export const isBroad = (d: {
+  confirmed: boolean;
+  startLine: number | null;
+  endLine: number | null;
+}) =>
+  !d.confirmed &&
+  !!d.startLine &&
+  (d.endLine ?? d.startLine) - d.startLine + 1 > BROAD_LINES;
+
 /** Task words that mean "where requests come in". */
-const ENTRY_WORDS = new Set([
+export const ENTRY_WORDS = new Set([
   'endpoint',
   'route',
   'api',
@@ -160,7 +177,7 @@ const ENTRY_WORDS = new Set([
   'screen',
   'handler',
 ]);
-const ENTRY_FILE =
+export const ENTRY_FILE =
   /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\//i;
 
 export function expandKeywords(words: string[]): string[] {
@@ -182,6 +199,7 @@ export function buildPlan(input: PlanInput): Plan {
   }
   const decisionsByPath = new Map<string, PlanDecision[]>();
   for (const d of input.decisions) {
+    if (isBroad(d)) continue;
     const list = decisionsByPath.get(d.path) ?? [];
     list.push(d);
     decisionsByPath.set(d.path, list);
@@ -264,6 +282,7 @@ export function buildPlan(input: PlanInput): Plan {
         .sort((a, b) => Number(b.confirmed) - Number(a.confirmed))
         .slice(0, 2),
       dependents,
+      coverage,
       deadCode: input.deadCode.get(file.path) ?? [],
     });
   }
@@ -277,9 +296,28 @@ export function buildPlan(input: PlanInput): Plan {
     }
   }
   const limit = input.limit ?? 8;
-  const files = scored
+  const ranked = scored
     .filter((f) => !isTestPath(f.path))
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+  // Drop the long tail: files far below the best match are usually noise
+  // (e.g. every file that mentions "token" for a refresh-token task).
+  const cutoff = (ranked[0]?.score ?? 0) * RELATIVE_CUTOFF;
+  const bestCoverage = Math.max(0, ...ranked.map((f) => f.coverage));
+  const isHinted = (f: PlannedFile) =>
+    hints.some((h) => h && f.path.toLowerCase().includes(h));
+  // When some files match several of the task's words, a file matching just
+  // one ("token") only stays if it imports one of them (its controller…).
+  const importsStrong = (f: PlannedFile) =>
+    ranked.some(
+      (g) => g.coverage >= 2 && input.importers.get(g.path)?.includes(f.path),
+    );
+  const files = ranked
+    .filter(
+      (f, i) =>
+        isHinted(f) ||
+        ((i < MIN_FILES || f.score >= cutoff) &&
+          (bestCoverage < 2 || f.coverage >= 2 || importsStrong(f))),
+    )
     .slice(0, limit);
   // "Add X to the Y endpoint": start where the request comes in, even if a
   // helper file matches more words.
@@ -287,10 +325,28 @@ export function buildPlan(input: PlanInput): Plan {
     const at = files.findIndex(
       (f) => ENTRY_FILE.test(f.path) && f.symbols.length > 0,
     );
-    if (at >= 0) {
-      const [entry] = files.splice(at, 1);
+    // Otherwise an entry file that reaches the best match within two imports
+    // (controller → service → helper).
+    const top = files[0]?.path;
+    const near = new Set(top ? (input.importers.get(top) ?? []) : []);
+    for (const p of [...near])
+      for (const q of input.importers.get(p) ?? []) near.add(q);
+    const entry =
+      at >= 0
+        ? files.splice(at, 1)[0]
+        : ranked
+            .slice(0, limit * 2)
+            .find(
+              (f) =>
+                ENTRY_FILE.test(f.path) &&
+                f.symbols.length > 0 &&
+                near.has(f.path) &&
+                !files.includes(f),
+            );
+    if (entry) {
       entry.entry = true;
       files.unshift(entry);
+      if (files.length > limit) files.pop();
     }
   }
 
@@ -413,6 +469,21 @@ export interface TestsFound {
   unknown: string[];
 }
 
+/** Test names too generic to match a folder by name. */
+const GENERIC_STEMS = new Set([
+  'app',
+  'src',
+  'lib',
+  'utils',
+  'index',
+  'main',
+  'test',
+  'api',
+  'web',
+  'modules',
+  'common',
+  'core',
+]);
 const TEST_SUFFIX = /\.(test|spec|e2e-spec)\.[^.]+$/;
 
 /**
@@ -462,6 +533,20 @@ export function testsFor(
       }
     }
   }
+  // End-to-end tests call routes over HTTP, so imports don't connect them to
+  // the code: match "test/auth.e2e-spec.ts" to files under ".../auth/".
+  for (const path of targets) {
+    if (!known.has(path)) continue;
+    const folders = path.split('/').slice(0, -1);
+    for (const t of allPaths) {
+      if (!isTestPath(t) || direct.has(t) || indirect.has(t)) continue;
+      const stem = t
+        .slice(t.lastIndexOf('/') + 1)
+        .replace(/\.(e2e-spec|e2e|spec|test)\.[^.]+$/, '');
+      if (!GENERIC_STEMS.has(stem) && folders.includes(stem))
+        indirect.set(t, `name matches ${stem}/`);
+    }
+  }
   for (const d of direct) indirect.delete(d);
   return {
     direct: [...direct].sort(),
@@ -471,4 +556,26 @@ export function testsFor(
       .map(([path, via]) => ({ path, via })),
     unknown,
   };
+}
+
+/**
+ * Re-rank show_pattern candidates: for "…an endpoint" style questions, an
+ * example used from a controller/route beats a same-named constant used
+ * elsewhere; widely used examples beat one-offs.
+ */
+export function rerankPatterns<T extends { id: string; score: number }>(
+  query: string,
+  candidates: T[],
+  callers: Map<string, string[]>,
+): T[] {
+  const entryTask = tokenize(query).some((w) => ENTRY_WORDS.has(w));
+  return candidates
+    .map((c) => {
+      const from = callers.get(c.id) ?? [];
+      const live = from.filter((p) => !isTestPath(p));
+      let score = c.score + Math.min(live.length, 10) * 0.2;
+      if (entryTask && live.some((p) => ENTRY_FILE.test(p))) score += 4;
+      return { ...c, score };
+    })
+    .sort((a, b) => b.score - a.score);
 }

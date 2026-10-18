@@ -66,38 +66,60 @@ export class ExploreService {
     if (!known)
       throw new NotFoundException('File not found in the latest scan.');
 
-    const key = `${scan.commitSha}:${path}`;
-    let lines = this.sourceCache.get(key);
-    if (!lines) {
-      const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-      try {
-        const file = await this.github.getForInstallation<{
-          content?: string;
-          encoding?: string;
-        }>(
-          repo.installation.installationId,
-          `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/contents/${encodedPath}?ref=${scan.commitSha}`,
-        );
-        const text =
-          file.encoding === 'base64' && file.content
-            ? Buffer.from(file.content, 'base64').toString('utf8')
-            : '';
-        lines = text.split('\n').slice(0, MAX_SOURCE_LINES);
-      } catch (error) {
-        if (error instanceof GithubApiError) {
-          throw new BadGatewayException(
-            `GitHub request failed (${error.status}).`,
-          );
-        }
-        throw error;
-      }
-      this.sourceCache.set(key, lines);
-      if (this.sourceCache.size > SOURCE_CACHE_SIZE) {
-        const oldest = this.sourceCache.keys().next().value;
-        if (oldest) this.sourceCache.delete(oldest);
-      }
-    }
+    const lines = await this.textAt(
+      repo.installation.installationId,
+      repo.owner,
+      repo.name,
+      scan.commitSha,
+      path,
+    );
     return { path, commitSha: scan.commitSha, lines };
+  }
+
+  /**
+   * A file's lines at any commit, read live from GitHub with the installation
+   * token and cached in memory by commit + path (a commit never changes).
+   * Throws BadGateway when GitHub can't serve it.
+   */
+  async textAt(
+    installationId: string,
+    owner: string,
+    name: string,
+    ref: string,
+    path: string,
+  ): Promise<string[]> {
+    const key = `${owner}/${name}@${ref}:${path}`;
+    const cached = this.sourceCache.get(key);
+    if (cached) return cached;
+    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+    let lines: string[];
+    try {
+      const file = await this.github.getForInstallation<{
+        content?: string;
+        encoding?: string;
+      }>(
+        installationId,
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${encodedPath}?ref=${ref}`,
+      );
+      const text =
+        file.encoding === 'base64' && file.content
+          ? Buffer.from(file.content, 'base64').toString('utf8')
+          : '';
+      lines = text.split('\n').slice(0, MAX_SOURCE_LINES);
+    } catch (error) {
+      if (error instanceof GithubApiError) {
+        throw new BadGatewayException(
+          `GitHub request failed (${error.status}).`,
+        );
+      }
+      throw error;
+    }
+    this.sourceCache.set(key, lines);
+    if (this.sourceCache.size > SOURCE_CACHE_SIZE) {
+      const oldest = this.sourceCache.keys().next().value;
+      if (oldest) this.sourceCache.delete(oldest);
+    }
+    return lines;
   }
 
   async overview(

@@ -43,6 +43,24 @@ const nextConfig = {
         source: "/api/v1/:path*",
         destination: `${apiUrl}/api/v1/:path*`,
       },
+      // OAuth discovery for MCP clients ("Sign in with Synapse"): the issuer
+      // and the MCP resource live on this origin.
+      {
+        source: "/.well-known/oauth-authorization-server/:path*",
+        destination: `${apiUrl}/api/v1/oauth/metadata`,
+      },
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: `${apiUrl}/api/v1/oauth/metadata`,
+      },
+      {
+        source: "/.well-known/oauth-protected-resource/:path*",
+        destination: `${apiUrl}/api/v1/oauth/protected-resource`,
+      },
+      {
+        source: "/.well-known/oauth-protected-resource",
+        destination: `${apiUrl}/api/v1/oauth/protected-resource`,
+      },
     ];
   },
 };
