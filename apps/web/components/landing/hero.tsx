@@ -266,8 +266,8 @@ export function Hero() {
               size="lg"
               className="group h-12 px-5 font-semibold shadow-[0_0_40px_-8px_rgba(139,92,246,0.6)]"
             >
-              <Link href="#access">
-                Request early access
+              <Link href="/signup">
+                Start free
                 <ArrowRight
                   aria-hidden
                   className="transition-transform group-hover:translate-x-0.5"

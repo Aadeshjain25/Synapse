@@ -44,9 +44,9 @@ function Tier({ plan }: { plan: PlanCard }) {
   const featured = plan.id === "TEAM";
   const cta =
     plan.id === "FREE"
-      ? { label: "Get early access", href: "/#access" }
+      ? { label: "Start free", href: "/signup" }
       : plan.id === "TEAM"
-        ? { label: "Start 14-day trial", href: "/#access" }
+        ? { label: "Start 14-day trial", href: "/signup" }
         : { label: "Talk to us", href: upgradeMailto("GROWTH") };
   return (
     <div
