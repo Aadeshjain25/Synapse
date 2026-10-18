@@ -15,19 +15,25 @@ const STOPWORDS = new Set(
   where which while will with would you your add adds added adding change
   changes changing create update updates updated fix fixes fixed implement
   support allow allows also only just any all every each more less instead
-  file files code function functions feature`
+  file files code function functions feature keep small same way other others
+  similar existing like consistent minimal simple place places everywhere
+  use uses used`
     .split(/\s+/)
     .filter(Boolean),
 );
+
+/** Short words that still carry meaning in code ("PR bot", "db"). */
+const SHORT_WORDS = new Set(['pr', 'db', 'ui', 'ip', 'ci']);
 
 /** "refreshTokens in AuthService" → ["refresh", "token", "auth", "service"] */
 export function tokenize(text: string): string[] {
   const words = text
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    // "HTTPServer" → "HTTP Server", but "OAuth" stays one word.
+    .replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
+    .filter((w) => (w.length >= 3 || SHORT_WORDS.has(w)) && !STOPWORDS.has(w))
     .map(stem);
   return [...new Set(words)];
 }
@@ -114,6 +120,8 @@ export interface PlannedFile {
 
 export interface Plan {
   keywords: string[];
+  /** Ids of symbols the task names exactly (show every caller). */
+  named: string[];
   files: PlannedFile[];
   reuse: (PlanSymbol & { path: string })[];
   guardrails: string[];
@@ -163,7 +171,67 @@ const SYNONYMS: Record<string, string[]> = {
   email: ['mail', 'mailer', 'notification'],
   job: ['queue', 'worker', 'cron'],
   test: ['spec'],
+  configurable: ['config'],
+  configure: ['config'],
+  setting: ['config'],
+  env: ['config'],
+  environment: ['config'],
+  lifetime: ['ttl', 'expiry', 'expire'],
+  pr: ['pull'],
 };
+
+/** Task words that mean "this is a setting" (read from config / env). */
+const SETTING_WORDS = new Set([
+  'config',
+  'configurable',
+  'configure',
+  'setting',
+  'env',
+  'environment',
+]);
+
+/** "OAUTH_ACCESS_TTL_SECONDS" style names in a task: environment variables. */
+const ENV_NAME = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
+
+/** Whether the task is about a setting (an env var, something configurable). */
+export function isSettingTask(task: string): boolean {
+  return (
+    ENV_NAME.test(task) || tokenize(task).some((w) => SETTING_WORDS.has(w))
+  );
+}
+
+/**
+ * The words that say what to change. Drops the "and add a unit test for it"
+ * part: tests have their own section, and "test" would pull in test helpers.
+ */
+export function taskWords(task: string): string[] {
+  return tokenize(
+    task.replace(
+      /\b(?:and\s+)?(?:add|write|include|with)\s+(?:an?\s+|some\s+)?(?:unit\s+|e2e\s+|integration\s+)?tests?(?:\s+for\s+(?:it|this|that))?/gi,
+      ' ',
+    ),
+  );
+}
+
+/**
+ * Where this codebase reads settings, for a "make X configurable" task: the
+ * config type the planned files already use (e.g. AuthConfig), first by plan
+ * rank. `refs` are references from planned files to declarations.
+ */
+export function settingsHome<
+  T extends { name: string; kind: string; path: string },
+>(planPaths: string[], refs: { from: string; to: T }[]): T | undefined {
+  for (const path of planPaths) {
+    const hit = refs.find(
+      (r) =>
+        r.from === path &&
+        /Config$/.test(r.to.name) &&
+        ['INTERFACE', 'TYPE', 'CLASS'].includes(r.to.kind),
+    );
+    if (hit) return hit.to;
+  }
+  return undefined;
+}
 
 /** Below this rarity a word is "common" (found in many files). */
 const GENERIC_BELOW = 0.5;
@@ -232,7 +300,7 @@ export function expandKeywords(words: string[]): string[] {
 }
 
 export function buildPlan(input: PlanInput): Plan {
-  const keywords = tokenize(`${input.task} ${input.hints.join(' ')}`);
+  const keywords = taskWords(`${input.task} ${input.hints.join(' ')}`);
   const keySet = new Set(expandKeywords(keywords));
   const pathById = new Map(input.files.map((f) => [f.id, f.path]));
 
@@ -253,6 +321,9 @@ export function buildPlan(input: PlanInput): Plan {
   const hints = input.hints.map((h) => h.replace(/^\.?\//, '').toLowerCase());
 
   const original = new Set(keywords);
+  // Code named exactly in the task ("rename TokenService.hashToken") is the
+  // strongest signal there is: its file goes first, the symbol at the top.
+  const named = namedSymbols(input.task, input.symbols);
   const idf = wordRarity(input.files, symbolsByFile, keySet);
   const scored: PlannedFile[] = [];
   /** Weak matches: kept only if they import a strong match (e.g. its controller). */
@@ -317,12 +388,24 @@ export function buildPlan(input: PlanInput): Plan {
         ? 8
         : 0;
     score += hinted;
+    const namedHere = symbols.filter((sym) => named.has(sym.id));
+    if (namedHere.length) {
+      score += 20;
+      for (const sym of namedHere) {
+        const seen = relevant.find((r) => r.sym.id === sym.id);
+        if (seen) seen.hits += 10;
+        else relevant.push({ sym, hits: 10 });
+      }
+    }
     if (isTestPath(file.path)) score *= 0.3;
     if (score <= 0) continue;
 
     // Need two of the task's words, or one strong signal, unless pointed at.
     const strong =
-      hinted > 0 || coverage >= Math.min(2, original.size) || score >= 9;
+      hinted > 0 ||
+      namedHere.length > 0 ||
+      coverage >= Math.min(2, original.size) ||
+      score >= 9;
 
     const dependents = input.importers.get(file.path)?.length ?? 0;
     (strong ? scored : weak).push({
@@ -436,6 +519,14 @@ export function buildPlan(input: PlanInput): Plan {
     .map((r) => ({ ...r.sym, path: r.path }));
 
   const guardrails: string[] = [];
+  for (const sym of input.symbols.filter((x) => named.has(x.id))) {
+    for (const other of input.symbols) {
+      if (other.name !== sym.name || named.has(other.id)) continue;
+      guardrails.push(
+        `Not the same: ${other.qualifiedName} in ${pathById.get(other.fileId) ?? '?'} is a different ${other.name}; leave it.`,
+      );
+    }
+  }
   for (const f of files) {
     for (const d of f.decisions.filter((x) => x.confirmed)) {
       guardrails.push(
@@ -483,12 +574,51 @@ export function buildPlan(input: PlanInput): Plan {
 
   return {
     keywords,
+    named: [...named],
     files,
     reuse,
     guardrails: [...new Set(guardrails)].slice(0, 10),
     tests: [...tests].sort().slice(0, 10),
     steps,
   };
+}
+
+/**
+ * Symbols the task names exactly: "TokenService.hashToken", or a distinctive
+ * identifier such as "hashToken" (camelCase/PascalCase, 6+ characters).
+ */
+export function namedSymbols(
+  task: string,
+  symbols: { id: string; name: string; qualifiedName: string }[],
+): Set<string> {
+  const idents = new Set(
+    task.match(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g) ?? [],
+  );
+  const distinctive = (n: string) =>
+    n.length >= 6 && /[a-z][A-Z]|^[A-Z][a-z]+[A-Z]/.test(n);
+  const out = new Set<string>();
+  for (const sym of symbols) {
+    if (idents.has(sym.qualifiedName) && sym.qualifiedName.includes('.'))
+      out.add(sym.id);
+    else if (distinctive(sym.name) && idents.has(sym.name)) out.add(sym.id);
+  }
+  // A qualified hit ("TokenService.hashToken") is precise: drop same-named
+  // symbols elsewhere that only matched the bare name.
+  const qualified = symbols.filter(
+    (s) =>
+      out.has(s.id) &&
+      idents.has(s.qualifiedName) &&
+      s.qualifiedName.includes('.'),
+  );
+  if (qualified.length)
+    for (const sym of symbols)
+      if (
+        out.has(sym.id) &&
+        !qualified.includes(sym) &&
+        qualified.some((q) => q.name === sym.name)
+      )
+        out.delete(sym.id);
+  return out;
 }
 
 /** Plain-text search over symbols, for "is there already a function for X?" */
@@ -585,6 +715,8 @@ export function testsFor(
   }
   const direct = new Set<string>();
   const indirect = new Map<string, string>();
+  /** Which planned file (by rank) led to each indirect test. */
+  const rank = new Map<string, number>();
   const unknown: string[] = [];
   const targets = paths.map((p) => p.replace(/^\.?\//, ''));
   for (const path of targets) {
@@ -601,8 +733,10 @@ export function testsFor(
         continue;
       }
       for (const second of importers.get(importer) ?? []) {
-        if (isTestPath(second) && !indirect.has(second))
+        if (isTestPath(second) && !indirect.has(second)) {
           indirect.set(second, importer);
+          rank.set(second, targets.indexOf(path) + 0.5);
+        }
       }
     }
   }
@@ -616,15 +750,22 @@ export function testsFor(
       const stem = t
         .slice(t.lastIndexOf('/') + 1)
         .replace(/\.(e2e-spec|e2e|spec|test)\.[^.]+$/, '');
-      if (!GENERIC_STEMS.has(stem) && folders.includes(stem))
+      if (!GENERIC_STEMS.has(stem) && folders.includes(stem)) {
         indirect.set(t, `name matches ${stem}/`);
+        // A test named after the planned file's own folder comes first.
+        rank.set(t, targets.indexOf(path));
+      }
     }
   }
   for (const d of direct) indirect.delete(d);
   return {
     direct: [...direct].sort(),
     indirect: [...indirect.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
+      .sort(
+        (a, b) =>
+          (rank.get(a[0]) ?? 99) - (rank.get(b[0]) ?? 99) ||
+          a[0].localeCompare(b[0]),
+      )
       .slice(0, maxIndirect)
       .map(([path, via]) => ({ path, via })),
     unknown,

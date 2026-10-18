@@ -41,6 +41,8 @@ import {
   findSymbols,
   rerankPatterns,
   testsFor,
+  isSettingTask,
+  settingsHome,
   tokenize,
   uncoveredWords,
   type PlanSymbol,
@@ -352,15 +354,21 @@ export class McpToolsService {
         const callers = callerRows
           .filter(
             (e) =>
-              e.toSymbolId === scanned.id && e.fromSymbol.file.path !== f.path,
+              e.toSymbolId === scanned.id &&
+              // Same-file uses matter for a constant or a renamed symbol.
+              (e.fromSymbol.file.path !== f.path ||
+                scanned.kind === 'VARIABLE' ||
+                plan.named.includes(scanned.id)),
           )
           .map(
             (e) =>
               `${e.fromSymbol.file.path}:${e.line ?? e.fromSymbol.startLine}`,
           );
+        // Named in the task (a rename): every use, so nothing is missed.
+        const shown = plan.named.includes(scanned.id) ? 30 : 4;
         if (callers.length)
           out.push(
-            `       callers (update them if the signature changes): ${callers.slice(0, 4).join(', ')}${callers.length > 4 ? ` +${callers.length - 4} more` : ''}`,
+            `       ${shown > 4 ? 'every use (update all of them)' : 'callers (update them if the signature changes)'}: ${callers.slice(0, shown).join(', ')}${callers.length > shown ? ` +${callers.length - shown} more` : ''}`,
           );
       });
       for (const d of f.decisions) {
@@ -390,25 +398,48 @@ export class McpToolsService {
     // Prefer an example used in the very files the change touches (e.g. the
     // rate limit already applied to login, next to the refresh endpoint).
     const planPaths = new Set(plan.files.map((f) => f.path));
+    // "Make X configurable": the pattern is how this codebase reads settings.
+    const settings = isSettingTask(task)
+      ? await this.settingsSection(
+          workspaceId,
+          repo,
+          scan.id,
+          plan,
+          data,
+        ).catch(
+          () => null, // an extra; never fail the brief over it
+        )
+      : null;
+    if (settings) out.push(...settings, '');
     const uncovered = uncoveredWords(plan.keywords, covered);
-    const pattern = (
-      await this.patternCandidates(
-        uncovered.length ? uncovered.join(' ') : task,
-        data,
-      )
-    )
-      .map((h) => ({
-        ...h,
-        score:
-          h.score +
-          (planPaths.has(h.path) || h.callers.some((p) => planPaths.has(p))
-            ? 3
-            : 0),
-      }))
-      .sort((a, b) => b.score - a.score)
-      .find(
-        (h) => h.usedBy > 0 && !bodyQuoted.has(h.qualifiedName) && h.score >= 3,
-      );
+    // Stay in the same app as the change: a UI <Label> is no pattern for an
+    // API change.
+    const appOf = (p: string) => p.split('/').slice(0, 2).join('/');
+    const planApps = new Set(plan.files.map((f) => appOf(f.path)));
+    const pattern = settings
+      ? undefined
+      : (
+          await this.patternCandidates(
+            uncovered.length ? uncovered.join(' ') : task,
+            data,
+          )
+        )
+          .map((h) => ({
+            ...h,
+            score:
+              h.score +
+              (planPaths.has(h.path) || h.callers.some((p) => planPaths.has(p))
+                ? 3
+                : 0),
+          }))
+          .sort((a, b) => b.score - a.score)
+          .find(
+            (h) =>
+              h.usedBy > 0 &&
+              !bodyQuoted.has(h.qualifiedName) &&
+              h.score >= 3 &&
+              (!planApps.size || planApps.has(appOf(h.path))),
+          );
     if (pattern) {
       const text = await this.source(workspaceId, repo, pattern.path);
       out.push(
@@ -887,6 +918,86 @@ export class McpToolsService {
     if (!best)
       return `No existing code in ${repo.fullName} matches "${query}". There's no house pattern to follow; keep it simple and put it next to related code.`;
     return this.renderPattern(workspaceId, repo, query, best, hits);
+  }
+
+  /**
+   * Where settings are read, for a "make X configurable" task: the config
+   * type the planned files already use, its loader quoted, and the env
+   * validation to extend. Null when the repository has no such pattern.
+   */
+  private async settingsSection(
+    workspaceId: string,
+    repo: RepoWithInstallation,
+    scanId: string,
+    plan: ReturnType<typeof buildPlan>,
+    data: Awaited<ReturnType<McpToolsService['graph']>>,
+  ): Promise<string[] | null> {
+    const planPaths = plan.files.map((f) => f.path);
+    const ids = data.files
+      .filter((f) => planPaths.includes(f.path))
+      .map((f) => f.id);
+    if (!ids.length) return null;
+    const refs = await this.prisma.symbolEdge.findMany({
+      where: {
+        scanId,
+        fromSymbol: { fileId: { in: ids } },
+        toSymbol: { name: { endsWith: 'Config' } },
+      },
+      select: {
+        fromSymbol: { select: { file: { select: { path: true } } } },
+        toSymbol: {
+          select: {
+            id: true,
+            name: true,
+            kind: true,
+            fileId: true,
+            startLine: true,
+            file: { select: { path: true } },
+          },
+        },
+      },
+      take: 200,
+    });
+    const home = settingsHome(
+      planPaths,
+      refs.map((r) => ({
+        from: r.fromSymbol.file.path,
+        to: {
+          ...r.toSymbol,
+          kind: String(r.toSymbol.kind),
+          path: r.toSymbol.file.path,
+        },
+      })),
+    );
+    if (!home) return null;
+    const out = [
+      `## Where settings are read (add the new one here, the same way)`,
+      `- ${home.name} in ${home.path} L${home.startLine}`,
+    ];
+    const loader = data.symbols
+      .filter(
+        (s) => s.fileId === home.fileId && s.kind === 'FUNCTION' && s.exported,
+      )
+      .sort(
+        (a, b) => Number(b.name === 'default') - Number(a.name === 'default'),
+      )[0];
+    const text = loader
+      ? await this.source(workspaceId, repo, home.path)
+      : null;
+    if (loader && text) {
+      const end = Math.min(loader.endLine, loader.startLine + 24);
+      out.push(numbered(text, loader.startLine, end));
+      if (end < loader.endLine) out.push('…');
+    }
+    const pathById = new Map(data.files.map((f) => [f.id, f.path]));
+    const schema = data.symbols.find((s) =>
+      /^(validationSchema|envSchema|configSchema|envValidation)$/.test(s.name),
+    );
+    if (schema)
+      out.push(
+        `- Declare the env var in ${pathById.get(schema.fileId)} (${schema.name} L${schema.startLine}) too.`,
+      );
+    return out;
   }
 
   /** Existing code that does what `query` describes, best example first. */
