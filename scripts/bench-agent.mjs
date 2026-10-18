@@ -412,6 +412,8 @@ console.log('\nMedians per task, each mode compared with "without":');
 const totals = Object.fromEntries(
   modes.map((m) => [m, { cost: 0, tokens: 0, n: 0 }]),
 );
+/** Medians per task and mode, so totals only compare tasks both modes ran. */
+const perTask = [];
 for (const [t, task] of tasks.entries()) {
   const pick = (mode, key) =>
     rows
@@ -432,9 +434,7 @@ for (const [t, task] of tasks.entries()) {
     }
     const tokens = median(pick(mode, "tokens"));
     const cost = median(pick(mode, "cost"));
-    totals[mode].tokens += tokens;
-    totals[mode].cost += cost;
-    totals[mode].n++;
+    (perTask[t] ??= {})[mode] = { tokens, cost };
     const verifyRuns = pick(mode, "verified").filter(Boolean);
     const passRate = verifyRuns.length
       ? ` · verify ${verifyRuns.filter((v) => v === "pass").length}/${verifyRuns.length}`
@@ -455,13 +455,40 @@ for (const [t, task] of tasks.entries()) {
     );
   }
 }
+// Sum each mode over the tasks it ran together with "without".
+for (const mode of modes) {
+  for (const task of perTask) {
+    if (!task?.[mode] || !task.without) continue;
+    totals[mode].tokens += task[mode].tokens;
+    totals[mode].cost += task[mode].cost;
+    totals[mode].n++;
+  }
+}
+const paired = perTask.filter((x) => x?.without).length;
 if (totals.without?.n) {
-  console.log("\nAll tasks (sum of medians):");
+  console.log(
+    `\nAll tasks (sum of medians${modes.some((m) => totals[m].n && totals[m].n < paired) ? '; each mode vs "without" on the tasks both ran' : ""}):`,
+  );
   for (const mode of modes) {
     const m = totals[mode];
     if (!m.n) continue;
     console.log(
-      `  ${mode.padEnd(7)} ${fmt(m.tokens)} tokens · $${m.cost.toFixed(3)}${mode === "without" ? "" : ` (${pct(m.tokens, totals.without.tokens)} tokens, ${pct(m.cost, totals.without.cost)} cost)`}`,
+      mode === "without"
+        ? `  without ${fmt(m.tokens)} tokens · $${m.cost.toFixed(3)}`
+        : (() => {
+            // Baseline over the same tasks this mode ran.
+            const base = perTask.reduce(
+              (acc, x) =>
+                x?.[mode] && x.without
+                  ? {
+                      tokens: acc.tokens + x.without.tokens,
+                      cost: acc.cost + x.without.cost,
+                    }
+                  : acc,
+              { tokens: 0, cost: 0 },
+            );
+            return `  ${mode.padEnd(7)} ${fmt(m.tokens)} tokens · $${m.cost.toFixed(3)} (${pct(m.tokens, base.tokens)} tokens, ${pct(m.cost, base.cost)} cost; ${m.n} task(s))`;
+          })(),
     );
   }
 }
