@@ -216,6 +216,19 @@ const SETTING_WORDS = stemmed([
 /** "OAUTH_ACCESS_TTL_SECONDS" style names in a task: environment variables. */
 const ENV_NAME = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
 
+/**
+ * A question or a plan rather than a code change ("Plan how to…", "Explain
+ * …", "don't write code"): the full brief replaces reading files there.
+ */
+export function isPlanningTask(task: string): boolean {
+  return (
+    /^\s*(plan|explain|describe|how|why|what|where|which|who|review|design|outline|summari[sz]e|walk me through)\b/i.test(
+      task,
+    ) ||
+    /\b(don'?t|do not) (write|edit|change|modify) (any )?code\b/i.test(task)
+  );
+}
+
 /** Whether the task is about a setting (an env var, something configurable). */
 export function isSettingTask(task: string): boolean {
   return (

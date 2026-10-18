@@ -42,6 +42,7 @@ import {
   findSymbols,
   rerankPatterns,
   testsFor,
+  isPlanningTask,
   isSettingTask,
   settingsHome,
   tokenize,
@@ -72,6 +73,10 @@ const HEAD_SHA = /^[0-9a-f]{7,40}$/i;
 
 /** Files whose code plan_change quotes (signature + key lines). */
 const PLAN_CODE_FILES = 4;
+/** Edit map limits: a few files, the key symbols, the tests that matter. */
+const MAP_FILES = 4;
+const MAP_SYMBOLS = 3;
+const MAP_TESTS = 3;
 const PLAN_CODE_SYMBOLS = 2;
 /** plan_change quotes whole functions up to this size, this many lines in total. */
 const BRIEF_BODY_MAX = 30;
@@ -263,11 +268,26 @@ export class McpToolsService {
       deadCode: data.deadCode,
     });
 
-    const out: string[] = [
-      `# Plan: ${task}`,
-      `Repository ${repo.fullName} at ${scan.commitSha?.slice(0, 7) ?? 'latest scan'} · confidence: ${plan.confidence} · keywords: ${plan.keywords.join(', ') || '(none)'}`,
-      '',
-    ];
+    // Edit tasks get a short map (where to go); the agent opens those lines
+    // to edit them anyway, so quoting whole functions would be paid twice.
+    // Planning and questions get the full brief: there it replaces reading.
+    const compact =
+      args.detail === 'map' ||
+      (args.detail !== 'full' && !isPlanningTask(task));
+    const out: string[] = compact
+      ? [
+          `# Edit map: ${task}`,
+          `${repo.fullName} at ${scan.commitSha?.slice(0, 7) ?? 'latest scan'} · confidence: ${plan.confidence}`,
+          plan.confidence === 'low'
+            ? 'Weak match: check these files fit before relying on them.'
+            : "Open only the line ranges below (Read with offset/limit); don't search for code listed here.",
+          '',
+        ]
+      : [
+          `# Plan: ${task}`,
+          `Repository ${repo.fullName} at ${scan.commitSha?.slice(0, 7) ?? 'latest scan'} · confidence: ${plan.confidence} · keywords: ${plan.keywords.join(', ') || '(none)'}`,
+          '',
+        ];
     if (!plan.files.length) {
       out.push(
         'No files clearly match this task. Try naming the feature, route, model or function involved, pass known paths in "paths", or use find_existing.',
@@ -321,15 +341,23 @@ export class McpToolsService {
         })
       : [];
 
-    out.push('## Files to touch (most relevant first)');
-    plan.files.forEach((f, i) => {
+    out.push(
+      compact
+        ? '## Where to change'
+        : '## Files to touch (most relevant first)',
+    );
+    const shownFiles = compact ? plan.files.slice(0, MAP_FILES) : plan.files;
+    shownFiles.forEach((f, i) => {
       const quoted = code.get(f.path);
       const changed = this.changedSinceScan(f.path);
       out.push(
-        `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]${changed ? (quoted?.live ? '  (changed since scan: lines below are current)' : '  (changed since scan: re-check lines)') : ''}`,
+        compact
+          ? `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}${changed ? (quoted?.live ? '  (changed since scan; lines are current)' : '  (changed since scan; re-check lines)') : ''}`
+          : `${i + 1}. ${f.path}${f.entry ? '  ← entry point' : ''}  [${f.matched.join(', ')}${f.dependents ? `; imported by ${f.dependents}` : ''}]${changed ? (quoted?.live ? '  (changed since scan: lines below are current)' : '  (changed since scan: re-check lines)') : ''}`,
       );
       const text = quoted?.lines ?? null;
-      f.symbols.forEach((scanned, k) => {
+      const symbols = compact ? f.symbols.slice(0, MAP_SYMBOLS) : f.symbols;
+      symbols.forEach((scanned, k) => {
         const span = quoted?.live
           ? quoted.at.get(scanned.qualifiedName)
           : undefined;
@@ -339,7 +367,9 @@ export class McpToolsService {
         }
         const sym = span ? { ...scanned, ...span } : scanned;
         out.push(
-          `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)} (${sym.kind.toLowerCase()}${sym.usedBy ? `, used by ${sym.usedBy}` : ''})`,
+          compact
+            ? `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)}`
+            : `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)} (${sym.kind.toLowerCase()}${sym.usedBy ? `, used by ${sym.usedBy}` : ''})`,
         );
         if (!text || k >= PLAN_CODE_SYMBOLS) return;
         const size = sym.endLine - sym.startLine + 1;
@@ -355,13 +385,14 @@ export class McpToolsService {
             `${sym.qualifiedName} ${text.slice(sym.startLine - 1, sym.endLine).join(' ')}`,
           ))
             covered.add(w);
-          out.push(
-            numbered(text, sym.startLine, sym.endLine)
-              .split('\n')
-              .map((l) => `       ${l}`)
-              .join('\n'),
-          );
-        } else {
+          if (!compact)
+            out.push(
+              numbered(text, sym.startLine, sym.endLine)
+                .split('\n')
+                .map((l) => `       ${l}`)
+                .join('\n'),
+            );
+        } else if (!compact) {
           out.push(
             `       ${sym.startLine}: ${signatureOf(text, sym.startLine)}`,
           );
@@ -388,13 +419,14 @@ export class McpToolsService {
               `${e.fromSymbol.file.path}:${e.line ?? e.fromSymbol.startLine}`,
           );
         // Named in the task (a rename): every use, so nothing is missed.
-        const shown = plan.named.includes(scanned.id) ? 30 : 4;
+        const shown = plan.named.includes(scanned.id) ? 30 : compact ? 3 : 4;
         if (callers.length)
           out.push(
-            `       ${shown > 4 ? 'every use (update all of them)' : 'callers (update them if the signature changes)'}: ${callers.slice(0, shown).join(', ')}${callers.length > shown ? ` +${callers.length - shown} more` : ''}`,
+            `       ${shown > 4 ? 'every use (update all of them)' : compact ? 'callers' : 'callers (update them if the signature changes)'}: ${callers.slice(0, shown).join(', ')}${callers.length > shown ? ` +${callers.length - shown} more` : ''}`,
           );
       });
       for (const d of f.decisions) {
+        if (compact && !d.confirmed) continue;
         out.push(
           `   - why: "${d.summary}"${d.startLine ? ` ${lines(d.startLine, d.endLine)}` : ''}${d.pullRequest ? ` (PR #${d.pullRequest})` : ''}${d.confirmed ? ' [confirmed]' : ''}`,
         );
@@ -402,7 +434,7 @@ export class McpToolsService {
     });
     out.push('');
 
-    if (plan.reuse.length) {
+    if (plan.reuse.length && !compact) {
       out.push('## Reuse before writing new code');
       for (const r of plan.reuse) {
         out.push(
@@ -411,9 +443,16 @@ export class McpToolsService {
       }
       out.push('');
     }
-    if (plan.guardrails.length) {
-      out.push("## Guardrails (don't break these)");
-      plan.guardrails.forEach((g) => out.push(`- ${g}`));
+    const guardrails = compact
+      ? plan.guardrails
+          .filter((g) => /^(Keep:|Not the same)/.test(g))
+          .slice(0, 3)
+      : plan.guardrails;
+    if (guardrails.length) {
+      out.push(
+        compact ? "## Don't break" : "## Guardrails (don't break these)",
+      );
+      guardrails.forEach((g) => out.push(`- ${g}`));
       out.push('');
     }
     // How the codebase already does this kind of thing, so the change
@@ -429,6 +468,7 @@ export class McpToolsService {
           scan.id,
           plan,
           data,
+          compact,
         ).catch(
           () => null, // an extra; never fail the brief over it
         )
@@ -491,9 +531,11 @@ export class McpToolsService {
     if (pattern) {
       const text = await this.source(workspaceId, repo, pattern.path);
       out.push(
-        `## Existing pattern to follow: ${pattern.qualifiedName} (${pattern.path}, used by ${pattern.usedBy})`,
+        compact
+          ? `## Copy this pattern: ${pattern.qualifiedName} (${pattern.path} ${lines(pattern.startLine, pattern.endLine)})`
+          : `## Existing pattern to follow: ${pattern.qualifiedName} (${pattern.path}, used by ${pattern.usedBy})`,
       );
-      if (text) {
+      if (text && !compact) {
         const end = Math.min(pattern.endLine, pattern.startLine + 11);
         out.push(numbered(text, pattern.startLine, end));
         if (end < pattern.endLine) out.push('…');
@@ -514,7 +556,7 @@ export class McpToolsService {
         const path = u.fromSymbol.file.path;
         const line = u.line ?? u.fromSymbol.startLine;
         const key = `${path}:${line}`;
-        if (shown.has(key) || shown.size >= 2) continue;
+        if (shown.has(key) || shown.size >= (compact ? 1 : 2)) continue;
         shown.add(key);
         const callerText = await this.source(workspaceId, repo, path);
         const quoted = lineAt(callerText, line);
@@ -534,6 +576,26 @@ export class McpToolsService {
         .slice(0, 3)
         .map((t) => `${t.path} (${viaLabel(t.via)})`),
     ];
+    if (compact) {
+      // Unit tests only: e2e suites need a database the agent may not have,
+      // and failing runs turn into retry loops.
+      const isE2e = (t: string) => /\.e2e-spec\.|\.e2e\.|(^|\/)test\//.test(t);
+      const unit = allTests.filter((t) => !isE2e(t)).slice(0, MAP_TESTS);
+      const e2e = allTests.filter(isE2e).map((t) => t.split(' ')[0]);
+      if (unit.length || e2e.length) {
+        out.push('## Tests');
+        unit.forEach((t) => out.push(`- ${t.split(' ')[0]}`));
+        if (e2e.length)
+          out.push(
+            `- e2e (only if the test database is running): ${e2e.slice(0, 2).join(', ')}`,
+          );
+        out.push('');
+      }
+      out.push(
+        'Make the change, run the unit tests above once, then stop. Other Synapse tools only if something here is missing.',
+      );
+      return out.join('\n');
+    }
     if (allTests.length) {
       out.push('## Tests to run (only these)');
       allTests.forEach((t) => out.push(`- ${t}`));
@@ -985,6 +1047,7 @@ export class McpToolsService {
     scanId: string,
     plan: ReturnType<typeof buildPlan>,
     data: Awaited<ReturnType<McpToolsService['graph']>>,
+    compact = false,
   ): Promise<string[] | null> {
     const planPaths = plan.files.map((f) => f.path);
     const ids = data.files
@@ -1035,9 +1098,12 @@ export class McpToolsService {
       .sort(
         (a, b) => Number(b.name === 'default') - Number(a.name === 'default'),
       )[0];
-    const text = loader
-      ? await this.source(workspaceId, repo, home.path)
-      : null;
+    if (compact && loader)
+      out[1] = `- ${home.name} in ${home.path}: add it to the loader ${lines(loader.startLine, loader.endLine)}, like the settings next to it`;
+    const text =
+      loader && !compact
+        ? await this.source(workspaceId, repo, home.path)
+        : null;
     if (loader && text) {
       const end = Math.min(loader.endLine, loader.startLine + 24);
       out.push(numbered(text, loader.startLine, end));

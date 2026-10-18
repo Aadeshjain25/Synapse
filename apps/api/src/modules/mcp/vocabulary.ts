@@ -1,8 +1,8 @@
 import { areaOf } from '../pr-bot/pr-analysis';
 import { isTestPath } from '../scans/pipeline/cleanup/paths';
 
-/** Room for the vocabulary in the agent's context: about 1,200 tokens. */
-const MAX_CHARS = 4800;
+/** Room for the vocabulary in the agent's context: about 600 tokens. */
+const MAX_CHARS = 2400;
 const NAMED_KINDS = new Set([
   'FUNCTION',
   'METHOD',

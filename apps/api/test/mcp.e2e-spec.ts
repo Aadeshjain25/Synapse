@@ -430,6 +430,7 @@ describe('MCP server (e2e)', () => {
     it('plan_change: files and lines to touch, reuse, guardrails, tests, steps', async () => {
       const { text, isError } = await call('plan_change', {
         task: 'Add rate limiting to the refresh token endpoint',
+        detail: 'full',
       });
       expect(isError).toBe(false);
       expect(text).toContain(
@@ -458,6 +459,33 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('## Suggested steps');
       expect(text).not.toContain('src/billing/invoice.ts');
       expect(text).not.toContain('MCP server');
+    });
+
+    it('plan_change on an edit task: a short map, no code bodies, unit tests only', async () => {
+      const { text, isError } = await call('plan_change', {
+        task: 'Add rate limiting to the refresh token endpoint',
+      });
+      expect(isError).toBe(false);
+      expect(text).toContain(
+        '# Edit map: Add rate limiting to the refresh token endpoint',
+      );
+      expect(text).toContain('1. src/auth/auth.controller.ts  ← entry point');
+      expect(text).toContain('TokenService.rotateRefreshToken L2–4');
+      expect(text).toContain('callers: src/auth/auth.controller.ts:5');
+      // Where to go, not the code itself: the agent opens those lines.
+      expect(text).not.toContain('3    return this.hashToken(id);');
+      expect(text).not.toContain('## Reuse before writing new code');
+      expect(text).toContain('- src/auth/token.service.spec.ts');
+      expect(text).toContain('Keep: "Rotate refresh tokens on every use"');
+      expect(text.length).toBeLessThan(1500);
+    });
+
+    it('plan_change on a planning task keeps the full brief', async () => {
+      const { text } = await call('plan_change', {
+        task: 'Plan how to add rate limiting to the refresh token endpoint',
+      });
+      expect(text).toContain('# Plan: Plan how to add rate limiting');
+      expect(text).toContain('3    return this.hashToken(id);');
     });
 
     it('why: the decision behind a line, the function there, who knows it', async () => {
@@ -690,6 +718,7 @@ describe('MCP server (e2e)', () => {
       const plan = await call('plan_change', {
         task: 'Add rate limiting to the refresh token endpoint',
         head: HEAD,
+        detail: 'full',
       });
       expect(plan.text).toMatch(
         /src\/auth\/token\.service\.ts .*\(changed since scan: lines below are current\)/,
