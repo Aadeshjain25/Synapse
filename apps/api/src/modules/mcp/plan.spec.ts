@@ -502,3 +502,16 @@ describe('triggerWords', () => {
     expect(triggerWords('add rate limiting to refresh')).toEqual([]);
   });
 });
+
+describe('testsFor on a shared file', () => {
+  it("doesn't list every test that imports a widely used DTO", () => {
+    const dto = 'src/workspaces/workspace.dto.ts';
+    const tests = Array.from(
+      { length: 8 },
+      (_, i) => `test/area${i}.e2e-spec.ts`,
+    );
+    const all = [dto, 'src/workspaces/workspace.dto.spec.ts', ...tests];
+    const found = testsFor([dto], all, new Map([[dto, tests]]));
+    expect(found.direct).toEqual(['src/workspaces/workspace.dto.spec.ts']);
+  });
+});

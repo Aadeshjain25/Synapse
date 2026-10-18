@@ -811,6 +811,9 @@ const TEST_SUFFIX = /\.(test|spec|e2e-spec)\.[^.]+$/;
  * away. Running these instead of the whole suite saves time, and the test
  * output an agent has to read.
  */
+/** Imported by more files than this: a shared hub, not a feature file. */
+const HUB_IMPORTERS = 6;
+
 export function testsFor(
   paths: string[],
   allPaths: string[],
@@ -843,11 +846,16 @@ export function testsFor(
     if (isTestPath(path)) direct.add(path);
     for (const t of testsByBase.get(path.replace(/\.[^.]+$/, '')) ?? [])
       direct.add(t);
+    // A widely shared file (a DTO imported by 11 files) is imported by many
+    // unrelated tests; listing them all sends the agent into slow, failing
+    // runs. Its own spec still counts; the rest come via closer files.
+    const hub = (importers.get(path)?.length ?? 0) > HUB_IMPORTERS;
     for (const importer of importers.get(path) ?? []) {
       if (isTestPath(importer)) {
-        direct.add(importer);
+        if (!hub) direct.add(importer);
         continue;
       }
+      if (hub) continue;
       for (const second of importers.get(importer) ?? []) {
         if (isTestPath(second) && !indirect.has(second)) {
           indirect.set(second, importer);
