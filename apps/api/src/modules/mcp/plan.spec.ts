@@ -1,4 +1,5 @@
 import {
+  triggerWords,
   isSettingTask,
   namedSymbols,
   settingsHome,
@@ -58,7 +59,7 @@ describe('tokenize', () => {
       'app',
       'api',
       'src',
-      'module',
+      'modul',
       'auth',
     ]);
   });
@@ -104,14 +105,21 @@ describe('buildPlan', () => {
     // then the best-matching helper.
     expect(paths[0]).toBe('apps/api/src/modules/auth/auth.controller.ts');
     expect(plan.files[0].entry).toBe(true);
-    expect(paths[1]).toBe('apps/api/src/modules/auth/token.service.ts');
+    // Next: the token service and the rate-limit helper, in either order.
+    expect(paths.slice(1, 3).sort()).toEqual([
+      'apps/api/src/common/rate-limit.ts',
+      'apps/api/src/modules/auth/token.service.ts',
+    ]);
     expect(paths).toContain('apps/api/src/common/rate-limit.ts');
     expect(paths).toContain('apps/api/src/modules/auth/auth.controller.ts');
     expect(paths).not.toContain(
       'apps/api/src/modules/billing/invoice.service.ts',
     );
     expect(paths.some((p) => p.includes('.spec.'))).toBe(false);
-    expect(plan.files[1].symbols[0].qualifiedName).toBe(
+    const tokenFile = plan.files.find((f) =>
+      f.path.endsWith('token.service.ts'),
+    );
+    expect(tokenFile?.symbols[0].qualifiedName).toBe(
       'TokenService.rotateRefreshToken',
     );
   });
@@ -398,7 +406,7 @@ describe('uncoveredWords', () => {
 describe('new-task brief helpers', () => {
   it('keeps OAuth one word and short code words like PR', () => {
     expect(tokenize('OAuthService for the PR bot')).toEqual(
-      expect.arrayContaining(['oauth', 'service', 'pr', 'bot']),
+      expect.arrayContaining(['oauth', 'servic', 'pr', 'bot']),
     );
     expect(tokenize('OAuthService')).not.toContain('auth');
   });
@@ -474,5 +482,23 @@ describe('new-task brief helpers', () => {
       new Map(),
     );
     expect(found.indirect[0].path).toBe('test/oauth.e2e-spec.ts');
+  });
+});
+
+describe('word forms', () => {
+  it('meets remove/removed/removing and revoke/revoked in one word', () => {
+    expect(tokenize('removeMember')).toEqual(tokenize('removed member'));
+    expect(tokenize('revoked')).toEqual(tokenize('revoke'));
+  });
+});
+
+describe('triggerWords', () => {
+  it('reads the leading "when …," clause', () => {
+    expect(
+      triggerWords(
+        'When a member is removed from a workspace, revoke their apps',
+      ),
+    ).toEqual(tokenize('member removed workspace'));
+    expect(triggerWords('add rate limiting to refresh')).toEqual([]);
   });
 });

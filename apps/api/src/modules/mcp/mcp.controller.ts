@@ -131,6 +131,12 @@ export class McpController {
       .json(rpcError(null, -32000, 'Use POST for MCP requests.'));
   }
 
+  /** The fixed guide plus this workspace's vocabulary (never fails the handshake). */
+  private async instructionsFor(workspaceId: string): Promise<string> {
+    const vocabulary = await this.tools.vocabulary(workspaceId).catch(() => '');
+    return vocabulary ? `${INSTRUCTIONS}\n\n${vocabulary}` : INSTRUCTIONS;
+  }
+
   private async dispatch(
     workspaceId: string,
     message: JsonRpcMessage,
@@ -156,7 +162,7 @@ export class McpController {
                 : SUPPORTED_VERSIONS[0],
             capabilities: { tools: { listChanged: false } },
             serverInfo: SERVER_INFO,
-            instructions: INSTRUCTIONS,
+            instructions: await this.instructionsFor(workspaceId),
           },
         };
       }

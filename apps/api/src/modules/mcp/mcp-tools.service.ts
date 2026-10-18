@@ -35,6 +35,7 @@ import { CommitHistoryService, formatCommit } from './commit-history.service';
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
+import { buildVocabulary } from './vocabulary';
 import {
   buildPlan,
   expandKeywords,
@@ -205,6 +206,14 @@ export class McpToolsService {
           .filter((p): p is string => typeof p === 'string')
           .slice(0, 20)
       : [];
+    const strings = (v: unknown) =>
+      Array.isArray(v)
+        ? v
+            .filter((x): x is string => typeof x === 'string' && !!x.trim())
+            .slice(0, 20)
+        : [];
+    const targets = strings(args.targets);
+    const terms = strings(args.terms);
     const { repo, scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
     const decisions = await this.prisma.decisionLink.findMany({
@@ -219,9 +228,23 @@ export class McpToolsService {
       take: 5000,
     });
 
+    // Past merged PRs and the files they touched: what changes like this one
+    // edited before, learned per repository.
+    const pastPulls = await this.prisma.pullRequest.findMany({
+      where: { repositoryId: repo.id, state: 'MERGED' },
+      orderBy: { mergedAt: 'desc' },
+      select: { title: true, files: { select: { path: true } } },
+      take: 400,
+    });
     const plan = buildPlan({
+      history: pastPulls.map((p) => ({
+        title: p.title,
+        paths: p.files.map((f) => f.path).filter((path) => !isTestPath(path)),
+      })),
       task,
       hints,
+      targets,
+      terms,
       files: data.files,
       symbols: data.symbols,
       decisions: decisions.map((l) => ({
@@ -242,7 +265,7 @@ export class McpToolsService {
 
     const out: string[] = [
       `# Plan: ${task}`,
-      `Repository ${repo.fullName} at ${scan.commitSha?.slice(0, 7) ?? 'latest scan'} · keywords: ${plan.keywords.join(', ') || '(none)'}`,
+      `Repository ${repo.fullName} at ${scan.commitSha?.slice(0, 7) ?? 'latest scan'} · confidence: ${plan.confidence} · keywords: ${plan.keywords.join(', ') || '(none)'}`,
       '',
     ];
     if (!plan.files.length) {
@@ -498,7 +521,9 @@ export class McpToolsService {
     out.push(
       `${plan.steps.length + 1}. Update the callers listed above if a signature changed, then run only the tests above.`,
       '',
-      "This brief is complete for starting the task: don't search for or re-read code it quotes until you edit that file. Use other Synapse tools only for something it doesn't cover (why for an odd line, check_change with your diff before finishing).",
+      plan.confidence === 'low'
+        ? "Low confidence: the task's words matched this code only weakly. Check that these files fit before relying on them, and search if they don't."
+        : "This brief is complete for starting the task: don't search for or re-read code it quotes until you edit that file. Use other Synapse tools only for something it doesn't cover (why for an odd line, check_change with your diff before finishing).",
     );
     return out.join('\n');
   }
@@ -1389,6 +1414,35 @@ export class McpToolsService {
     });
     const usedBy = new Map(usage.map((u) => [u.toSymbolId, u._count._all]));
     return symbols.map((s) => ({ ...s, usedBy: usedBy.get(s.id) ?? 0 }));
+  }
+
+  /** scan id → vocabulary text (a scan never changes, so this never goes stale). */
+  private readonly vocabularyCache = new Map<string, string>();
+
+  /**
+   * The workspace's repository vocabulary for the MCP handshake: real names
+   * the agent's own model maps the task onto. Empty when nothing is scanned.
+   */
+  async vocabulary(workspaceId: string): Promise<string> {
+    const repos = await this.prisma.repository.findMany({
+      where: { workspaceId, status: RepositoryStatus.ACTIVE },
+      orderBy: { fullName: 'asc' },
+      take: 3,
+    });
+    const parts: string[] = [];
+    for (const repo of repos) {
+      const scan = await this.scans.latestSucceeded(repo.id);
+      if (!scan) continue;
+      let text = this.vocabularyCache.get(scan.id);
+      if (text === undefined) {
+        const data = await this.graph(scan.id);
+        text = buildVocabulary(repo.fullName, data.files, data.symbols);
+        if (this.vocabularyCache.size > 200) this.vocabularyCache.clear();
+        this.vocabularyCache.set(scan.id, text);
+      }
+      parts.push(text);
+    }
+    return parts.join('\n\n');
   }
 
   private async context(
