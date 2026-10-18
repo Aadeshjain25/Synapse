@@ -51,6 +51,85 @@ export interface ConnectedApp {
   lastUsedAt: Date | null;
 }
 
+const CIMD_TTL_MS = 60 * 60_000;
+const CIMD_MAX_BYTES = 64 * 1024;
+
+/**
+ * Fetches and checks a Client ID Metadata Document: HTTPS on a public host
+ * with a path, no redirects, small, JSON whose client_id is its own URL,
+ * with allowed redirect URIs, for a public client.
+ */
+export async function fetchClientMetadata(
+  url: string,
+): Promise<{ name: string; redirectUris: string[] }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new BadRequestException('Invalid client_id URL.');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.pathname === '/' ||
+    parsed.username ||
+    parsed.password ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.internal') ||
+    /^[\d.]+$/.test(host) ||
+    host.includes(':') ||
+    host.startsWith('[')
+  )
+    throw new BadRequestException('This client_id URL is not allowed.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  let text: string;
+  try {
+    const res = await fetch(url, {
+      redirect: 'error',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    text = await res.text();
+  } catch {
+    throw new BadRequestException(
+      "Couldn't read the app's client metadata. Try connecting again.",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  if (text.length > CIMD_MAX_BYTES)
+    throw new BadRequestException("The app's client metadata is too large.");
+  let doc: Record<string, unknown>;
+  try {
+    doc = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new BadRequestException(
+      "The app's client metadata isn't valid JSON.",
+    );
+  }
+  const redirectUris = Array.isArray(doc.redirect_uris)
+    ? doc.redirect_uris.filter((u): u is string => typeof u === 'string')
+    : [];
+  const method = doc.token_endpoint_auth_method;
+  if (
+    doc.client_id !== url ||
+    !redirectUris.length ||
+    redirectUris.some((u) => !isAllowedRedirect(u)) ||
+    (method !== undefined && method !== 'none')
+  )
+    throw new BadRequestException(
+      "The app's client metadata doesn't match its client_id or uses unsupported settings.",
+    );
+  const name =
+    typeof doc.client_name === 'string' && doc.client_name.trim()
+      ? doc.client_name.trim().slice(0, 100)
+      : parsed.hostname;
+  return { name, redirectUris: redirectUris.slice(0, 10) };
+}
+
 const secret = (prefix: string) =>
   `${prefix}${randomBytes(30).toString('base64url')}`;
 
@@ -68,6 +147,10 @@ const secret = (prefix: string) =>
 @Injectable()
 export class OAuthService {
   private readonly issuer: string;
+  private readonly metadataCache = new Map<
+    string,
+    { at: number; client: { id: string; name: string; redirectUris: string[] } }
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -110,6 +193,9 @@ export class OAuthService {
       grant_types_supported: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_methods_supported: ['none'],
       code_challenge_methods_supported: ['S256'],
+      // Clients may identify themselves with a metadata URL (CIMD) instead
+      // of registering: Claude's published identity, Claude Code.
+      client_id_metadata_document_supported: true,
       service_documentation: `${this.issuer}/#how`,
     };
   }
@@ -158,11 +244,33 @@ export class OAuthService {
     };
   }
 
+  /**
+   * The client behind a client_id: a registered one (DCR), or one that
+   * identifies itself with an HTTPS metadata document (CIMD), fetched with
+   * strict limits and cached, and recorded so codes and grants can refer to it.
+   */
+  private async client(clientId: string) {
+    if (!/^https:\/\//i.test(clientId))
+      return this.prisma.oAuthClient.findUnique({ where: { id: clientId } });
+    const hit = this.metadataCache.get(clientId);
+    if (hit && Date.now() - hit.at < CIMD_TTL_MS) return hit.client;
+    const doc = await fetchClientMetadata(clientId);
+    const client = await this.prisma.oAuthClient.upsert({
+      where: { id: clientId },
+      create: { id: clientId, name: doc.name, redirectUris: doc.redirectUris },
+      update: { name: doc.name, redirectUris: doc.redirectUris },
+    });
+    this.metadataCache.set(clientId, { at: Date.now(), client });
+    if (this.metadataCache.size > 200) {
+      const oldest = this.metadataCache.keys().next().value;
+      if (oldest) this.metadataCache.delete(oldest);
+    }
+    return client;
+  }
+
   /** For the consent page: who is asking, and where the user goes back to. */
   async describe(clientId: string, redirectUri: string) {
-    const client = await this.prisma.oAuthClient.findUnique({
-      where: { id: clientId },
-    });
+    const client = await this.client(clientId);
     if (!client)
       throw new BadRequestException(
         'Unknown app. Remove the connector and add it again.',

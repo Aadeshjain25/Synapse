@@ -209,7 +209,9 @@ export class McpToolsService {
         decision: { repositoryId: repo.id, status: { not: 'REJECTED' } },
       },
       include: {
-        decision: { include: { pullRequest: { select: { number: true } } } },
+        decision: {
+          include: { pullRequest: { select: { number: true, title: true } } },
+        },
       },
       take: 5000,
     });
@@ -220,6 +222,9 @@ export class McpToolsService {
       files: data.files,
       symbols: data.symbols,
       decisions: decisions.map((l) => ({
+        fromTitle:
+          !!l.decision.pullRequest &&
+          l.decision.summary.trim() === l.decision.pullRequest.title.trim(),
         summary: l.decision.summary,
         rationale: l.decision.rationale,
         confirmed: l.decision.status === 'CONFIRMED',
@@ -268,6 +273,7 @@ export class McpToolsService {
     // The functions most likely to change, in full (within a budget), with
     // their callers: what the agent would otherwise open files to find.
     let bodyBudget = BRIEF_BODY_LINES;
+    const bodyQuoted = new Set<string>();
     const quotedIds: string[] = [];
     for (const f of plan.files.slice(0, PLAN_CODE_FILES))
       for (const sym of f.symbols.slice(0, PLAN_CODE_SYMBOLS))
@@ -315,6 +321,7 @@ export class McpToolsService {
           size <= bodyBudget
         ) {
           bodyBudget -= size;
+          bodyQuoted.add(sym.qualifiedName);
           out.push(
             numbered(text, sym.startLine, sym.endLine)
               .split('\n')
@@ -372,12 +379,22 @@ export class McpToolsService {
     }
     // How the codebase already does this kind of thing, so the change
     // follows the house pattern on the first try.
-    const quotedNames = new Set(
-      plan.files.flatMap((f) => f.symbols.map((x) => x.qualifiedName)),
-    );
-    const pattern = (await this.patternCandidates(task, data)).find(
-      (h) => h.usedBy > 0 && !quotedNames.has(h.qualifiedName) && h.score >= 3,
-    );
+    // Prefer an example used in the very files the change touches (e.g. the
+    // rate limit already applied to login, next to the refresh endpoint).
+    const planPaths = new Set(plan.files.map((f) => f.path));
+    const pattern = (await this.patternCandidates(task, data))
+      .map((h) => ({
+        ...h,
+        score:
+          h.score +
+          (planPaths.has(h.path) || h.callers.some((p) => planPaths.has(p))
+            ? 3
+            : 0),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .find(
+        (h) => h.usedBy > 0 && !bodyQuoted.has(h.qualifiedName) && h.score >= 3,
+      );
     if (pattern) {
       const text = await this.source(workspaceId, repo, pattern.path);
       out.push(
@@ -387,6 +404,28 @@ export class McpToolsService {
         const end = Math.min(pattern.endLine, pattern.startLine + 11);
         out.push(numbered(text, pattern.startLine, end));
         if (end < pattern.endLine) out.push('…');
+      }
+      // …and how it's applied.
+      const uses = await this.prisma.symbolEdge.findMany({
+        where: { toSymbolId: pattern.id },
+        select: {
+          line: true,
+          fromSymbol: {
+            select: { startLine: true, file: { select: { path: true } } },
+          },
+        },
+        take: 20,
+      });
+      const shown = new Set<string>();
+      for (const u of uses) {
+        const path = u.fromSymbol.file.path;
+        const line = u.line ?? u.fromSymbol.startLine;
+        const key = `${path}:${line}`;
+        if (shown.has(key) || shown.size >= 2) continue;
+        shown.add(key);
+        const callerText = await this.source(workspaceId, repo, path);
+        const quoted = lineAt(callerText, line);
+        out.push(`used at ${key}${quoted ? `: ${quoted}` : ''}`);
       }
       out.push('');
     }
@@ -870,7 +909,11 @@ export class McpToolsService {
       list.push(e.fromSymbol.file.path);
       callers.set(e.toSymbolId, list);
     }
-    return rerankPatterns(query, candidates, callers).slice(0, 8);
+    return rerankPatterns(
+      query,
+      candidates.map((c) => ({ ...c, callers: callers.get(c.id) ?? [] })),
+      callers,
+    ).slice(0, 8);
   }
 
   private async renderPattern(
