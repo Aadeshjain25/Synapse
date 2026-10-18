@@ -36,6 +36,16 @@ export const PLAN_LABEL: Record<Plan, string> = {
   [Plan.GROWTH]: 'Growth',
 };
 
+/** Monthly price in paise (₹2,999 / ₹8,999). Charged by Razorpay. */
+export const PLAN_PRICE_PAISE: Record<Plan, number> = {
+  [Plan.FREE]: 0,
+  [Plan.TEAM]: 299900,
+  [Plan.GROWTH]: 899900,
+};
+
+/** One payment buys this many days of a plan. */
+export const PAID_PERIOD_DAYS = 30;
+
 export const UPGRADE_HINT = 'Upgrade at asksynapse.in/pricing.';
 
 /** What a workspace is entitled to right now. */
@@ -46,23 +56,28 @@ export interface EffectivePlan {
   limits: PlanLimits;
 }
 
-/** A FREE workspace whose trial hasn't ended gets TEAM limits. */
+/**
+ * A paid plan counts until `paidUntil` (no date = set by hand, no end).
+ * Otherwise a workspace whose trial hasn't ended gets TEAM limits.
+ */
 export function effectivePlan(
-  workspace: { plan: Plan; trialEndsAt: Date | null },
+  workspace: { plan: Plan; trialEndsAt: Date | null; paidUntil?: Date | null },
   now: Date,
 ): EffectivePlan {
-  if (
-    workspace.plan === Plan.FREE &&
-    workspace.trialEndsAt &&
-    workspace.trialEndsAt > now
-  ) {
+  const paid =
+    workspace.plan !== Plan.FREE &&
+    (!workspace.paidUntil || workspace.paidUntil > now);
+  if (paid) {
+    return {
+      plan: workspace.plan,
+      trial: false,
+      limits: PLAN_LIMITS[workspace.plan],
+    };
+  }
+  if (workspace.trialEndsAt && workspace.trialEndsAt > now) {
     return { plan: Plan.TEAM, trial: true, limits: PLAN_LIMITS[Plan.TEAM] };
   }
-  return {
-    plan: workspace.plan,
-    trial: false,
-    limits: PLAN_LIMITS[workspace.plan],
-  };
+  return { plan: Plan.FREE, trial: false, limits: PLAN_LIMITS[Plan.FREE] };
 }
 
 /** Usage month key in UTC, e.g. "2026-10". */

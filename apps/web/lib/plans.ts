@@ -8,6 +8,7 @@ export interface PlanSummary {
   paidPlan: PlanId;
   trial: boolean;
   trialEndsAt: string | null;
+  paidUntil: string | null;
   limits: {
     developers: number;
     repositories: number;

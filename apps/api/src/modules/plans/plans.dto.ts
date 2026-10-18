@@ -25,6 +25,13 @@ export class PlanDto {
   trial!: boolean;
   @ApiProperty({ type: String, nullable: true, format: 'date-time' })
   trialEndsAt!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'date-time',
+    description: 'End of the paid period (null: no end date).',
+  })
+  paidUntil!: string | null;
   @ApiProperty({ type: PlanLimitsDto }) limits!: PlanLimitsDto;
   @ApiProperty({ type: PlanUsageDto }) usage!: PlanUsageDto;
   @ApiProperty({

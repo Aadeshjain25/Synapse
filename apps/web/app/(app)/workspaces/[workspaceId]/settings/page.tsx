@@ -246,7 +246,11 @@ export default function SettingsPage() {
         membership={membership}
         canEdit={canAdmin}
       />
-      <PlanCard workspaceId={membership.workspaceId} canManage={canAdmin} />
+      <PlanCard
+        workspaceId={membership.workspaceId}
+        workspaceName={membership.workspaceName}
+        canManage={canAdmin}
+      />
       <AiAgentsCard workspaceId={membership.workspaceId} />
       {isOwner && <DangerZone membership={membership} />}
     </>

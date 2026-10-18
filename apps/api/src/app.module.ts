@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import appConfig from './config/app.config';
 import authConfig from './config/auth.config';
 import githubConfig from './config/github.config';
+import razorpayConfig from './config/razorpay.config';
 import jobsConfig from './config/jobs.config';
 import { validationOptions, validationSchema } from './config/env.validation';
 import { PrismaModule } from './core/database/prisma.module';
@@ -19,6 +20,7 @@ import { HistoryModule } from './modules/history/history.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { OAuthModule } from './modules/oauth/oauth.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
+import { BillingModule } from './modules/billing/billing.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { PrBotModule } from './modules/pr-bot/pr-bot.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
@@ -31,7 +33,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
-      load: [appConfig, authConfig, githubConfig, jobsConfig],
+      load: [appConfig, authConfig, githubConfig, jobsConfig, razorpayConfig],
       validationSchema,
       validationOptions,
     }),
@@ -43,6 +45,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     AuthModule,
     WorkspacesModule,
     PlansModule,
+    BillingModule,
     GithubModule,
     RepositoriesModule,
     ScansModule,

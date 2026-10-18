@@ -35,6 +35,27 @@ describe('plans', () => {
     expect(eff.trial).toBe(false);
   });
 
+  it('a paid plan lapses after paidUntil, back to trial or FREE', () => {
+    const lapsed = effectivePlan(
+      {
+        plan: Plan.TEAM,
+        trialEndsAt: null,
+        paidUntil: new Date('2026-10-17T00:00:00Z'),
+      },
+      now,
+    );
+    expect(lapsed.plan).toBe(Plan.FREE);
+    const active = effectivePlan(
+      {
+        plan: Plan.TEAM,
+        trialEndsAt: null,
+        paidUntil: new Date('2026-11-17T00:00:00Z'),
+      },
+      now,
+    );
+    expect(active).toMatchObject({ plan: Plan.TEAM, trial: false });
+  });
+
   it('usage months are UTC and reset on the 1st', () => {
     expect(monthKey(now)).toBe('2026-10');
     expect(nextReset(now).toISOString()).toBe('2026-11-01T00:00:00.000Z');

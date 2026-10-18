@@ -26,7 +26,7 @@ export class PlansService {
   async current(workspaceId: string): Promise<EffectivePlan> {
     const ws = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: workspaceId },
-      select: { plan: true, trialEndsAt: true },
+      select: { plan: true, trialEndsAt: true, paidUntil: true },
     });
     return effectivePlan(ws, new Date());
   }
@@ -35,7 +35,7 @@ export class PlansService {
     const now = new Date();
     const ws = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: workspaceId },
-      select: { plan: true, trialEndsAt: true },
+      select: { plan: true, trialEndsAt: true, paidUntil: true },
     });
     const eff = effectivePlan(ws, now);
     const [developers, repositories, usage] = await Promise.all([
@@ -52,6 +52,10 @@ export class PlansService {
       paidPlan: ws.plan,
       trial: eff.trial,
       trialEndsAt: eff.trial ? (ws.trialEndsAt?.toISOString() ?? null) : null,
+      paidUntil:
+        !eff.trial && eff.plan !== 'FREE'
+          ? (ws.paidUntil?.toISOString() ?? null)
+          : null,
       limits: eff.limits,
       usage: { developers, repositories, briefs: usage?.briefs ?? 0 },
       resetsAt: nextReset(now).toISOString(),
