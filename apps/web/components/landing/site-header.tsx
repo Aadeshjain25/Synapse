@@ -143,7 +143,7 @@ export function SiteHeader() {
             <Link href="/login">Sign in</Link>
           </Button>
           <Button asChild size="sm" className="h-9 px-4">
-            <Link href="/#access">Get early access</Link>
+            <Link href="/signup">Start free</Link>
           </Button>
         </div>
       </nav>
