@@ -42,8 +42,12 @@ export function repoFromRemote(remote) {
   return m ? `${m[1]}/${m[2]}` : undefined;
 }
 
-export async function fetchBrief({ prompt, cwd, url = URL_, token = TOKEN, repo = process.env.SYNAPSE_REPO }) {
-  if (!token || !prompt || prompt.trim().length < 15 || prompt.trim().startsWith('/') || !TASK.test(prompt)) return null;
+/** `onFail(reason)` says why no brief came back (the hook ignores it; the benchmark records it). */
+export async function fetchBrief({ prompt, cwd, url = URL_, token = TOKEN, repo = process.env.SYNAPSE_REPO, onFail = () => {} }) {
+  if (!token || !prompt || prompt.trim().length < 15 || prompt.trim().startsWith('/') || !TASK.test(prompt)) {
+    onFail('not a coding task or no token');
+    return null;
+  }
   const head = git(['rev-parse', 'HEAD'], cwd);
   const repository = repo || repoFromRemote(git(['remote', 'get-url', 'origin'], cwd));
   const args = { task: prompt.slice(0, 2000) };
@@ -62,14 +66,24 @@ export async function fetchBrief({ prompt, cwd, url = URL_, token = TOKEN, repo 
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'plan_change', arguments: args } }),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      onFail(`HTTP ${res.status}`);
+      return null;
+    }
     const body = await res.json();
     const result = body?.result;
-    if (!result || result.isError) return null;
+    if (!result || result.isError) {
+      onFail(`tool error: ${(result?.content || []).map((c) => c.text || '').join(' ').slice(0, 120) || body?.error?.message || 'empty'}`);
+      return null;
+    }
     const text = (result.content || []).map((c) => c.text || '').join('\n').trim();
-    if (!text || text.includes('No files clearly match this task')) return null;
+    if (!text || text.includes('No files clearly match this task')) {
+      onFail('no matching files');
+      return null;
+    }
     return text;
-  } catch {
+  } catch (error) {
+    onFail(error?.name === 'AbortError' ? `timeout after ${TIMEOUT_MS / 1000}s` : [error?.message, error?.cause?.code].filter(Boolean).join(': ') || String(error));
     return null;
   } finally {
     clearTimeout(timer);

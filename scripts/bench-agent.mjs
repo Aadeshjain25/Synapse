@@ -185,11 +185,21 @@ async function run(task, mode) {
   let prompt = task.text + (edit ? EDIT_SUFFIX : PLAN_SUFFIX);
   let briefChars = 0;
   if (mode === "brief") {
-    const brief = await fetchBrief({ prompt: task.text, cwd: process.cwd() });
-    if (brief) {
-      briefChars = brief.length;
-      prompt = `${prompt}\n\nSynapse brief for this task (already fetched from the team's code graph; you do not need to call plan_change). Use it instead of searching: don't grep for or re-read code it quotes until you edit that file.\n\n${brief}`;
+    // Retry once; if there's still no brief, skip the run instead of spending
+    // a Claude session on what would really be another "without" run.
+    let reason = "";
+    let brief = null;
+    for (let attempt = 0; attempt < 2 && !brief; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 3000));
+      brief = await fetchBrief({
+        prompt: task.text,
+        cwd: process.cwd(),
+        onFail: (why) => (reason = why),
+      });
     }
+    if (!brief) return { skipped: `no brief (${reason || "unknown"})` };
+    briefChars = brief.length;
+    prompt = `${prompt}\n\nSynapse brief for this task (already fetched from the team's code graph; you do not need to call plan_change). Use it instead of searching: don't grep for or re-read code it quotes until you edit that file.\n\n${brief}`;
   }
 
   const started = Date.now();
@@ -300,11 +310,16 @@ const pct = (v, base) =>
     ? `${v <= base ? "-" : "+"}${Math.round((Math.abs(base - v) / base) * 100)}%`
     : "n/a";
 
+const sessions = tasks.length * opts.runs * modes.length;
 console.log(
-  `Claude Code ${version.stdout.trim()} · ${tasks.length} task(s) × ${opts.runs} run(s) × ${modes.length} mode(s): ${modes.join(", ")}\n`,
+  `Claude Code ${version.stdout.trim()} · ${tasks.length} task(s) × ${opts.runs} run(s) × ${modes.length} mode(s): ${modes.join(", ")}`,
+);
+console.log(
+  `${sessions} Claude Code session(s), roughly 30k–370k tokens each. Check your usage first; it stops on its own at the limit.\n`,
 );
 const rows = [];
 let stopped = false;
+let skipped = 0;
 outer: for (const [t, task] of tasks.entries()) {
   for (let r = 0; r < opts.runs; r++) {
     // Rotate which mode goes first so none always gets a warm cache.
@@ -315,6 +330,11 @@ outer: for (const [t, task] of tasks.entries()) {
       );
       try {
         const row = { task: t + 1, run: r + 1, ...(await run(task, mode)) };
+        if (row.skipped) {
+          skipped++;
+          console.log(`skipped: ${row.skipped}. No Claude usage spent.`);
+          continue;
+        }
         if (row.limited) {
           console.log(
             "Claude usage limit reached. Stopping; re-run when it resets.",
@@ -445,6 +465,10 @@ if (totals.without?.n) {
     );
   }
 }
+if (skipped)
+  console.log(
+    `\n${skipped} brief run(s) skipped: Synapse returned no brief (reason above). They're not in the medians.`,
+  );
 if (stopped)
   console.log("\nStopped early (usage limit). Partial results above.");
 console.log(`\nEvery run: ${out}`);
