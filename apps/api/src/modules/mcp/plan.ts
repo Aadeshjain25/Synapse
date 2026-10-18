@@ -17,10 +17,15 @@ const STOPWORDS = new Set(
   support allow allows also only just any all every each more less instead
   file files code function functions feature keep small same way other others
   similar existing like consistent minimal simple place places everywhere
-  use uses used`
+  use uses used they them it's its`
     .split(/\s+/)
     .filter(Boolean),
 );
+
+/** A word set in tokenize()'s word forms. */
+function stemmed(words: string[]): Set<string> {
+  return new Set(words.map((w) => stem(w)));
+}
 
 /** Short words that still carry meaning in code ("PR bot", "db"). */
 const SHORT_WORDS = new Set(['pr', 'db', 'ui', 'ip', 'ci']);
@@ -51,14 +56,16 @@ export function uncoveredWords(
 }
 
 function stem(word: string): string {
-  if (word.length > 5 && word.endsWith('ing')) return word.slice(0, -3);
-  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && word.endsWith('es') && /(ss|x|ch|sh)es$/.test(word))
-    return word.slice(0, -2);
-  if (word.length > 4 && word.endsWith('ed')) return word.slice(0, -2);
-  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss'))
-    return word.slice(0, -1);
-  return word;
+  let w = word;
+  if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
+  else if (w.length > 4 && w.endsWith('ies')) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 4 && /(ss|x|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.length > 4 && w.endsWith('ed')) w = w.slice(0, -2);
+  else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss'))
+    w = w.slice(0, -1);
+  // "remove", "removed", "removing" → "remov": every form meets in one word.
+  if (w.length > 4 && w.endsWith('e') && !w.endsWith('ee')) w = w.slice(0, -1);
+  return w;
 }
 
 export interface PlanFile {
@@ -101,6 +108,12 @@ export interface PlanInput {
   importers: Map<string, string[]>;
   /** path → unused symbol names (dead-code findings) */
   deadCode: Map<string, string[]>;
+  /** Real names the agent says the task is about (from the vocabulary). */
+  targets?: string[];
+  /** The codebase's own words for the task, from the agent ("throttle"). */
+  terms?: string[];
+  /** Past merged changes (PR title + files it touched), newest first. */
+  history?: { title: string; paths: string[] }[];
   limit?: number;
 }
 
@@ -122,6 +135,11 @@ export interface Plan {
   keywords: string[];
   /** Ids of symbols the task names exactly (show every caller). */
   named: string[];
+  /**
+   * How sure the file list is: high = the task names the code or the top
+   * file matches several of its distinctive words; low = weak matches only.
+   */
+  confidence: 'high' | 'medium' | 'low';
   files: PlannedFile[];
   reuse: (PlanSymbol & { path: string })[];
   guardrails: string[];
@@ -155,7 +173,7 @@ const LAYERS: { title: string; test: RegExp }[] = [
 ];
 
 /** Words people use for a task → words that appear in code for it. */
-const SYNONYMS: Record<string, string[]> = {
+const SYNONYMS_RAW: Record<string, string[]> = {
   endpoint: ['controller', 'route', 'handler'],
   rate: ['throttle', 'throttler'],
   limit: ['throttle', 'throttler', 'quota'],
@@ -180,8 +198,13 @@ const SYNONYMS: Record<string, string[]> = {
   pr: ['pull'],
 };
 
+/** The table in the same word forms tokenize() produces ("route" → "rout"). */
+const SYNONYMS: Record<string, string[]> = Object.fromEntries(
+  Object.entries(SYNONYMS_RAW).map(([k, v]) => [stem(k), v.map(stem)]),
+);
+
 /** Task words that mean "this is a setting" (read from config / env). */
-const SETTING_WORDS = new Set([
+const SETTING_WORDS = stemmed([
   'config',
   'configurable',
   'configure',
@@ -213,6 +236,55 @@ export function taskWords(task: string): string[] {
   );
 }
 
+function confidenceOf(
+  files: PlannedFile[],
+  named: boolean,
+): 'high' | 'medium' | 'low' {
+  const top = files[0];
+  if (!top) return 'low';
+  const past = top.matched.includes('similar past PRs');
+  if (named || top.coverage >= 2 || (past && top.coverage >= 1)) return 'high';
+  return top.coverage === 1 || past ? 'medium' : 'low';
+}
+
+/** Conventional-commit prefix: "feat(mcp): x" → "x". */
+const stripPrefix = (title: string) =>
+  title.replace(/^\w+(\([^)]*\))?!?:\s*/, '');
+
+/**
+ * path → how strongly past changes with titles like this task touched it.
+ * A change counts when its title shares distinctive words with the task
+ * (two common ones or one rare one); its weight is shared across its files,
+ * so a 30-file feature PR says less about each file than a 2-file fix.
+ */
+export function pastChanges(
+  history: { title: string; paths: string[] }[],
+  taskWords: Set<string>,
+  idf: (word: string) => number,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const change of history) {
+    if (!change.paths.length || change.paths.length > 40) continue;
+    const words = new Set(tokenize(stripPrefix(change.title)));
+    const strength = [...words]
+      .filter((w) => taskWords.has(w))
+      .reduce((n, w) => n + (idf(w) >= GENERIC_BELOW ? idf(w) : idf(w) / 2), 0);
+    if (strength < 1.2) continue;
+    const share = strength / Math.sqrt(change.paths.length);
+    for (const path of change.paths)
+      out.set(path, (out.get(path) ?? 0) + share);
+  }
+  return out;
+}
+
+/** Words of a leading "when/after/once/if …," clause: the event to hook into. */
+export function triggerWords(task: string): string[] {
+  const m = /^\s*(?:when|whenever|after|once|if|on)\s+([^,.;]+)[,.;]/i.exec(
+    task,
+  );
+  return m ? tokenize(m[1]) : [];
+}
+
 /**
  * Where this codebase reads settings, for a "make X configurable" task: the
  * config type the planned files already use (e.g. AuthConfig), first by plan
@@ -232,6 +304,10 @@ export function settingsHome<
   }
   return undefined;
 }
+
+/** Example apps and integration fixtures: code to read, rarely the code to change. */
+const DEMO_PATH =
+  /(^|\/)(integration|samples?|examples?|demo|playground|benchmarks?)\//;
 
 /** Below this rarity a word is "common" (found in many files). */
 const GENERIC_BELOW = 0.5;
@@ -279,7 +355,7 @@ export const isBroad = (d: {
   (d.endLine ?? d.startLine) - d.startLine + 1 > BROAD_LINES;
 
 /** Task words that mean "where requests come in". */
-export const ENTRY_WORDS = new Set([
+export const ENTRY_WORDS = stemmed([
   'endpoint',
   'route',
   'api',
@@ -300,7 +376,11 @@ export function expandKeywords(words: string[]): string[] {
 }
 
 export function buildPlan(input: PlanInput): Plan {
-  const keywords = taskWords(`${input.task} ${input.hints.join(' ')}`);
+  const targets = input.targets ?? [];
+  // The agent's translation counts as the task's own words.
+  const keywords = taskWords(
+    [input.task, ...input.hints, ...(input.terms ?? []), ...targets].join(' '),
+  );
   const keySet = new Set(expandKeywords(keywords));
   const pathById = new Map(input.files.map((f) => [f.id, f.path]));
 
@@ -318,13 +398,28 @@ export function buildPlan(input: PlanInput): Plan {
     list.push(d);
     decisionsByPath.set(d.path, list);
   }
-  const hints = input.hints.map((h) => h.replace(/^\.?\//, '').toLowerCase());
+  // A target that looks like a file ("auth/auth.controller.ts") points at it.
+  const isFileLike = (t: string) =>
+    t.includes('/') || /\.[cm]?[jt]sx?$/.test(t);
+  const hints = [...input.hints, ...targets.filter(isFileLike)].map((h) =>
+    h.replace(/^\.?\//, '').toLowerCase(),
+  );
 
   const original = new Set(keywords);
   // Code named exactly in the task ("rename TokenService.hashToken") is the
   // strongest signal there is: its file goes first, the symbol at the top.
   const named = namedSymbols(input.task, input.symbols);
+  // Names the agent passed explicitly: exact matches, however short.
+  for (const sym of input.symbols)
+    if (targets.some((t) => t === sym.qualifiedName || t === sym.name))
+      named.add(sym.id);
+  // "When a member is removed, revoke…": the trigger is where the new code
+  // hooks in, so files matching the "when" clause rank alongside the action.
+  const trigger = new Set(triggerWords(input.task));
   const idf = wordRarity(input.files, symbolsByFile, keySet);
+  // What similar past changes touched: "rate limiting" PRs edited the files
+  // with the throttle, whatever those files are called. Learned per repo.
+  const pastBonus = pastChanges(input.history ?? [], original, idf);
   const scored: PlannedFile[] = [];
   /** Weak matches: kept only if they import a strong match (e.g. its controller). */
   const weak: PlannedFile[] = [];
@@ -364,6 +459,11 @@ export function buildPlan(input: PlanInput): Plan {
       const exact = own.length > 0 && own.every((t) => keySet.has(t));
       relevant.push({ sym, hits: strength + (exact ? 0.5 : 0) });
     }
+    // A huge file matches many symbols by sheer size: count its best three.
+    symbolScore = relevant
+      .map((r) => r.hits)
+      .sort((a, b) => b - a)
+      .reduce((n, h, i) => n + (i < 3 ? 2 : 0.5) * h, 0);
     score += Math.min(symbolScore, 10);
     const decisions = decisionsByPath.get(file.path) ?? [];
     let decisionScore = 0;
@@ -381,6 +481,12 @@ export function buildPlan(input: PlanInput): Plan {
     const own = [...matched].filter((t) => original.has(t));
     const reach = own.reduce((n, t) => n + idf(t), 0);
     score += 2 * reach * reach;
+    if (own.filter((t) => trigger.has(t)).length >= 2) score += 6;
+    const past = Math.min(8, 3 * (pastBonus.get(file.path) ?? 0));
+    if (past >= 1) {
+      score += past;
+      matched.add('similar past PRs');
+    }
     const coverage = own.filter((t) => idf(t) >= GENERIC_BELOW).length;
     const hinted = hints.some((h) => lower === h)
       ? 20
@@ -397,13 +503,14 @@ export function buildPlan(input: PlanInput): Plan {
         else relevant.push({ sym, hits: 10 });
       }
     }
-    if (isTestPath(file.path)) score *= 0.3;
+    if (isTestPath(file.path) || DEMO_PATH.test(file.path)) score *= 0.3;
     if (score <= 0) continue;
 
     // Need two of the task's words, or one strong signal, unless pointed at.
     const strong =
       hinted > 0 ||
       namedHere.length > 0 ||
+      past >= 3 ||
       coverage >= Math.min(2, original.size) ||
       score >= 9;
 
@@ -439,7 +546,13 @@ export function buildPlan(input: PlanInput): Plan {
   const ranked = scored.filter((f) => !isTestPath(f.path)).sort(byScore);
   // Stay in the area of the best matches: a file in another module that
   // shares only common words and has no import link to them counts half.
-  const anchors = new Set(ranked.slice(0, 2).map((f) => areaOf(f.path)));
+  // "When a member is removed, revoke their apps" spans two modules: any
+  // area with a file matching three or more of the task's distinctive words
+  // is part of the change too, not just the top two files' areas.
+  const anchors = new Set([
+    ...ranked.slice(0, 2).map((f) => areaOf(f.path)),
+    ...ranked.filter((f) => f.coverage >= 3).map((f) => areaOf(f.path)),
+  ]);
   const anchorFiles = ranked.filter((f) => anchors.has(areaOf(f.path)));
   for (const f of ranked) {
     if (anchors.has(areaOf(f.path))) continue;
@@ -575,6 +688,7 @@ export function buildPlan(input: PlanInput): Plan {
   return {
     keywords,
     named: [...named],
+    confidence: confidenceOf(files, named.size > 0),
     files,
     reuse,
     guardrails: [...new Set(guardrails)].slice(0, 10),

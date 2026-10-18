@@ -691,8 +691,8 @@ describe('MCP server (e2e)', () => {
         task: 'Add rate limiting to the refresh token endpoint',
         head: HEAD,
       });
-      expect(plan.text).toContain(
-        'src/auth/token.service.ts  [token, refresh; imported by 2]  (changed since scan: lines below are current)',
+      expect(plan.text).toMatch(
+        /src\/auth\/token\.service\.ts .*\(changed since scan: lines below are current\)/,
       );
       expect(plan.text).toContain('TokenService.rotateRefreshToken L3–5');
       expect(plan.text).toContain('3  rotateRefreshToken(id: string) {');

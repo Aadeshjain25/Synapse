@@ -54,6 +54,18 @@ const TOOLS: McpTool[] = [
           items: { type: 'string' },
           description: 'Files or folders you already know are involved.',
         },
+        targets: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Real names in this repo the task is about (functions, classes, constants, files), from the vocabulary in the server instructions, e.g. ["AuthController.refresh"].',
+        },
+        terms: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Words this codebase would use for the task, e.g. ["throttle"] for "rate limiting", ["revoke", "grant"] for "disconnect apps".',
+        },
       },
       required: ['task'],
     },
@@ -212,7 +224,7 @@ export const MCP_TOOLS: McpTool[] = TOOLS.map((tool) => ({
 /** Sent once per session in `initialize`; tells the agent when to use what. */
 export const MCP_INSTRUCTIONS = [
   "Synapse is this team's memory of the codebase (code graph + PR and commit history). Use it to get a change right the first time:",
-  '1. At the start of a coding task, call plan_change ONCE with the task and `head` (the output of `git rev-parse HEAD`). It returns the files to change with the key functions in full, their callers, the existing pattern to follow, decisions not to break and the only tests to run.',
+  "1. At the start of a coding task, call plan_change ONCE with the task, `head` (the output of `git rev-parse HEAD`), and the repo's own names for it in `targets` and `terms` (see the vocabulary below, if present). It returns the files to change with the key functions in full, their callers, the existing pattern to follow, decisions not to break and the only tests to run.",
   "2. Trust that brief: don't grep for or re-read code it already quotes; open a file only when you're about to edit it.",
   "3. Call other Synapse tools only for something the brief doesn't cover: why (before changing code that looks odd), blast_radius (a signature not covered), read_code (one more function), repo_map (only when asked about the overall structure).",
   '4. Before you finish, call check_change with your `git diff` and `head`, then run only the tests it lists.',
