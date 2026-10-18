@@ -1,4 +1,8 @@
 import {
+  isSettingTask,
+  namedSymbols,
+  settingsHome,
+  taskWords,
   uncoveredWords,
   buildPlan,
   findSymbols,
@@ -388,5 +392,87 @@ describe('uncoveredWords', () => {
 
   it('is empty when everything is covered', () => {
     expect(uncoveredWords(['refresh'], new Set(['refresh']))).toEqual([]);
+  });
+});
+
+describe('new-task brief helpers', () => {
+  it('keeps OAuth one word and short code words like PR', () => {
+    expect(tokenize('OAuthService for the PR bot')).toEqual(
+      expect.arrayContaining(['oauth', 'service', 'pr', 'bot']),
+    );
+    expect(tokenize('OAuthService')).not.toContain('auth');
+  });
+
+  it('drops instruction filler and the "add a unit test" part', () => {
+    const words = taskWords(
+      "Make the PR bot skip pull requests labelled 'no-synapse', and add a unit test for it. Keep the change small, the same way as others.",
+    );
+    expect(words).toEqual(
+      expect.arrayContaining(['pr', 'bot', 'skip', 'pull']),
+    );
+    for (const w of ['test', 'unit', 'keep', 'small', 'same', 'way'])
+      expect(words).not.toContain(w);
+  });
+
+  it('spots setting tasks', () => {
+    expect(isSettingTask('make the timeout configurable')).toBe(true);
+    expect(isSettingTask('read OAUTH_ACCESS_TTL_SECONDS')).toBe(true);
+    expect(isSettingTask('add rate limiting to refresh')).toBe(false);
+  });
+
+  it('finds the config type the planned files already use, by plan rank', () => {
+    const auth = {
+      name: 'AuthConfig',
+      kind: 'INTERFACE',
+      path: 'src/config/auth.config.ts',
+    };
+    const app = {
+      name: 'AppConfig',
+      kind: 'INTERFACE',
+      path: 'src/config/app.config.ts',
+    };
+    expect(
+      settingsHome(
+        ['a/token.service.ts', 'a/oauth.service.ts'],
+        [
+          { from: 'a/oauth.service.ts', to: app },
+          { from: 'a/token.service.ts', to: auth },
+        ],
+      ),
+    ).toBe(auth);
+    expect(settingsHome(['x.ts'], [])).toBeUndefined();
+  });
+
+  it('matches code named in the task, preferring the qualified name', () => {
+    const symbols = [
+      { id: '1', name: 'hashToken', qualifiedName: 'TokenService.hashToken' },
+      { id: '2', name: 'hashToken', qualifiedName: 'hashToken' },
+      { id: '3', name: 'digest', qualifiedName: 'digest' },
+    ];
+    expect([
+      ...namedSymbols(
+        'Rename TokenService.hashToken to TokenService.digest',
+        symbols,
+      ),
+    ]).toEqual(['1']);
+    expect([...namedSymbols('rename hashToken', symbols)].sort()).toEqual([
+      '1',
+      '2',
+    ]);
+  });
+
+  it('lists the e2e test named after a planned folder before alphabetical ones', () => {
+    const all = [
+      'src/auth/token.service.ts',
+      'src/oauth/oauth.service.ts',
+      'test/auth.e2e-spec.ts',
+      'test/oauth.e2e-spec.ts',
+    ];
+    const found = testsFor(
+      ['src/oauth/oauth.service.ts', 'src/auth/token.service.ts'],
+      all,
+      new Map(),
+    );
+    expect(found.indirect[0].path).toBe('test/oauth.e2e-spec.ts');
   });
 });
