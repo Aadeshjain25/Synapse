@@ -26,7 +26,11 @@ const TIMEOUT_MS = Number(process.env.SYNAPSE_TIMEOUT_MS || 20000);
 
 /** Looks like a request to change code (not a question or a chat). */
 const TASK =
-  /\b(add|fix|implement|change|update|refactor|rename|remove|delete|move|build|create|make|support|migrate|replace|extract|split|optimi[sz]e|handle|plan)\b/i;
+  /\b(add|fix|implement|chang|updat|refactor|renam|remov|delet|mov|build|creat|make|support|migrat|replac|extract|split|optimi[sz]|handl|plan|log|revok|reject|validat|allow|block|skip|send|stor|sav|show|hid|limit|cach|retr|return|throw|convert|expos|wire|connect|introduc|enabl|disabl|prevent|ensur)\w*\b/i;
+/** Questions and chat get no brief ("why is…", "explain…", "thanks"). */
+const QUESTION =
+  /^\s*(what|why|how|where|who|which|explain|describe|tell me|can you explain|hi|hello|hey|thanks|thank you)\b|\?\s*$/i;
+const isTask = (p) => !QUESTION.test(p) && (TASK.test(p) || p.trim().length >= 60);
 
 function git(args, cwd) {
   try {
@@ -44,7 +48,7 @@ export function repoFromRemote(remote) {
 
 /** `onFail(reason)` says why no brief came back (the hook ignores it; the benchmark records it). */
 export async function fetchBrief({ prompt, cwd, url = URL_, token = TOKEN, repo = process.env.SYNAPSE_REPO, onFail = () => {} }) {
-  if (!token || !prompt || prompt.trim().length < 15 || prompt.trim().startsWith('/') || !TASK.test(prompt)) {
+  if (!token || !prompt || prompt.trim().length < 15 || prompt.trim().startsWith('/') || !isTask(prompt)) {
     onFail('not a coding task or no token');
     return null;
   }
