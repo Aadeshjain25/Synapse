@@ -17,7 +17,7 @@ const STOPWORDS = new Set(
   support allow allows also only just any all every each more less instead
   file files code function functions feature keep small same way other others
   similar existing like consistent minimal simple place places everywhere
-  use uses used they them it's its`
+  use uses used they them it's its than took long longer`
     .split(/\s+/)
     .filter(Boolean),
 );
@@ -459,12 +459,15 @@ export function buildPlan(input: PlanInput): Plan {
       const exact = own.length > 0 && own.every((t) => keySet.has(t));
       relevant.push({ sym, hits: strength + (exact ? 0.5 : 0) });
     }
-    // A huge file matches many symbols by sheer size: count its best three.
+    // Whether the file is a real match uses every matching symbol (as before);
+    // its rank counts mainly its best three, so a huge file can't win by size.
+    const gateBoost = Math.min(symbolScore, 10);
     symbolScore = relevant
       .map((r) => r.hits)
       .sort((a, b) => b - a)
       .reduce((n, h, i) => n + (i < 3 ? 2 : 0.5) * h, 0);
     score += Math.min(symbolScore, 10);
+    const gateExtra = gateBoost - Math.min(symbolScore, 10);
     const decisions = decisionsByPath.get(file.path) ?? [];
     let decisionScore = 0;
     for (const d of decisions) {
@@ -512,7 +515,7 @@ export function buildPlan(input: PlanInput): Plan {
       namedHere.length > 0 ||
       past >= 3 ||
       coverage >= Math.min(2, original.size) ||
-      score >= 9;
+      score + gateExtra >= 9;
 
     const dependents = input.importers.get(file.path)?.length ?? 0;
     (strong ? scored : weak).push({
