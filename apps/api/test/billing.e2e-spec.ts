@@ -75,6 +75,7 @@ describe('Billing (e2e)', () => {
       keyId: 'rzp_test_e2e',
     });
     expect(JSON.stringify(o)).not.toContain('e2e_secret');
+    expect((await order('PRO')).amount).toBe(79900);
     await http()
       .post(`/api/v1/workspaces/${ws}/billing/orders`)
       .set(auth())

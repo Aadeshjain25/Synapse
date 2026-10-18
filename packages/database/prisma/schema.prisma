@@ -245,6 +245,7 @@ model Workspace {
 
 enum Plan {
   FREE
+  PRO // individuals
   TEAM
   GROWTH
 

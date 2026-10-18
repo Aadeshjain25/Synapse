@@ -16,6 +16,12 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     briefsPerMonth: 50,
     prBot: false,
   },
+  [Plan.PRO]: {
+    developers: 1,
+    repositories: 3,
+    briefsPerMonth: 1000,
+    prBot: true,
+  },
   [Plan.TEAM]: {
     developers: 10,
     repositories: 5,
@@ -32,13 +38,15 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
 
 export const PLAN_LABEL: Record<Plan, string> = {
   [Plan.FREE]: 'Free',
+  [Plan.PRO]: 'Pro',
   [Plan.TEAM]: 'Team',
   [Plan.GROWTH]: 'Growth',
 };
 
-/** Monthly price in paise (₹2,999 / ₹8,999). Charged by Razorpay. */
+/** Monthly price in paise (₹799 / ₹2,999 / ₹8,999). Charged by Razorpay. */
 export const PLAN_PRICE_PAISE: Record<Plan, number> = {
   [Plan.FREE]: 0,
+  [Plan.PRO]: 79900,
   [Plan.TEAM]: 299900,
   [Plan.GROWTH]: 899900,
 };

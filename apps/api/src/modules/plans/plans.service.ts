@@ -111,7 +111,7 @@ export class PlansService {
     const { plan, limits } = await this.current(workspaceId);
     if (!limits.prBot) {
       throw new PlanLimitError(
-        `The PR bot is part of the Team plan; this workspace is on ${PLAN_LABEL[plan]}. ${UPGRADE_HINT}`,
+        `The PR bot is part of the Pro and Team plans; this workspace is on ${PLAN_LABEL[plan]}. ${UPGRADE_HINT}`,
       );
     }
   }
