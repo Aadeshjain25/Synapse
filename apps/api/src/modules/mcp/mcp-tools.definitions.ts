@@ -54,6 +54,12 @@ const TOOLS: McpTool[] = [
           items: { type: 'string' },
           description: 'Files or folders you already know are involved.',
         },
+        detail: {
+          type: 'string',
+          enum: ['map', 'full'],
+          description:
+            'map: a short edit map (files, line ranges, pattern, unit tests); full: also the key functions in full. Default: map for code changes, full for plans and questions.',
+        },
         targets: {
           type: 'array',
           items: { type: 'string' },
@@ -224,9 +230,9 @@ export const MCP_TOOLS: McpTool[] = TOOLS.map((tool) => ({
 /** Sent once per session in `initialize`; tells the agent when to use what. */
 export const MCP_INSTRUCTIONS = [
   "Synapse is this team's memory of the codebase (code graph + PR and commit history). Use it to get a change right the first time:",
-  "1. At the start of a coding task, call plan_change ONCE with the task, `head` (the output of `git rev-parse HEAD`), and the repo's own names for it in `targets` and `terms` (see the vocabulary below, if present). It returns the files to change with the key functions in full, their callers, the existing pattern to follow, decisions not to break and the only tests to run.",
-  "2. Trust that brief: don't grep for or re-read code it already quotes; open a file only when you're about to edit it.",
-  "3. Call other Synapse tools only for something the brief doesn't cover: why (before changing code that looks odd), blast_radius (a signature not covered), read_code (one more function), repo_map (only when asked about the overall structure).",
-  '4. Before you finish, call check_change with your `git diff` and `head`, then run only the tests it lists.',
+  "1. At the start of a coding task, call plan_change ONCE with the task, `head` (the output of `git rev-parse HEAD`), and the repo's own names for it in `targets` and `terms` (see the vocabulary below, if present). For a code change it returns an edit map: files and line ranges, callers, the pattern to copy, decisions not to break and the unit tests; for a plan or question, the key code in full.",
+  "2. Trust it: don't grep or search for what it lists.",
+  "3. That one call is usually all you need. Open only the line ranges it gives (Read with offset/limit). Call another Synapse tool only for something it doesn't cover: why (code that looks odd), blast_radius (a signature change), read_code (one more function).",
+  '4. Run the unit tests it lists once. check_change is optional, for changes to shared signatures.',
   'Each answer ends with a line saying how current it is; if it says files changed since the scan, re-check line numbers in those files before editing.',
 ].join('\n');

@@ -52,6 +52,6 @@ describe('buildVocabulary', () => {
     }));
     expect(
       buildVocabulary('acme/big', files, symbols).length,
-    ).toBeLessThanOrEqual(4800);
+    ).toBeLessThanOrEqual(2400);
   });
 });
