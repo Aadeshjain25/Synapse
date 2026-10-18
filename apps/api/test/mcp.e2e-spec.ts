@@ -871,7 +871,7 @@ describe('MCP server (e2e)', () => {
         .send({ prBotEnabled: true })
         .expect(403);
       expect((bot.body as { message: string }).message).toContain(
-        'The PR bot is part of the Team plan',
+        'The PR bot is part of the Pro and Team plans',
       );
     });
   });

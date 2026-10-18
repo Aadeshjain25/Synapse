@@ -3,8 +3,8 @@ import { Plan } from '@prisma/client';
 import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
 
 export class CreateOrderDto {
-  @ApiProperty({ enum: [Plan.TEAM, Plan.GROWTH] })
-  @IsIn([Plan.TEAM, Plan.GROWTH])
+  @ApiProperty({ enum: [Plan.PRO, Plan.TEAM, Plan.GROWTH] })
+  @IsIn([Plan.PRO, Plan.TEAM, Plan.GROWTH])
   plan!: Plan;
 }
 

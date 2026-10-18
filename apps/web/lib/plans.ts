@@ -1,7 +1,7 @@
 import { api } from "./api";
 import { SITE } from "./site";
 
-export type PlanId = "FREE" | "TEAM" | "GROWTH";
+export type PlanId = "FREE" | "PRO" | "TEAM" | "GROWTH";
 
 export interface PlanSummary {
   plan: PlanId;
@@ -21,6 +21,7 @@ export interface PlanSummary {
 
 export interface PlanCard {
   id: PlanId;
+  audience: "individual" | "team";
   name: string;
   /** Monthly price in rupees; 0 for free. */
   priceInr: number;
@@ -33,6 +34,7 @@ export interface PlanCard {
 export const PLANS: PlanCard[] = [
   {
     id: "FREE",
+    audience: "individual",
     name: "Free",
     priceInr: 0,
     usd: "",
@@ -46,7 +48,23 @@ export const PLANS: PlanCard[] = [
     ],
   },
   {
+    id: "PRO",
+    audience: "individual",
+    name: "Pro",
+    priceInr: 799,
+    usd: "about $9",
+    blurb: "For one developer who codes with AI every day.",
+    features: [
+      "Just you",
+      "3 repositories",
+      "1,000 briefs a month",
+      "PR bot on your repositories",
+      "Full PR and decision history",
+    ],
+  },
+  {
     id: "TEAM",
+    audience: "team",
     name: "Team",
     priceInr: 2999,
     usd: "about $49",
@@ -61,6 +79,7 @@ export const PLANS: PlanCard[] = [
   },
   {
     id: "GROWTH",
+    audience: "team",
     name: "Growth",
     priceInr: 8999,
     usd: "about $149",
@@ -77,6 +96,7 @@ export const PLANS: PlanCard[] = [
 
 export const PLAN_NAME: Record<PlanId, string> = {
   FREE: "Free",
+  PRO: "Pro",
   TEAM: "Team",
   GROWTH: "Growth",
 };

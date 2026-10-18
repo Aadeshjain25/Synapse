@@ -22,7 +22,10 @@ describe("plans", () => {
     expect(decodeURIComponent(href)).toContain("workspace ws-1");
   });
 
-  it("lists Free, Team and Growth in order", () => {
-    expect(PLANS.map((p) => p.id)).toEqual(["FREE", "TEAM", "GROWTH"]);
+  it("lists Free and Pro for individuals, Team and Growth for teams", () => {
+    expect(PLANS.map((p) => p.id)).toEqual(["FREE", "PRO", "TEAM", "GROWTH"]);
+    expect(PLANS.filter((p) => p.audience === "team").map((p) => p.id)).toEqual(
+      ["TEAM", "GROWTH"],
+    );
   });
 });

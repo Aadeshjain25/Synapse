@@ -86,7 +86,7 @@ function headline(p: PlanSummary): string {
     return `You're on ${PLAN_NAME[p.plan]}, paid until ${until}.`;
   }
   if (p.plan === "FREE")
-    return "1 developer, 1 repository and 50 briefs a month. Upgrade for your team.";
+    return "1 developer, 1 repository and 50 briefs a month. Go Pro for yourself, or Team for your team.";
   return `You're on ${PLAN_NAME[p.plan]}. Thanks for supporting Synapse.`;
 }
 
@@ -151,9 +151,17 @@ export function PlanCard({
         month: "short",
       })
     : "";
-  const paidTeam = p?.plan === "TEAM" && !p.trial;
-  const next: PlanId = paidTeam ? "GROWTH" : "TEAM";
-  const nextPrice = PLANS.find((x) => x.id === next)?.priceInr ?? 0;
+  // What to offer next: Pro or Team from Free/trial; Team from Pro; Growth from Team.
+  const current = p && !p.trial ? p.plan : "FREE";
+  const offers: PlanId[] =
+    current === "FREE"
+      ? ["PRO", "TEAM"]
+      : current === "PRO"
+        ? ["TEAM"]
+        : current === "TEAM"
+          ? ["GROWTH"]
+          : [];
+  const priceOf = (id: PlanId) => PLANS.find((x) => x.id === id)?.priceInr ?? 0;
 
   return (
     <Card>
@@ -214,22 +222,25 @@ export function PlanCard({
               <Minus className="size-4 text-muted-foreground" aria-hidden />
             )}
             <span className={cn(!p.limits.prBot && "text-muted-foreground")}>
-              PR bot {p.limits.prBot ? "included" : "is part of Team"}
+              PR bot {p.limits.prBot ? "included" : "is part of Pro and Team"}
             </span>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            {canManage && (p.plan !== "GROWTH" || p.trial) && (
-              <Button
-                disabled={pending !== null}
-                onClick={() => void upgrade(next, workspaceName)}
-              >
-                {pending === next && (
-                  <Loader2 className="animate-spin" aria-hidden />
-                )}
-                {p.trial ? "Buy" : "Upgrade to"} {PLAN_NAME[next]} ·{" "}
-                {formatInr(nextPrice)}/mo
-              </Button>
-            )}
+            {canManage &&
+              offers.map((id, k) => (
+                <Button
+                  key={id}
+                  variant={k === 0 ? "default" : "outline"}
+                  disabled={pending !== null}
+                  onClick={() => void upgrade(id, workspaceName)}
+                >
+                  {pending === id && (
+                    <Loader2 className="animate-spin" aria-hidden />
+                  )}
+                  {current === "FREE" ? "Buy" : "Upgrade to"} {PLAN_NAME[id]} ·{" "}
+                  {formatInr(priceOf(id))}/mo
+                </Button>
+              ))}
             {canManage && !p.trial && p.plan !== "FREE" && p.paidUntil && (
               <Button
                 variant="outline"

@@ -28,7 +28,7 @@ const FAQ = [
   },
   {
     q: "How does the trial work?",
-    a: "Every new workspace gets Team for 14 days, no card needed. When it ends, the workspace moves to Free and keeps its data. Upgrade any time to keep Team.",
+    a: "Every new workspace gets Team for 14 days, no card needed. When it ends, the workspace moves to Free and keeps its data. Upgrade any time to Pro or Team.",
   },
   {
     q: "How do I pay?",
@@ -45,9 +45,11 @@ function Tier({ plan }: { plan: PlanCard }) {
   const cta =
     plan.id === "FREE"
       ? { label: "Start free", href: "/signup" }
-      : plan.id === "TEAM"
-        ? { label: "Start 14-day trial", href: "/signup" }
-        : { label: "Talk to us", href: upgradeMailto("GROWTH") };
+      : plan.id === "PRO"
+        ? { label: "Get Pro", href: "/signup" }
+        : plan.id === "TEAM"
+          ? { label: "Start 14-day trial", href: "/signup" }
+          : { label: "Talk to us", href: upgradeMailto("GROWTH") };
   return (
     <div
       className={cn(
@@ -59,9 +61,9 @@ function Tier({ plan }: { plan: PlanCard }) {
     >
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-xl font-semibold tracking-tight">
+          <h3 className="font-display text-xl font-semibold tracking-tight">
             {plan.name}
-          </h2>
+          </h3>
           {featured && (
             <span className="rounded-full border border-brand/40 bg-brand/15 px-2.5 py-0.5 font-mono text-[11px] tracking-wide text-brand">
               MOST TEAMS
@@ -119,13 +121,38 @@ export default function PricingPage() {
             <p className="max-w-xl text-[15px] text-muted-foreground">
               Start free. Every new workspace gets the Team plan for 14 days, no
               card needed. In our benchmarks, agents with a Synapse brief used
-              about a third fewer tokens.
+              about a third fewer tokens. Pro for yourself, Team for your team.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            {PLANS.map((p) => (
-              <Tier key={p.id} plan={p} />
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-6">
+            {(
+              [
+                [
+                  "individual",
+                  "For individuals",
+                  "Your own repos, your own AI agent.",
+                ],
+                [
+                  "team",
+                  "For teams",
+                  "Shared memory for everyone on the codebase.",
+                ],
+              ] as const
+            ).map(([audience, title, sub]) => (
+              <div key={audience} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1">
+                  <h2 className="font-display text-xl font-semibold tracking-tight">
+                    {title}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">{sub}</p>
+                </div>
+                <div className="grid flex-1 grid-cols-1 gap-5 sm:grid-cols-2">
+                  {PLANS.filter((p) => p.audience === audience).map((p) => (
+                    <Tier key={p.id} plan={p} />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
 
