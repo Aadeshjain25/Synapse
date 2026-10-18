@@ -21,8 +21,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   apiTokenKeys,
   apiTokensApi,
+  claudeAppSteps,
   claudeCodeCommand,
   cursorConfig,
+  hookSettings,
+  hookSetup,
   mcpUrl,
   type CreatedApiToken,
 } from "@/lib/api-tokens";
@@ -82,7 +85,14 @@ const TOOLS = [
   ["check_change", "checks the git diff before the agent finishes"],
 ] as const;
 
-type Client = "claude" | "cursor";
+type Client = "claude" | "cursor" | "app" | "hook";
+
+const CLIENTS = [
+  ["claude", "Claude Code"],
+  ["cursor", "Cursor"],
+  ["app", "Claude app"],
+  ["hook", "Auto brief (hook)"],
+] as const;
 
 const noop = () => () => {};
 
@@ -97,6 +107,7 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
   const [client, setClient] = useState<Client>("claude");
   // The origin is only known in the browser; render a relative URL on the server.
   const url = useSyncExternalStore(noop, mcpUrl, () => "/api/v1/mcp");
+  const origin = url.replace(/\/api\/v1\/mcp$/, "");
 
   const tokens = useQuery({
     queryKey: apiTokenKeys.list(workspaceId),
@@ -161,13 +172,8 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
       </ul>
 
       <div className="flex flex-col gap-3">
-        <div className="flex gap-1 rounded-lg border bg-background/40 p-1 text-xs w-fit">
-          {(
-            [
-              ["claude", "Claude Code"],
-              ["cursor", "Cursor"],
-            ] as const
-          ).map(([value, label]) => (
+        <div className="flex w-fit flex-wrap gap-1 rounded-lg border bg-background/40 p-1 text-xs">
+          {CLIENTS.map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -184,16 +190,41 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
             </button>
           ))}
         </div>
-        {client === "claude" ? (
+        {client === "claude" && (
           <CopyBlock
             label="Run in your project folder"
             text={claudeCodeCommand(url, placeholder)}
           />
-        ) : (
+        )}
+        {client === "cursor" && (
           <CopyBlock
             label="Add to .cursor/mcp.json (project) or ~/.cursor/mcp.json"
             text={cursorConfig(url, placeholder)}
           />
+        )}
+        {client === "app" && (
+          <CopyBlock
+            label="Claude.ai, Claude Desktop and Cowork"
+            text={claudeAppSteps(url, placeholder)}
+          />
+        )}
+        {client === "hook" && (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Claude Code only: before each coding prompt, the Synapse brief is
+              added automatically, so Claude starts with the right files,
+              callers and tests instead of searching. Add the MCP server too
+              (Claude Code tab) for check_change and the other tools.
+            </p>
+            <CopyBlock
+              label="1 · Download the hook and set your token"
+              text={hookSetup(origin, placeholder)}
+            />
+            <CopyBlock
+              label="2 · Add to .claude/settings.json"
+              text={hookSettings()}
+            />
+          </>
         )}
         <p className="text-xs text-muted-foreground">
           Create a token below; the setup is filled in with it, ready to copy.

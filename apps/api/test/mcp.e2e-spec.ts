@@ -440,9 +440,14 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain('1. src/auth/auth.controller.ts  ← entry point');
       expect(text).toMatch(/2\. src\/auth\/token\.service\.ts/);
       expect(text).toContain('TokenService.rotateRefreshToken L2–4');
-      // Signature and key lines quoted, so the agent needn't open the file.
-      expect(text).toContain('2: rotateRefreshToken(id: string)');
-      expect(text).toContain('3: return this.hashToken(id);');
+      // Key functions in full, with callers, so the agent needn't open files.
+      expect(text).toContain('2  rotateRefreshToken(id: string) {');
+      expect(text).toContain('3    return this.hashToken(id);');
+      expect(text).toContain(
+        'callers (update them if the signature changes): src/auth/auth.controller.ts:5',
+      );
+      expect(text).toContain('## Tests to run (only these)');
+      expect(text).toContain('This brief is complete for starting the task');
       expect(text).toContain(
         'why: "Rotate refresh tokens on every use" L2–4 (PR #12) [confirmed]',
       );
@@ -690,7 +695,7 @@ describe('MCP server (e2e)', () => {
         'src/auth/token.service.ts  [token, refresh; imported by 2]  (changed since scan: lines below are current)',
       );
       expect(plan.text).toContain('TokenService.rotateRefreshToken L3–5');
-      expect(plan.text).toContain('3: rotateRefreshToken(id: string)');
+      expect(plan.text).toContain('3  rotateRefreshToken(id: string) {');
       expect(plan.text).toContain(
         'TokenService.legacyRotate (no longer in this file)',
       );

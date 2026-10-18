@@ -69,6 +69,9 @@ const HEAD_SHA = /^[0-9a-f]{7,40}$/i;
 /** Files whose code plan_change quotes (signature + key lines). */
 const PLAN_CODE_FILES = 4;
 const PLAN_CODE_SYMBOLS = 2;
+/** plan_change quotes whole functions up to this size, this many lines in total. */
+const BRIEF_BODY_MAX = 30;
+const BRIEF_BODY_LINES = 90;
 /** Caller files whose lines blast_radius quotes. */
 const BLAST_CODE_FILES = 10;
 /** Unconfirmed decision links longer than this read as "PR edited the file". */
@@ -262,6 +265,27 @@ export class McpToolsService {
       }),
     );
 
+    // The functions most likely to change, in full (within a budget), with
+    // their callers: what the agent would otherwise open files to find.
+    let bodyBudget = BRIEF_BODY_LINES;
+    const quotedIds: string[] = [];
+    for (const f of plan.files.slice(0, PLAN_CODE_FILES))
+      for (const sym of f.symbols.slice(0, PLAN_CODE_SYMBOLS))
+        if (sym.kind !== 'CLASS') quotedIds.push(sym.id);
+    const callerRows = quotedIds.length
+      ? await this.prisma.symbolEdge.findMany({
+          where: { toSymbolId: { in: quotedIds } },
+          select: {
+            toSymbolId: true,
+            line: true,
+            fromSymbol: {
+              select: { startLine: true, file: { select: { path: true } } },
+            },
+          },
+          take: 500,
+        })
+      : [];
+
     out.push('## Files to touch (most relevant first)');
     plan.files.forEach((f, i) => {
       const quoted = code.get(f.path);
@@ -283,18 +307,46 @@ export class McpToolsService {
           `   - ${sym.qualifiedName} ${lines(sym.startLine, sym.endLine)} (${sym.kind.toLowerCase()}${sym.usedBy ? `, used by ${sym.usedBy}` : ''})`,
         );
         if (!text || k >= PLAN_CODE_SYMBOLS) return;
-        out.push(
-          `       ${sym.startLine}: ${signatureOf(text, sym.startLine)}`,
-        );
+        const size = sym.endLine - sym.startLine + 1;
         // A class's body is its members, already listed on their own.
-        if (sym.kind === 'CLASS') return;
-        for (const key of keyLines(
-          text,
-          sym.startLine,
-          sym.endLine,
-          plan.keywords,
-        ))
-          out.push(`       ${key.line}: ${key.text}`);
+        if (
+          sym.kind !== 'CLASS' &&
+          size <= BRIEF_BODY_MAX &&
+          size <= bodyBudget
+        ) {
+          bodyBudget -= size;
+          out.push(
+            numbered(text, sym.startLine, sym.endLine)
+              .split('\n')
+              .map((l) => `       ${l}`)
+              .join('\n'),
+          );
+        } else {
+          out.push(
+            `       ${sym.startLine}: ${signatureOf(text, sym.startLine)}`,
+          );
+          if (sym.kind !== 'CLASS')
+            for (const key of keyLines(
+              text,
+              sym.startLine,
+              sym.endLine,
+              plan.keywords,
+            ))
+              out.push(`       ${key.line}: ${key.text}`);
+        }
+        const callers = callerRows
+          .filter(
+            (e) =>
+              e.toSymbolId === scanned.id && e.fromSymbol.file.path !== f.path,
+          )
+          .map(
+            (e) =>
+              `${e.fromSymbol.file.path}:${e.line ?? e.fromSymbol.startLine}`,
+          );
+        if (callers.length)
+          out.push(
+            `       callers (update them if the signature changes): ${callers.slice(0, 4).join(', ')}${callers.length > 4 ? ` +${callers.length - 4} more` : ''}`,
+          );
       });
       for (const d of f.decisions) {
         out.push(
@@ -318,9 +370,41 @@ export class McpToolsService {
       plan.guardrails.forEach((g) => out.push(`- ${g}`));
       out.push('');
     }
-    if (plan.tests.length) {
-      out.push('## Tests to run');
-      plan.tests.forEach((t) => out.push(`- ${t}`));
+    // How the codebase already does this kind of thing, so the change
+    // follows the house pattern on the first try.
+    const quotedNames = new Set(
+      plan.files.flatMap((f) => f.symbols.map((x) => x.qualifiedName)),
+    );
+    const pattern = (await this.patternCandidates(task, data)).find(
+      (h) => h.usedBy > 0 && !quotedNames.has(h.qualifiedName) && h.score >= 3,
+    );
+    if (pattern) {
+      const text = await this.source(workspaceId, repo, pattern.path);
+      out.push(
+        `## Existing pattern to follow: ${pattern.qualifiedName} (${pattern.path}, used by ${pattern.usedBy})`,
+      );
+      if (text) {
+        const end = Math.min(pattern.endLine, pattern.startLine + 11);
+        out.push(numbered(text, pattern.startLine, end));
+        if (end < pattern.endLine) out.push('…');
+      }
+      out.push('');
+    }
+
+    const tests = testsFor(
+      plan.files.map((f) => f.path),
+      data.files.map((f) => f.path),
+      data.importers,
+    );
+    const allTests = [
+      ...new Set([...plan.tests, ...tests.direct]),
+      ...tests.indirect
+        .slice(0, 3)
+        .map((t) => `${t.path} (${viaLabel(t.via)})`),
+    ];
+    if (allTests.length) {
+      out.push('## Tests to run (only these)');
+      allTests.forEach((t) => out.push(`- ${t}`));
       out.push('');
     }
     out.push('## Suggested steps (small, safe changes)');
@@ -328,9 +412,9 @@ export class McpToolsService {
       out.push(`${i + 1}. ${s.title}: ${s.files.join(', ')}`),
     );
     out.push(
-      `${plan.steps.length + 1}. Run the tests above; check callers of anything whose signature changed (use blast_radius).`,
+      `${plan.steps.length + 1}. Update the callers listed above if a signature changed, then run only the tests above.`,
       '',
-      'Need more of a function? read_code with its name returns just that function. Line numbers are from the last scan.',
+      "This brief is complete for starting the task: don't search for or re-read code it quotes until you edit that file. Use other Synapse tools only for something it doesn't cover (why for an odd line, check_change with your diff before finishing).",
     );
     return out.join('\n');
   }
@@ -744,6 +828,19 @@ export class McpToolsService {
     if (!query) throw new ToolInputError('"query" is required.');
     const { repo, scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
+    const hits = await this.patternCandidates(query, data);
+    // An example people actually use beats an unused one.
+    const best = hits.find((h) => h.usedBy > 0) ?? hits[0];
+    if (!best)
+      return `No existing code in ${repo.fullName} matches "${query}". There's no house pattern to follow; keep it simple and put it next to related code.`;
+    return this.renderPattern(workspaceId, repo, query, best, hits);
+  }
+
+  /** Existing code that does what `query` describes, best example first. */
+  private async patternCandidates(
+    query: string,
+    data: Awaited<ReturnType<McpToolsService['graph']>>,
+  ) {
     const pathById = new Map(data.files.map((f) => [f.id, f.path]));
     // The query's own words, plus synonyms (rate → throttle, …) at a discount.
     const direct = findSymbols(query, data.symbols, pathById, 20);
@@ -773,12 +870,16 @@ export class McpToolsService {
       list.push(e.fromSymbol.file.path);
       callers.set(e.toSymbolId, list);
     }
-    const hits = rerankPatterns(query, candidates, callers).slice(0, 8);
-    // An example people actually use beats an unused one.
-    const best = hits.find((h) => h.usedBy > 0) ?? hits[0];
-    if (!best)
-      return `No existing code in ${repo.fullName} matches "${query}". There's no house pattern to follow; keep it simple and put it next to related code.`;
+    return rerankPatterns(query, candidates, callers).slice(0, 8);
+  }
 
+  private async renderPattern(
+    workspaceId: string,
+    repo: RepoWithInstallation,
+    query: string,
+    best: Awaited<ReturnType<McpToolsService['patternCandidates']>>[number],
+    hits: Awaited<ReturnType<McpToolsService['patternCandidates']>>,
+  ): Promise<string> {
     const out = [
       `# How ${repo.fullName} does "${query}"`,
       `Best example: ${best.qualifiedName} (${best.kind.toLowerCase()}, used by ${best.usedBy}) in ${best.path}`,

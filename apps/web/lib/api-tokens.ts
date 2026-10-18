@@ -47,3 +47,42 @@ export const cursorConfig = (url: string, token: string) =>
     null,
     2,
   );
+
+/** Claude.ai, Claude Desktop and Cowork: a custom connector with a header. */
+export const claudeAppSteps = (url: string, token: string) =>
+  [
+    "Customize → Connectors → + Add → Add custom connector",
+    "Name: Synapse",
+    `URL: ${url}`,
+    "Authentication: No sign in",
+    `Request header: Authorization = Bearer ${token}`,
+  ].join("\n");
+
+/** The Claude Code hook that adds the Synapse brief before every coding prompt. */
+export const hookSettings = () =>
+  JSON.stringify(
+    {
+      hooks: {
+        UserPromptSubmit: [
+          {
+            hooks: [
+              { type: "command", command: "node .claude/synapse-hook.mjs" },
+            ],
+          },
+        ],
+      },
+    },
+    null,
+    2,
+  );
+
+export const hookSetup = (origin: string, token: string) =>
+  [
+    "# In your project folder (Windows: use curl.exe)",
+    `curl -o .claude/synapse-hook.mjs ${origin}/synapse-hook.mjs`,
+    "",
+    "# Your token: Windows (then open a new terminal)",
+    `setx SYNAPSE_TOKEN ${token}`,
+    "# macOS / Linux (add to ~/.zshrc or ~/.bashrc)",
+    `export SYNAPSE_TOKEN=${token}`,
+  ].join("\n");
