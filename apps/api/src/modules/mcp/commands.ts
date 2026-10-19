@@ -29,13 +29,20 @@ const PACKAGE_DIRS = new Set(['apps', 'packages', 'services', 'libs']);
 
 /** Where package.json files are likely to be, from the scanned file paths. */
 export function packageRoots(paths: string[]): string[] {
-  const roots = new Set<string>();
+  // Monorepo packages (apps/web) first, then any top-level folder with code
+  // (frontend/, server/): either may hold its own package.json.
+  const nested = new Set<string>();
+  const top = new Set<string>();
   for (const p of paths) {
     const parts = p.split('/');
     if (parts.length > 2 && PACKAGE_DIRS.has(parts[0]))
-      roots.add(`${parts[0]}/${parts[1]}`);
+      nested.add(`${parts[0]}/${parts[1]}`);
+    else if (parts.length > 1 && !PACKAGE_DIRS.has(parts[0])) top.add(parts[0]);
   }
-  return ['', ...[...roots].sort()].slice(0, MAX_PACKAGES + 1);
+  return ['', ...[...nested].sort(), ...[...top].sort()].slice(
+    0,
+    MAX_PACKAGES + 1,
+  );
 }
 
 /** The `run:` commands of a GitHub Actions workflow, in order. */
@@ -88,7 +95,8 @@ export function formatCommands(
   const out: string[] = [];
   for (const pkg of packages) {
     const scripts = Object.keys(pkg.scripts ?? {})
-      .filter((s) => USEFUL.test(s))
+      // Watch modes never exit: an agent must not start one.
+      .filter((s) => USEFUL.test(s) && !/watch/i.test(s))
       .slice(0, PER_PACKAGE);
     if (!scripts.length) continue;
     out.push(

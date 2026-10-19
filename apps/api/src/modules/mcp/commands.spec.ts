@@ -9,7 +9,10 @@ describe('repo commands', () => {
         'packages/database/index.ts',
         'scripts/x.mjs',
       ]),
-    ).toEqual(['', 'apps/api', 'apps/web', 'packages/database']);
+    ).toEqual(['', 'apps/api', 'apps/web', 'packages/database', 'scripts']);
+    expect(
+      packageRoots(['frontend/src/App.tsx', 'backend/app/main.py', 'x.ts']),
+    ).toEqual(['', 'backend', 'frontend']);
   });
 
   it('reads run steps, including block scalars', () => {
@@ -46,7 +49,11 @@ describe('repo commands', () => {
         {
           root: 'apps/api',
           name: 'api',
-          scripts: { test: 'jest', 'test:e2e': 'jest -c e2e.json' },
+          scripts: {
+            test: 'jest',
+            'test:watch': 'jest --watch',
+            'test:e2e': 'jest -c e2e.json',
+          },
         },
       ],
       [{ path: '.github/workflows/ci.yml', text: '      - run: pnpm test' }],
