@@ -33,7 +33,7 @@ const FAQ = [
   },
   {
     q: "How do I pay?",
-    a: "Monthly, in rupees, excluding GST. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days and renewals add up. Prefer an invoice? Email us.",
+    a: "Monthly, in rupees: the price you see is what you pay. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days and renewals add up. Prefer an invoice? Email us.",
   },
   {
     q: "Is my code used to train AI?",
@@ -191,7 +191,7 @@ export default function PricingPage() {
               ))}
             </dl>
             <p className="text-sm text-muted-foreground">
-              Prices exclude GST. See our{" "}
+              Prices are in Indian rupees, no tax added at checkout. See our{" "}
               <Link
                 href="/terms"
                 className="text-foreground underline underline-offset-4"

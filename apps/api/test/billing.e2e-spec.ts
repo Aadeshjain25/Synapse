@@ -140,6 +140,77 @@ describe('Billing (e2e)', () => {
     );
   });
 
+  it('the webhook applies a captured payment even if the browser never verified', async () => {
+    await prisma.workspace.update({
+      where: { id: ws },
+      data: { plan: 'FREE', paidUntil: null },
+    });
+    const o = await order('PRO');
+    const payload = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: { entity: { id: 'pay_Hook1', order_id: o.orderId } },
+      },
+    });
+    const sig = createHmac('sha256', 'e2e_webhook_secret')
+      .update(payload)
+      .digest('hex');
+    const post = (signature: string) =>
+      http()
+        .post('/api/v1/billing/razorpay/webhook')
+        .set({
+          'Content-Type': 'application/json',
+          'X-Razorpay-Signature': signature,
+        })
+        .send(payload);
+
+    await post('0'.repeat(64)).expect(401);
+    expect(
+      (
+        await prisma.payment.findUniqueOrThrow({
+          where: { orderId: o.orderId },
+        })
+      ).status,
+    ).toBe('CREATED');
+
+    expect((await post(sig).expect(200)).body).toEqual({ result: 'applied' });
+    const w = await prisma.workspace.findUniqueOrThrow({ where: { id: ws } });
+    expect(w.plan).toBe('PRO');
+    const until = w.paidUntil?.getTime() ?? 0;
+
+    // Razorpay retries, and the browser verify can arrive after: applied once.
+    await post(sig).expect(200);
+    await http()
+      .post(`/api/v1/workspaces/${ws}/billing/verify`)
+      .set(auth())
+      .send({
+        razorpay_order_id: o.orderId,
+        razorpay_payment_id: 'pay_Hook1',
+        razorpay_signature: sign(o.orderId, 'pay_Hook1'),
+      })
+      .expect(200);
+    const again = await prisma.workspace.findUniqueOrThrow({
+      where: { id: ws },
+    });
+    expect(again.paidUntil?.getTime()).toBe(until);
+  });
+
+  it('the webhook ignores other events and unknown orders', async () => {
+    const payload = JSON.stringify({
+      event: 'payment.captured',
+      payload: { payment: { entity: { id: 'pay_X', order_id: 'order_Nope' } } },
+    });
+    const sig = createHmac('sha256', 'e2e_webhook_secret')
+      .update(payload)
+      .digest('hex');
+    const res = await http()
+      .post('/api/v1/billing/razorpay/webhook')
+      .set({ 'Content-Type': 'application/json', 'X-Razorpay-Signature': sig })
+      .send(payload)
+      .expect(200);
+    expect(res.body).toEqual({ result: 'ignored' });
+  });
+
   it('a Razorpay auth failure is a 503, not a 401 that would sign the user out', async () => {
     jest
       .spyOn(razorpay, 'createOrder')

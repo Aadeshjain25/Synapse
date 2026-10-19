@@ -49,6 +49,10 @@ export class RazorpayApi {
     return this.config.keySecret;
   }
 
+  get webhookSecret(): string {
+    return this.config.webhookSecret;
+  }
+
   assertEnabled(): void {
     if (!this.config.enabled) {
       throw new ServiceUnavailableException(

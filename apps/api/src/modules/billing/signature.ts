@@ -11,6 +11,21 @@ export function checkoutSignature(
     .digest('hex');
 }
 
+/** Razorpay webhook signature: HMAC-SHA256 of the raw request body, hex. */
+export function validWebhookSignature(
+  rawBody: Buffer,
+  signature: string,
+  secret: string,
+): boolean {
+  const expected = Buffer.from(
+    createHmac('sha256', secret).update(rawBody).digest('hex'),
+  );
+  const received = Buffer.from(signature);
+  return (
+    expected.length === received.length && timingSafeEqual(expected, received)
+  );
+}
+
 /** Constant-time comparison of the expected and received signatures. */
 export function validSignature(
   orderId: string,

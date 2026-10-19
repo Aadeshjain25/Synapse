@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "The terms for using Synapse.",
 };
 
-const UPDATED = "18 October 2026";
+const UPDATED = "19 October 2026";
 
 export default function TermsPage() {
   const mail = <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>;
@@ -109,8 +109,8 @@ export default function TermsPage() {
           </li>
           <li>
             Fees are non-refundable except where the law requires otherwise, or
-            where we decide to refund in a particular case. Prices exclude
-            applicable taxes such as GST.
+            where we decide to refund in a particular case. Prices are in Indian
+            rupees and are the full amount you pay; no tax is added at checkout.
           </li>
           <li>
             We&apos;ll give at least 30 days&apos; notice before a price change
