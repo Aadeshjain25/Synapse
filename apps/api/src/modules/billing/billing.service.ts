@@ -1,11 +1,13 @@
 import {
   BadGatewayException,
   BadRequestException,
+  Logger,
+  UnauthorizedException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PaymentStatus, type Membership } from '@prisma/client';
+import { PaymentStatus, type Membership, type Payment } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import type { PlanDto } from '../plans/plans.dto';
@@ -13,7 +15,7 @@ import { PAID_PERIOD_DAYS, PLAN_PRICE_PAISE } from '../plans/plans';
 import { PlansService } from '../plans/plans.service';
 import type { CreateOrderDto, OrderDto, VerifyPaymentDto } from './billing.dto';
 import { RazorpayApi, RazorpayError } from './razorpay.api';
-import { validSignature } from './signature';
+import { validSignature, validWebhookSignature } from './signature';
 
 const DAY_MS = 86_400_000;
 
@@ -24,6 +26,8 @@ const DAY_MS = 86_400_000;
  */
 @Injectable()
 export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly razorpay: RazorpayApi,
@@ -115,20 +119,66 @@ export class BillingService {
       );
     }
 
+    await this.applyPaid(payment, dto.razorpay_payment_id);
+    return this.plans.summary(membership.workspaceId);
+  }
+
+  /**
+   * Razorpay calls this directly when a payment is captured, so the plan is
+   * applied even if the buyer closed the tab before the browser verified it.
+   * Unknown orders and other events are acknowledged and ignored.
+   */
+  async webhook(
+    rawBody: Buffer | undefined,
+    signature: string | undefined,
+    body: Record<string, unknown>,
+  ): Promise<'applied' | 'ignored'> {
+    const secret = this.razorpay.webhookSecret;
+    if (!secret) {
+      throw new ServiceUnavailableException('Webhook secret is not set.');
+    }
+    if (
+      !rawBody ||
+      !signature ||
+      !validWebhookSignature(rawBody, signature, secret)
+    ) {
+      throw new UnauthorizedException('Invalid webhook signature.');
+    }
+    const event = typeof body.event === 'string' ? body.event : '';
+    if (event !== 'payment.captured' && event !== 'order.paid') {
+      return 'ignored';
+    }
+    const payload = (body.payload ?? {}) as {
+      payment?: { entity?: { id?: string; order_id?: string } };
+    };
+    const entity = payload.payment?.entity;
+    if (!entity?.id || !entity.order_id) return 'ignored';
+
+    const payment = await this.prisma.payment.findUnique({
+      where: { orderId: entity.order_id },
+    });
+    if (!payment) {
+      this.logger.warn(`Webhook for unknown order ${entity.order_id}`);
+      return 'ignored';
+    }
+    await this.applyPaid(payment, entity.id);
+    return 'applied';
+  }
+
+  /**
+   * Marks the payment PAID and extends the plan by one period. Idempotent:
+   * the browser verify and the webhook can both arrive; only the first counts.
+   */
+  private async applyPaid(payment: Payment, paymentId: string): Promise<void> {
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
-      // Conditional update: a replay or double submit applies the plan once.
       const { count } = await tx.payment.updateMany({
         where: { id: payment.id, status: PaymentStatus.CREATED },
-        data: {
-          status: PaymentStatus.PAID,
-          paymentId: dto.razorpay_payment_id,
-          paidAt: now,
-        },
+        data: { status: PaymentStatus.PAID, paymentId, paidAt: now },
       });
       if (count === 0) return;
       const ws = await tx.workspace.findUniqueOrThrow({
-        where: { id: membership.workspaceId },
+        where: { id: payment.workspaceId },
         select: { plan: true, paidUntil: true },
       });
       // Renewing the same plan stacks on the time left; a change starts now.
@@ -137,13 +187,12 @@ export class BillingService {
           ? ws.paidUntil
           : now;
       await tx.workspace.update({
-        where: { id: membership.workspaceId },
+        where: { id: payment.workspaceId },
         data: {
           plan: payment.plan,
           paidUntil: new Date(from.getTime() + PAID_PERIOD_DAYS * DAY_MS),
         },
       });
     });
-    return this.plans.summary(membership.workspaceId);
   }
 }

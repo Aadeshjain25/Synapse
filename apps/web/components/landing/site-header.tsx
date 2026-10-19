@@ -16,7 +16,10 @@ const LINKS = [
   { id: "access", label: "Early access" },
 ];
 /** Separate pages, shown after the section links. */
-const PAGES = [{ href: "/pricing", label: "Pricing" }];
+const PAGES = [
+  { href: "/pricing", label: "Pricing" },
+  { href: "/docs", label: "Docs" },
+];
 
 /**
  * Which landing section is under the middle of the viewport. Sections that

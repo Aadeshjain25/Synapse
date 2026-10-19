@@ -50,6 +50,7 @@ export const validationSchema = Joi.object({
     .allow('')
     .optional(),
   RAZORPAY_KEY_SECRET: Joi.string().allow('').optional(),
+  RAZORPAY_WEBHOOK_SECRET: Joi.string().allow('').optional(),
 
   GITHUB_APP_ID: Joi.string().pattern(/^\d+$/).allow('').optional(),
   GITHUB_APP_SLUG: Joi.string()

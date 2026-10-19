@@ -7,3 +7,4 @@ process.env.SIGNUPS_OPEN = 'true';
 // Fake Razorpay test keys so billing routes are on; no request leaves the test (the API call is mocked).
 process.env.RAZORPAY_KEY_ID = 'rzp_test_e2e';
 process.env.RAZORPAY_KEY_SECRET = 'e2e_secret';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'e2e_webhook_secret';

@@ -276,7 +276,8 @@ export function PlanCard({
           {canManage && (
             <p className="text-xs text-muted-foreground">
               Paid securely with Razorpay (UPI, cards, netbanking). One payment
-              = 30 days; renew any time and the days add up. Prices exclude GST.
+              = 30 days; renew any time and the days add up. No tax added at
+              checkout.
             </p>
           )}
         </>
