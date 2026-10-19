@@ -619,3 +619,55 @@ describe('0046 brief quality', () => {
     );
   });
 });
+
+describe('0047 full text, history and fusion', () => {
+  const base = { decisions: [], importers: new Map(), deadCode: new Map() };
+  const filler = Array.from({ length: 30 }, (_, i) => ({
+    id: `z${i}`,
+    path: `src/area${i}/thing${i}.ts`,
+  }));
+  const fillerSymbols = filler.map((f, i) =>
+    sym(`zs${i}`, f.id, `Thing${i}.run`, 1),
+  );
+
+  it('finds a file whose comments say the task word its names do not', () => {
+    const plan = buildPlan({
+      ...base,
+      task: 'a refund should downgrade the workspace',
+      hints: [],
+      files: [{ id: 'b', path: 'src/billing/billing.service.ts' }, ...filler],
+      symbols: [
+        {
+          ...sym('w', 'b', 'BillingService.webhook', 2),
+          words:
+            'razorpay payment captured refund move the workspace back free',
+        },
+        ...fillerSymbols,
+      ],
+    });
+    expect(plan.files[0]?.path).toBe('src/billing/billing.service.ts');
+    expect(plan.files[0]?.symbols[0].qualifiedName).toBe(
+      'BillingService.webhook',
+    );
+  });
+
+  it('uses history only past 30 changes', () => {
+    const change = {
+      title: 'tune the cache sweep',
+      paths: ['src/area3/thing3.ts'],
+    };
+    const run = (n: number) =>
+      buildPlan({
+        ...base,
+        task: 'tune the cache sweep',
+        hints: [],
+        files: filler,
+        symbols: fillerSymbols,
+        history: Array.from({ length: n }, () => change),
+      });
+    expect(run(10).files.map((f) => f.path)).not.toContain(
+      'src/area3/thing3.ts',
+    );
+    expect(run(31).files[0]?.path).toBe('src/area3/thing3.ts');
+  });
+});

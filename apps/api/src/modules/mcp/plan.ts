@@ -84,6 +84,8 @@ export interface PlanSymbol {
   exported: boolean;
   /** Distinct symbols that use it. */
   usedBy: number;
+  /** Words from its comments and string literals (scan), for search. */
+  words?: string | null;
 }
 
 export interface PlanDecision {
@@ -198,12 +200,6 @@ const SYNONYMS_RAW: Record<string, string[]> = {
   environment: ['config'],
   lifetime: ['ttl', 'expiry', 'expire'],
   pr: ['pull'],
-  refund: ['payment', 'billing', 'charge'],
-  payment: ['billing', 'checkout', 'invoice'],
-  subscription: ['plan', 'billing', 'payment'],
-  downgrade: ['plan'],
-  upgrade: ['plan', 'billing'],
-  reminder: ['notification', 'notify'],
 };
 
 /** The table in the same word forms tokenize() produces ("route" → "rout"). */
@@ -392,29 +388,127 @@ export const ENTRY_WORDS = stemmed([
 export const ENTRY_FILE =
   /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\//i;
 
-/** Folder names every path has; they say nothing about the task. */
-const PATH_NOISE = stemmed([
-  'apps',
-  'app',
-  'api',
-  'src',
-  'source',
-  'modules',
-  'module',
-  'lib',
-  'libs',
-  'packages',
-  'package',
-  'components',
-  'web',
-  'server',
-  'client',
-  'index',
-  'utils',
-  'common',
-  'shared',
-  'core',
-]);
+/** A path word in more than this share of files says nothing (src, app…). */
+const PATH_NOISE_SHARE = 0.3;
+/** Below this many files every word counts. */
+const PATH_NOISE_MIN_FILES = 20;
+
+/** Path words so common in this repository that they carry no meaning. */
+export function pathNoise(paths: string[]): Set<string> {
+  const noise = new Set<string>();
+  if (paths.length < PATH_NOISE_MIN_FILES) return noise;
+  const df = new Map<string, number>();
+  for (const p of paths)
+    for (const w of tokenize(p.slice(0, p.lastIndexOf('/') + 1)))
+      df.set(w, (df.get(w) ?? 0) + 1);
+  for (const [w, n] of df)
+    if (n / paths.length > PATH_NOISE_SHARE) noise.add(w);
+  return noise;
+}
+
+/** History counts only in repositories with more changes than this. */
+export const HISTORY_MIN = 30;
+/** Reciprocal rank fusion constant (Cormack et al. 2009). */
+const RRF_K = 60;
+/** Pinned files move up to at least this index (the short map shows 4). */
+const MAP_PIN_SLOT = 3;
+/** Keep files whose fused score is at least this share of the best. */
+const FUSED_CUTOFF = 0.5;
+
+/**
+ * Reciprocal rank fusion: each ranked list gives a file 1/(k + rank); the
+ * sum ranks files that several independent signals agree on, without
+ * weighing one signal's scores against another's.
+ */
+export function fuseRanks(lists: string[][]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const list of lists)
+    list.forEach((path, i) =>
+      out.set(path, (out.get(path) ?? 0) + 1 / (RRF_K + i + 1)),
+    );
+  return out;
+}
+
+/**
+ * BM25 over each file's words (path, declaration names, and the words in
+ * their comments and strings): finds "refund" in a file whose code says
+ * `// refund: back to Free` though no name does.
+ */
+export function fullTextRank(
+  files: PlanFile[],
+  symbolsByFile: Map<string, PlanSymbol[]>,
+  query: Map<string, number>,
+  limit = 30,
+): { path: string; score: number; hits: string[] }[] {
+  const k1 = 1.2;
+  const b = 0.75;
+  const docs = files.map((f) => {
+    const tf = new Map<string, number>();
+    const add = (text: string) => {
+      for (const t of tokenize(text)) tf.set(t, (tf.get(t) ?? 0) + 1);
+    };
+    add(f.path);
+    for (const sym of symbolsByFile.get(f.id) ?? []) {
+      add(sym.qualifiedName);
+      if (sym.words) add(sym.words);
+    }
+    let len = 0;
+    for (const n of tf.values()) len += n;
+    return { path: f.path, tf, len };
+  });
+  const n = docs.length || 1;
+  const avg = docs.reduce((x, d) => x + d.len, 0) / n || 1;
+  const df = new Map<string, number>();
+  for (const d of docs)
+    for (const t of query.keys())
+      if (d.tf.has(t)) df.set(t, (df.get(t) ?? 0) + 1);
+  return docs
+    .map((d) => {
+      let score = 0;
+      const hits: string[] = [];
+      for (const [t, weight] of query) {
+        const f = d.tf.get(t);
+        if (!f) continue;
+        const idf = Math.log(
+          1 + (n - (df.get(t) ?? 0) + 0.5) / ((df.get(t) ?? 0) + 0.5),
+        );
+        score +=
+          weight *
+          idf *
+          ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.len) / avg)));
+        hits.push(t);
+      }
+      return { path: d.path, score, hits };
+    })
+    .filter((d) => d.score > 0 && !isTestPath(d.path))
+    .sort((a, b2) => b2.score - a.score || a.path.localeCompare(b2.path))
+    .slice(0, limit);
+}
+
+/**
+ * Files that changed together with `seeds` in past changes (Zimmermann et
+ * al. 2004): "who changed these also changed…". Needs two co-changes.
+ */
+export function coChanged(
+  history: { paths: string[] }[],
+  seeds: string[],
+  limit = 10,
+): string[] {
+  const seedSet = new Set(seeds);
+  const together = new Map<string, number>();
+  for (const change of history) {
+    if (change.paths.length > 40) continue;
+    if (!change.paths.some((p) => seedSet.has(p))) continue;
+    for (const p of change.paths)
+      if (!seedSet.has(p) && !isTestPath(p))
+        together.set(p, (together.get(p) ?? 0) + 1);
+  }
+  return [...together]
+    .filter(([, n]) => n >= 2)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([p]) => p);
+}
 
 export function expandKeywords(words: string[]): string[] {
   const out = new Set(words);
@@ -430,9 +524,10 @@ export function buildPlan(input: PlanInput): Plan {
   // The agent's translation counts as the task's own words. Paths add only
   // their telling folder and file names: "apps/api/src/modules/mcp" adds
   // "mcp", not "api" (which would also make it look like an endpoint task).
+  const noise = pathNoise(input.files.map((f) => f.path));
   const pathWords = taskWords(
     [...input.hints, ...targets.filter(isFileLike)].join(' '),
-  ).filter((w) => !PATH_NOISE.has(w));
+  ).filter((w) => !noise.has(w));
   const keywords = [
     ...new Set([
       ...taskWords(
@@ -480,7 +575,15 @@ export function buildPlan(input: PlanInput): Plan {
   const idf = wordRarity(input.files, symbolsByFile, keySet);
   // What similar past changes touched: "rate limiting" PRs edited the files
   // with the throttle, whatever those files are called. Learned per repo.
-  const pastBonus = pastChanges(input.history ?? [], original, idf);
+  // History is its own ranked list below, and only where there's enough of
+  // it: in a young repository it points at whatever was edited last.
+  const history = input.history ?? [];
+  const useHistory = history.length > HISTORY_MIN;
+  // Matched on what the task says, not on the folder it was pointed at.
+  const said = new Set([...original].filter((w) => !pathWords.includes(w)));
+  const pastBonus = useHistory
+    ? pastChanges(history, said, idf)
+    : new Map<string, number>();
   const scored: PlannedFile[] = [];
   /** Weak matches: kept only if they import a strong match (e.g. its controller). */
   const weak: PlannedFile[] = [];
@@ -566,10 +669,7 @@ export function buildPlan(input: PlanInput): Plan {
     score += 2 * reach * reach;
     if (own.filter((t) => trigger.has(t)).length >= 2) score += 6;
     const past = Math.min(8, 3 * (pastBonus.get(file.path) ?? 0));
-    if (past >= 1) {
-      score += past;
-      matched.add('similar past PRs');
-    }
+    if (past >= 1) matched.add('similar past changes');
     const coverage = own.filter((t) => idf(t) >= GENERIC_BELOW).length;
     const hinted = hints.some((h) => lower === h)
       ? 20
@@ -661,17 +761,118 @@ export function buildPlan(input: PlanInput): Plan {
     ranked.some(
       (g) => g.coverage >= 2 && input.importers.get(g.path)?.includes(f.path),
     );
-  const files = ranked
-    .filter(
-      (f, i) =>
-        isHinted(f) ||
-        ((i < MIN_FILES || f.score >= cutoff) &&
-          (bestCoverage < 2 ||
-            f.coverage >= 2 ||
-            f.namedFor ||
-            importsStrong(f))),
-    )
+  const structural = ranked.filter(
+    (f, i) =>
+      isHinted(f) ||
+      // Code the task names is part of it, whichever module it's in.
+      f.symbols.some((sym) => named.has(sym.id)) ||
+      ((i < MIN_FILES || f.score >= cutoff) &&
+        (bestCoverage < 2 ||
+          f.coverage >= 2 ||
+          f.namedFor ||
+          importsStrong(f))),
+  );
+
+  // Independent signals, each a ranked list, fused by rank (not by score):
+  // names and paths (above), full text incl. comments and strings, and past
+  // changes with the files that change together with the best matches.
+  const query = new Map<string, number>();
+  for (const w of keySet) query.set(w, original.has(w) ? 1 : 0.4);
+  const text = fullTextRank(input.files, symbolsByFile, query);
+  const pastList = [...pastBonus]
+    .filter(([path, v]) => v >= 0.3 && !isTestPath(path))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 30)
+    .map(([path]) => path);
+  const known = new Set(input.files.map((f) => f.path));
+  const lists = [
+    structural.map((f) => f.path),
+    text.map((t) => t.path),
+    pastList.filter((p) => known.has(p)),
+  ];
+  const fused = fuseRanks(lists);
+  // Files that changed together with the two best matches: related files,
+  // added after the matches rather than competing with them.
+  const related = useHistory
+    ? coChanged(
+        history,
+        [...fused]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 2)
+          .map(([p]) => p),
+      ).filter((p) => known.has(p) && !fused.has(p))
+    : [];
+  const byPath = new Map<string, PlannedFile>();
+  for (const f of [...scored, ...weak]) byPath.set(f.path, f);
+  const textHits = new Map(text.map((t) => [t.path, t.hits]));
+  const fileByPath = new Map(input.files.map((f) => [f.path, f]));
+  /** A file found only by full text or history: its best-matching code. */
+  const describe = (path: string): PlannedFile | null => {
+    const file = fileByPath.get(path);
+    if (!file) return null;
+    const hits = textHits.get(path) ?? [];
+    const symbols = (symbolsByFile.get(file.id) ?? [])
+      .map((sym) => ({
+        sym,
+        n: matches(tokenize(`${sym.qualifiedName} ${sym.words ?? ''}`), keySet)
+          .length,
+      }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.n - a.n || b.sym.usedBy - a.sym.usedBy)
+      .slice(0, 5)
+      .map((x) => x.sym);
+    const own = hits.filter((t) => original.has(t));
+    return {
+      path,
+      score: 0,
+      matched: hits,
+      symbols,
+      decisions: [],
+      dependents: input.importers.get(path)?.length ?? 0,
+      coverage: own.filter((t) => idf(t) >= GENERIC_BELOW).length,
+      deadCode: input.deadCode.get(path) ?? [],
+    };
+  };
+  const best = Math.max(0, ...fused.values());
+  // Pinned: a file the agent named exactly (not every file under a folder it
+  // passed), a file named for the task, or one holding code the task names.
+  const pinned = (f: PlannedFile) =>
+    hints.some((h) => f.path.toLowerCase() === h) ||
+    !!f.namedFor ||
+    f.symbols.some((sym) => named.has(sym.id));
+  const files = [...fused]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .flatMap(([path, value], i) => {
+      const f = byPath.get(path) ?? describe(path);
+      if (!f) return [];
+      if (!(pinned(f) || i < MIN_FILES || value >= best * FUSED_CUTOFF))
+        return [];
+      // Shown as the fused score ×1000 (readable; only the order matters).
+      f.score = Math.round(value * 10_000) / 10;
+      if (
+        pastList.includes(path) &&
+        !f.matched.includes('similar past changes')
+      )
+        f.matched.push('similar past changes');
+      return [f];
+    })
     .slice(0, limit);
+  for (const path of related) {
+    if (files.length >= limit) break;
+    const f = byPath.get(path) ?? describe(path);
+    if (!f) continue;
+    f.score = 0;
+    f.matched.push('changes together with the files above');
+    files.push(f);
+  }
+  // Named in the task, or named for it: on the short map whatever its rank.
+  for (const f of [...files]) {
+    const at = files.indexOf(f);
+    if (at > MAP_PIN_SLOT && pinned(f)) {
+      files.splice(at, 1);
+      files.splice(MAP_PIN_SLOT, 0, f);
+    }
+  }
   // "Add X to the Y endpoint": start where the request comes in, even if a
   // helper file matches more words.
   if (keywords.some((k) => ENTRY_WORDS.has(k))) {
@@ -838,18 +1039,25 @@ export function findSymbols(
     .map((sym) => {
       const path = pathById.get(sym.fileId) ?? '';
       const hits = matches(tokenize(sym.qualifiedName), keys).length;
+      // Words only its comments or strings use count a third of a name's.
+      const said = sym.words
+        ? matches(tokenize(sym.words), keys).filter(
+            (w) => !tokenize(sym.qualifiedName).includes(w),
+          ).length
+        : 0;
       const named =
         sym.name.toLowerCase() === exact ||
         sym.qualifiedName.toLowerCase() === exact;
       const score =
         (named ? 10 : 0) +
         hits * 3 +
+        said +
         Math.min(sym.usedBy, 10) * 0.2 +
         (sym.exported ? 0.5 : 0) -
         (isTestPath(path) ? 5 : 0);
-      return { ...sym, path, score, hits, named };
+      return { ...sym, path, score, hits, said, named };
     })
-    .filter((r) => (r.hits > 0 || r.named) && r.path)
+    .filter((r) => (r.hits > 0 || r.said >= 2 || r.named) && r.path)
     .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
     .slice(0, limit)
     .map((r) => ({

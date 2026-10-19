@@ -66,6 +66,7 @@ export class ParseGraphStep implements ScanStep {
           exported: s.exported,
           fingerprint: s.fingerprint ?? null,
           tokenCount: s.tokenCount ?? null,
+          words: s.words ?? null,
         })),
       });
     }

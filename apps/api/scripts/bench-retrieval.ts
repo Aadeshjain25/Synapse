@@ -128,6 +128,7 @@ function planFor(
     endLine: s.endLine,
     exported: s.exported,
     usedBy: usedBy.get(s.id) ?? 0,
+    words: s.words ?? null,
   }));
   return buildPlan({
     task,
