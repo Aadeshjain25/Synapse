@@ -18,6 +18,8 @@ export interface MapSymbol {
   qualifiedName: string;
   kind: string;
   usedBy: number;
+  /** Unexported names are file-local helpers, not an area's main code. */
+  exported?: boolean;
 }
 
 interface Area {
@@ -30,6 +32,8 @@ interface Area {
 const SPLIT_ABOVE = 25;
 const MAX_AREAS = 30;
 const MAX_DEPTH = 5;
+/** Smaller areas listed by name after the main ones. */
+const MAX_HIDDEN_LISTED = 20;
 
 interface Node {
   files: MapFile[];
@@ -114,11 +118,13 @@ export function buildRepoMap(input: {
 
   // Areas, each with its most used declarations.
   let areas = areasOf(code);
-  let hidden = 0;
+  let hidden: Area[] = [];
   if (areas.length > MAX_AREAS) {
-    hidden = areas.length - MAX_AREAS;
-    areas = [...areas]
-      .sort((a, b) => b.loc - a.loc)
+    const bySize = [...areas].sort((a, b) => b.loc - a.loc);
+    hidden = bySize
+      .slice(MAX_AREAS)
+      .sort((a, b) => a.path.localeCompare(b.path));
+    areas = bySize
       .slice(0, MAX_AREAS)
       .sort((a, b) => a.path.localeCompare(b.path));
   }
@@ -128,19 +134,48 @@ export function buildRepoMap(input: {
     symbols
       .filter((s) => {
         const p = pathById.get(s.fileId);
-        return p && !isTestPath(p) && inArea(p, area) && s.usedBy > 0;
+        // Used once is a detail; unexported is a file's private helper.
+        return (
+          p &&
+          !isTestPath(p) &&
+          inArea(p, area) &&
+          s.usedBy >= 2 &&
+          s.exported !== false
+        );
       })
       .sort((a, b) => b.usedBy - a.usedBy)
       .slice(0, 3)
       .map((s) => `${s.qualifiedName} (${s.usedBy})`);
+  // An area with no shared code (pages, scripts) is described by its files:
+  // a page by its folder ("ask"), anything else by its name.
+  const filesIn = (area: string) =>
+    code
+      .filter((f) => inArea(f.path, area))
+      .sort((a, b) => b.loc - a.loc)
+      .slice(0, 4)
+      .map((f) => {
+        const parts = f.path.split('/');
+        const name = parts[parts.length - 1].replace(/\.[^.]+$/, '');
+        return PAGE.test(f.path) && parts.length > 1
+          ? parts[parts.length - 2]
+          : name;
+      });
   out.push('', '## Areas (files, lines; most used code)');
   for (const a of areas) {
     const top = topIn(a.path);
+    const named = top.length
+      ? top.join(', ')
+      : [...new Set(filesIn(a.path))].join(', ');
     out.push(
-      `- ${a.path}/  ${fileCount(a.files)}, ${n(a.loc)} loc${top.length ? ` · ${top.join(', ')}` : ''}`,
+      `- ${a.path}/  ${fileCount(a.files)}, ${n(a.loc)} loc${named ? ` · ${top.length ? '' : 'files: '}${named}` : ''}`,
     );
   }
-  if (hidden) out.push(`- …and ${hidden} smaller areas`);
+  if (hidden.length) {
+    const shown = hidden.slice(0, MAX_HIDDEN_LISTED).map((a) => `${a.path}/`);
+    out.push(
+      `- smaller areas: ${shown.join(', ')}${hidden.length > shown.length ? ` +${hidden.length - shown.length} more` : ''}`,
+    );
+  }
 
   // Where requests come in.
   const entries = code.filter(
@@ -177,7 +212,7 @@ export function buildRepoMap(input: {
   const core = symbols
     .filter((s) => {
       const p = pathById.get(s.fileId);
-      return p && !isTestPath(p) && s.usedBy >= 3;
+      return p && !isTestPath(p) && s.usedBy >= 3 && s.exported !== false;
     })
     .sort((a, b) => b.usedBy - a.usedBy)
     .slice(0, 10);

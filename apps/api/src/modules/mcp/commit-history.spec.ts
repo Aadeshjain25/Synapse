@@ -1,4 +1,4 @@
-import { joinCutHeadline } from './commit-history.service';
+import { clipText, joinCutHeadline } from './commit-history.service';
 
 describe('joinCutHeadline', () => {
   it('rejoins a commit title GitHub cut at ~72 characters', () => {
@@ -16,5 +16,15 @@ describe('joinCutHeadline', () => {
       headline: 'short title',
       body: 'body',
     });
+  });
+});
+
+describe('clipText', () => {
+  it('cuts at a sentence end, or a word, and says so', () => {
+    expect(clipText('short', 50)).toBe('short');
+    expect(clipText('First part here. Second part runs on and on.', 30)).toBe(
+      'First part here. …',
+    );
+    expect(clipText('one two three four five six', 12)).toBe('one two …');
   });
 });
