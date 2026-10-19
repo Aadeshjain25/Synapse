@@ -33,11 +33,14 @@ function Meter({
   used,
   limit,
   hint,
+  neutral = false,
 }: {
   label: string;
   used: number;
   limit: number;
   hint?: string;
+  /** A full bar is expected here (e.g. "just you" on a 1-seat plan). */
+  neutral?: boolean;
 }) {
   const pct = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
   return (
@@ -59,11 +62,13 @@ function Meter({
         <div
           className={cn(
             "h-full rounded-full transition-[width]",
-            pct >= 100
-              ? "bg-destructive"
-              : pct >= 80
-                ? "bg-amber-500"
-                : "bg-brand",
+            neutral
+              ? "bg-brand"
+              : pct >= 100
+                ? "bg-destructive"
+                : pct >= 80
+                  ? "bg-amber-500"
+                  : "bg-brand",
           )}
           style={{ width: `${pct}%` }}
         />
@@ -120,7 +125,15 @@ function useUpgrade(workspaceId: string) {
       toast.success(`You're on ${PLAN_NAME[summary.plan]}. Thank you!`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 503) {
-        window.location.href = upgradeMailto(plan, workspaceId);
+        toast.error("Online payment is unavailable right now.", {
+          description: "Try again in a few minutes, or email us to upgrade.",
+          action: {
+            label: "Email us",
+            onClick: () => {
+              window.location.href = upgradeMailto(plan, workspaceId);
+            },
+          },
+        });
         return;
       }
       toast.error(errorMessage(error));
@@ -228,7 +241,12 @@ export function PlanCard({
               label="Developers"
               used={p.usage.developers}
               limit={p.limits.developers}
-              hint="Includes pending invites"
+              neutral={p.limits.developers === 1}
+              hint={
+                p.limits.developers === 1
+                  ? "Just you on this plan"
+                  : "Includes pending invites"
+              }
             />
           </div>
           <div className="flex items-center gap-2 text-sm">
