@@ -46,7 +46,7 @@ export const validationSchema = Joi.object({
     .optional(),
   // Payments (Razorpay). Both empty = billing off (upgrades by email).
   RAZORPAY_KEY_ID: Joi.string()
-    .pattern(/^rzp_(test|live)_\w+$/)
+    .pattern(/^\s*['"]?rzp_(test|live)_\w+['"]?\s*$/)
     .allow('')
     .optional(),
   RAZORPAY_KEY_SECRET: Joi.string().allow('').optional(),

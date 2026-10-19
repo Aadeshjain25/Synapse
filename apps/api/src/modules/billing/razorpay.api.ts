@@ -35,6 +35,17 @@ export class RazorpayApi {
 
   constructor(config: ConfigService) {
     this.config = config.getOrThrow<RazorpayConfig>('razorpay');
+    // Safe to log: the key id is public; only the secret's length is shown.
+    const { keyId, keySecret, webhookSecret } = this.config;
+    if (!this.config.enabled) {
+      this.logger.log('Razorpay: off (RAZORPAY_KEY_ID or _SECRET not set)');
+    } else {
+      const mode = keyId.startsWith('rzp_live_') ? 'LIVE' : 'TEST';
+      this.logger.log(
+        `Razorpay: ${mode} mode, key ${keyId}, secret ${keySecret.length} chars, ` +
+          `webhook secret ${webhookSecret ? 'set' : 'NOT set'}`,
+      );
+    }
   }
 
   get enabled(): boolean {

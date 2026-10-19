@@ -9,10 +9,18 @@ export interface RazorpayConfig {
   webhookSecret: string;
 }
 
+/** Pasted values often carry spaces, newlines or quotes: strip them. */
+export function cleanSecret(value: string | undefined): string {
+  return (value ?? '')
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+}
+
 export default (): { razorpay: RazorpayConfig } => {
-  const keyId = process.env.RAZORPAY_KEY_ID ?? '';
-  const keySecret = process.env.RAZORPAY_KEY_SECRET ?? '';
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET ?? '';
+  const keyId = cleanSecret(process.env.RAZORPAY_KEY_ID);
+  const keySecret = cleanSecret(process.env.RAZORPAY_KEY_SECRET);
+  const webhookSecret = cleanSecret(process.env.RAZORPAY_WEBHOOK_SECRET);
   return {
     razorpay: {
       keyId,
