@@ -19,6 +19,7 @@ import type {
   FindingsQueryDto,
   SourceDto,
 } from './explore.dto';
+import { PARSED_LANGUAGES } from '../scans/pipeline/languages';
 
 const RANK: Record<FindingConfidence, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 /** Source files kept in memory for code receipts (commit-pinned, so never stale). */
@@ -145,6 +146,27 @@ export class ExploreService {
           _count: { _all: true },
         })
       : [];
+    const byLanguage = scan
+      ? await this.prisma.sourceFile.groupBy({
+          by: ['language'],
+          where: { scanId: scan.id },
+          _sum: { loc: true },
+        })
+      : [];
+    const totalLoc = byLanguage.reduce((n, l) => n + (l._sum.loc ?? 0), 0);
+    const languages = byLanguage
+      .map((l) => ({
+        language: l.language,
+        share: totalLoc ? (l._sum.loc ?? 0) / totalLoc : 0,
+        understood: PARSED_LANGUAGES.has(l.language),
+      }))
+      .sort((x, y) => y.share - x.share)
+      .slice(0, 6);
+    const understoodShare = totalLoc
+      ? byLanguage
+          .filter((l) => PARSED_LANGUAGES.has(l.language))
+          .reduce((n, l) => n + (l._sum.loc ?? 0), 0) / totalLoc
+      : 1;
     return {
       scan: scan ? toScanDto(scan) : null,
       latest: latest ? toScanDto(latest) : null,
@@ -155,6 +177,8 @@ export class ExploreService {
       decisions,
       historySyncedAt: repo.historySyncedAt,
       historySyncError: repo.historySyncError,
+      languages,
+      understoodShare,
     };
   }
 

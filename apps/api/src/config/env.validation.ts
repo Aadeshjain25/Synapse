@@ -52,6 +52,13 @@ export const validationSchema = Joi.object({
   RAZORPAY_KEY_SECRET: Joi.string().allow('').optional(),
   RAZORPAY_WEBHOOK_SECRET: Joi.string().allow('').optional(),
 
+  // Emails (Resend), admin and error tracking. All optional.
+  RESEND_API_KEY: Joi.string().allow('').optional(),
+  EMAIL_FROM: Joi.string().allow('').optional(),
+  SUPPORT_EMAIL: Joi.string().allow('').optional(),
+  ADMIN_EMAILS: Joi.string().allow('').optional(),
+  SENTRY_DSN: Joi.string().allow('').optional(),
+
   GITHUB_APP_ID: Joi.string().pattern(/^\d+$/).allow('').optional(),
   GITHUB_APP_SLUG: Joi.string()
     .pattern(/^[a-z0-9-]+$/, 'slug (lower-case, no "github.com/apps/")')

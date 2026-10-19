@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
+import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import appConfig from './config/app.config';
 import authConfig from './config/auth.config';
 import githubConfig from './config/github.config';
+import notifyConfig from './config/notify.config';
 import razorpayConfig from './config/razorpay.config';
 import jobsConfig from './config/jobs.config';
 import { validationOptions, validationSchema } from './config/env.validation';
@@ -20,7 +22,9 @@ import { HistoryModule } from './modules/history/history.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { OAuthModule } from './modules/oauth/oauth.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
+import { AdminModule } from './modules/admin/admin.controller';
 import { BillingModule } from './modules/billing/billing.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { PrBotModule } from './modules/pr-bot/pr-bot.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
@@ -30,10 +34,18 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 
 @Module({
   imports: [
+    SentryModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
-      load: [appConfig, authConfig, githubConfig, jobsConfig, razorpayConfig],
+      load: [
+        appConfig,
+        authConfig,
+        githubConfig,
+        jobsConfig,
+        razorpayConfig,
+        notifyConfig,
+      ],
       validationSchema,
       validationOptions,
     }),
@@ -44,6 +56,8 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     JobsModule,
     AuthModule,
     WorkspacesModule,
+    NotificationsModule,
+    AdminModule,
     PlansModule,
     BillingModule,
     GithubModule,
@@ -62,6 +76,8 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     // Order matters: rate-limit first, then authenticate.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
+    // Reports unexpected errors (not 4xx) to Sentry when SENTRY_DSN is set.
+    { provide: APP_FILTER, useClass: SentryGlobalFilter },
   ],
 })
 export class AppModule {}

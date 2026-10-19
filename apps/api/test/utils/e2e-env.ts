@@ -8,3 +8,5 @@ process.env.SIGNUPS_OPEN = 'true';
 process.env.RAZORPAY_KEY_ID = 'rzp_test_e2e';
 process.env.RAZORPAY_KEY_SECRET = 'e2e_secret';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'e2e_webhook_secret';
+// The /admin numbers page is limited to these emails.
+process.env.ADMIN_EMAILS = 'admin-e2e@synapse.test';

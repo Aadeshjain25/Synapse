@@ -174,6 +174,12 @@ describe('Explore (e2e)', () => {
     expect(body.scan?.status).toBe('SUCCEEDED');
     expect(body.findings).toEqual({ DEAD_CODE: 1 });
     expect(body).toMatchObject({ pullRequests: 1, decisions: 1 });
+    // All TypeScript: fully understood, so no language notice.
+    expect(body.understoodShare).toBe(1);
+    expect(body.languages[0]).toMatchObject({
+      language: 'typescript',
+      understood: true,
+    });
   });
 
   it('files: every file with symbol and finding counts', async () => {

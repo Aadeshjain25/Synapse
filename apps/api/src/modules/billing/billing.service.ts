@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
+  Optional,
 } from '@nestjs/common';
 import { PaymentStatus, type Membership, type Payment } from '@prisma/client';
 
@@ -16,6 +17,7 @@ import { PlansService } from '../plans/plans.service';
 import type { CreateOrderDto, OrderDto, VerifyPaymentDto } from './billing.dto';
 import { RazorpayApi, RazorpayError } from './razorpay.api';
 import { validSignature, validWebhookSignature } from './signature';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const DAY_MS = 86_400_000;
 
@@ -32,6 +34,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly razorpay: RazorpayApi,
     private readonly plans: PlansService,
+    @Optional() private readonly notify?: NotificationsService,
   ) {}
 
   async createOrder(
@@ -171,12 +174,12 @@ export class BillingService {
    */
   private async applyPaid(payment: Payment, paymentId: string): Promise<void> {
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const applied = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.payment.updateMany({
         where: { id: payment.id, status: PaymentStatus.CREATED },
         data: { status: PaymentStatus.PAID, paymentId, paidAt: now },
       });
-      if (count === 0) return;
+      if (count === 0) return false;
       const ws = await tx.workspace.findUniqueOrThrow({
         where: { id: payment.workspaceId },
         select: { plan: true, paidUntil: true },
@@ -193,6 +196,8 @@ export class BillingService {
           paidUntil: new Date(from.getTime() + PAID_PERIOD_DAYS * DAY_MS),
         },
       });
+      return true;
     });
+    if (applied) void this.notify?.paymentReceipt(payment.id);
   }
 }

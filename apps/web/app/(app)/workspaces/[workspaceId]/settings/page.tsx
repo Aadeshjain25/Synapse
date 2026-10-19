@@ -7,6 +7,7 @@ import { Check, Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app/page-header";
+import { AccountCard } from "@/components/settings/account-card";
 import { AiAgentsCard } from "@/components/settings/ai-agents-card";
 import { PlanCard } from "@/components/settings/plan-card";
 import { Button } from "@/components/ui/button";
@@ -253,6 +254,7 @@ export default function SettingsPage() {
       />
       <AiAgentsCard workspaceId={membership.workspaceId} />
       {isOwner && <DangerZone membership={membership} />}
+      <AccountCard />
     </>
   );
 }

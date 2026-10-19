@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { RepositoryStatus } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
@@ -11,6 +11,7 @@ import {
   UPGRADE_HINT,
   type EffectivePlan,
 } from './plans';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** Thrown when an action would go over the workspace's plan. */
 export class PlanLimitError extends ForbiddenException {}
@@ -21,7 +22,10 @@ export class PlanLimitError extends ForbiddenException {}
  */
 @Injectable()
 export class PlansService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notify?: NotificationsService,
+  ) {}
 
   async current(workspaceId: string): Promise<EffectivePlan> {
     const ws = await this.prisma.workspace.findUniqueOrThrow({
@@ -131,7 +135,18 @@ export class PlansService {
         SET "briefs" = "workspace_usage"."briefs" + 1, "updated_at" = now()
         WHERE "workspace_usage"."briefs" < ${limits.briefsPerMonth}
       RETURNING "briefs"`;
-    if (rows.length > 0) return null;
+    if (rows.length > 0) {
+      // Crossing 80% of the month's briefs: warn the admins, once.
+      if (rows[0].briefs === Math.ceil(limits.briefsPerMonth * 0.8)) {
+        void this.notify?.briefsWarning(
+          workspaceId,
+          rows[0].briefs,
+          limits.briefsPerMonth,
+          PLAN_LABEL[plan],
+        );
+      }
+      return null;
+    }
     const resets = nextReset(now).toISOString().slice(0, 10);
     return (
       `This workspace has used its ${limits.briefsPerMonth} Synapse briefs for this month ` +

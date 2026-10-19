@@ -18,6 +18,13 @@ import {
 
 import { ScanDto } from '../scans/dto/scan.dto';
 
+export class LanguageShareDto {
+  @ApiProperty({ example: 'python' }) language!: string;
+  @ApiProperty({ example: 0.78 }) share!: number;
+  @ApiProperty({ description: 'Synapse builds the code graph for it.' })
+  understood!: boolean;
+}
+
 export class ExploreOverviewDto {
   @ApiPropertyOptional({
     type: ScanDto,
@@ -47,6 +54,19 @@ export class ExploreOverviewDto {
 
   @ApiPropertyOptional({ nullable: true, type: String })
   historySyncError!: string | null;
+
+  @ApiProperty({
+    type: [LanguageShareDto],
+    description: 'Code by language in the latest scan, largest first.',
+  })
+  languages!: LanguageShareDto[];
+
+  @ApiProperty({
+    example: 0.92,
+    description:
+      'Share of lines in languages the code graph understands (TypeScript/JavaScript today).',
+  })
+  understoodShare!: number;
 }
 
 export class ExploreFileDto {

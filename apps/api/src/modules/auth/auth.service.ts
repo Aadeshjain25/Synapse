@@ -158,6 +158,46 @@ export class AuthService {
     });
   }
 
+  /**
+   * Deletes the user and every workspace where they are the only member
+   * (with all its data). Refuses while they own a workspace that others
+   * still use: they must hand it over or remove the others first.
+   */
+  async deleteAccount(userId: string): Promise<void> {
+    const memberships = await this.prisma.membership.findMany({
+      where: { userId },
+      include: {
+        workspace: {
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { memberships: true } },
+          },
+        },
+      },
+    });
+    const blocking = memberships.filter(
+      (m) =>
+        m.role === WorkspaceRole.OWNER && m.workspace._count.memberships > 1,
+    );
+    if (blocking.length > 0) {
+      const names = blocking.map((m) => `"${m.workspace.name}"`).join(', ');
+      throw new ConflictException(
+        `You own ${names}, which other people use. Make someone else the owner, or remove them, before deleting your account.`,
+      );
+    }
+    const solo = memberships
+      .filter((m) => m.workspace._count.memberships === 1)
+      .map((m) => m.workspace.id);
+    await this.prisma.$transaction([
+      this.prisma.workspace.deleteMany({ where: { id: { in: solo } } }),
+      this.prisma.user.delete({ where: { id: userId } }),
+    ]);
+    this.logger.log(
+      `account ${userId} deleted with ${solo.length} workspace(s)`,
+    );
+  }
+
   async me(userId: string): Promise<MeResponseDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

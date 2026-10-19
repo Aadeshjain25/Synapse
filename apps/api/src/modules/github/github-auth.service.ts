@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { AuthProvider, User, WorkspaceRole } from '@prisma/client';
 
@@ -10,6 +11,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { AuthService, IssuedSession } from '../auth/auth.service';
 import type { ClientInfo } from '../auth/auth.types';
 import { GithubApiService } from './github-api.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /**
  * "Sign in with GitHub".
@@ -27,6 +29,7 @@ export class GithubAuthService {
     private readonly prisma: PrismaService,
     private readonly github: GithubApiService,
     private readonly auth: AuthService,
+    @Optional() private readonly notify?: NotificationsService,
   ) {}
 
   async login(
@@ -81,6 +84,7 @@ export class GithubAuthService {
             username: ghUser.login,
           },
         );
+        void this.notify?.welcome(user.id);
       }
     }
 

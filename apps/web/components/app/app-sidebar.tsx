@@ -7,7 +7,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   ChevronsUpDown,
+  BookOpen,
   FolderGit2,
+  LifeBuoy,
   LogOut,
   MessageSquareText,
   Plus,
@@ -29,6 +31,7 @@ import {
 import { ME_QUERY_KEY } from "@/hooks/use-me";
 import { authApi, type Me, type Membership } from "@/lib/auth";
 import { ROLE_LABEL } from "@/lib/roles";
+import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -127,6 +130,20 @@ function UserMenu({ me }: { me: Me }) {
             <LogoMark className="size-4" />
             Synapse home
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/docs">
+            <BookOpen aria-hidden />
+            Setup guide
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a
+            href={`mailto:${SITE.supportEmail}?subject=${encodeURIComponent("Synapse help")}`}
+          >
+            <LifeBuoy aria-hidden />
+            Help &amp; support
+          </a>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={signOut}>
           <LogOut aria-hidden />

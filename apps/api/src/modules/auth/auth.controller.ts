@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Post,
   Req,
   Res,
@@ -32,6 +34,7 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
 import { AuthResponseDto, MeResponseDto } from './dto/auth-response.dto';
 import { LoginDto, SignupDto } from './dto/signup.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** 5 attempts per minute per IP on credential endpoints (brute-force protection). */
 const CREDENTIAL_LIMIT = { default: { limit: 5, ttl: 60_000 } };
@@ -44,6 +47,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     configService: ConfigService,
+    @Optional() private readonly notify?: NotificationsService,
   ) {
     this.config = configService.getOrThrow<AuthConfig>('auth');
   }
@@ -62,7 +66,9 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
-    return this.respond(res, await this.auth.signup(dto, this.client(req)));
+    const issued = await this.auth.signup(dto, this.client(req));
+    void this.notify?.welcome(issued.user.id);
+    return this.respond(res, issued);
   }
 
   @Public()
@@ -116,6 +122,25 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.auth.logout(this.refreshCookie(req));
+    clearAuthCookies(res, this.config.cookieSecure);
+  }
+
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Delete your account. Workspaces where you are the only member are deleted with it.',
+  })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({
+    description: 'You own a workspace that has other members.',
+  })
+  async deleteAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.deleteAccount(user.id);
     clearAuthCookies(res, this.config.cookieSecure);
   }
 

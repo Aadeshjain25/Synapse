@@ -1,8 +1,10 @@
+import * as Sentry from '@sentry/nestjs';
 import {
   Inject,
   Injectable,
   Logger,
   OnApplicationBootstrap,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, ScanStatus, ScanTrigger } from '@prisma/client';
 
@@ -16,6 +18,7 @@ import {
   type ScanStep,
 } from './pipeline/scan-context';
 import { ScansService } from './scans.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** A RUNNING scan older than this was cut off by a restart or crash. */
 const STUCK_AFTER_MS = 30 * 60_000;
@@ -37,6 +40,7 @@ export class ScanRunnerService implements OnApplicationBootstrap {
     @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
     @Inject(SCAN_STEPS) private readonly steps: ScanStep[],
     private readonly github: GithubApiService,
+    @Optional() private readonly notify?: NotificationsService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -92,6 +96,14 @@ export class ScanRunnerService implements OnApplicationBootstrap {
         }),
       ]);
       this.logger.log(`scan ${scanId} succeeded in ${Date.now() - started} ms`);
+      // First successful scan of this repository: tell whoever asked for it.
+      if (!repository.lastScannedAt) {
+        void this.notify?.scanFinished(
+          repository.id,
+          { ok: true },
+          scan.requestedById,
+        );
+      }
       // First successful scan: mine the GitHub history too (the "why").
       if (!repository.historySyncedAt) {
         await this.jobs.enqueue(
@@ -110,6 +122,7 @@ export class ScanRunnerService implements OnApplicationBootstrap {
       this.logger.error(
         `scan ${scanId} failed: ${(error as Error).stack ?? String(error)}`,
       );
+      if (!(error instanceof ScanError)) Sentry.captureException(error);
       await this.prisma.scan.update({
         where: { id: scanId },
         data: {
@@ -119,6 +132,14 @@ export class ScanRunnerService implements OnApplicationBootstrap {
           commitSha: context.commitSha ?? scan.commitSha,
         },
       });
+      // A repository that never scanned: explain why, by email.
+      if (!repository.lastScannedAt) {
+        void this.notify?.scanFinished(
+          repository.id,
+          { ok: false, reason: message },
+          scan.requestedById,
+        );
+      }
       // Don't leave a half-written graph behind.
       await this.purgeGraph([scanId]).catch((purgeError: unknown) =>
         this.logger.warn(`scan ${scanId}: purge failed: ${String(purgeError)}`),

@@ -8,4 +8,6 @@ export const SITE = {
   /** Canonical origin for metadata/OG images (set NEXT_PUBLIC_SITE_URL in production). */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   contactEmail: "aadeshjain2004@gmail.com",
+  /** Where users write for help (forwards to the founder). */
+  supportEmail: "support@asksynapse.in",
 };

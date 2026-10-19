@@ -227,6 +227,8 @@ model Workspace {
   trialEndsAt DateTime? @default(dbgenerated("(now() + '14 days'::interval)")) @map("trial_ends_at")
   /// End of the paid period for `plan`; null = no end (set by hand).
   paidUntil   DateTime? @map("paid_until")
+  /// When the "trial ends soon" email went out (sent once).
+  trialReminderSentAt DateTime? @map("trial_reminder_sent_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

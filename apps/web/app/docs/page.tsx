@@ -66,6 +66,23 @@ export default function DocsPage() {
         </>
       }
     >
+      <LegalSection title="What Synapse supports today">
+        <ul>
+          <li>
+            <strong>Code graph (briefs, blast radius, tests to run):</strong>{" "}
+            TypeScript and JavaScript. Python is next.
+          </li>
+          <li>
+            <strong>The why behind code and the PR bot:</strong> any language on
+            GitHub, from pull requests, reviews and commits.
+          </li>
+          <li>
+            <strong>AI tools:</strong> Claude (claude.ai, Desktop, Cowork),
+            Claude Code and Cursor, over MCP.
+          </li>
+        </ul>
+      </LegalSection>
+
       <LegalSection title="1. Create a workspace and connect GitHub">
         <ul>
           <li>
@@ -184,7 +201,7 @@ export default function DocsPage() {
       <LegalSection title="Support">
         <p>
           Questions or problems: write to{" "}
-          <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>. We
+          <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>. We
           usually reply within a day.
         </p>
       </LegalSection>

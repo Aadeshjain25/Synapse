@@ -37,6 +37,7 @@ import {
   exploreApi,
   exploreKeys,
   isScanPending,
+  languageNotice,
   type Confidence,
   type ExploreFile,
   type ExploreOverview,
@@ -83,6 +84,12 @@ function ScanSummary({ overview }: { overview: ExploreOverview }) {
             : ""}
         </span>
       </div>
+      {languageNotice(overview) && (
+        <Alert className="border-warning/40 bg-warning/5 text-warning">
+          <AlertCircle aria-hidden />
+          <span>{languageNotice(overview)}</span>
+        </Alert>
+      )}
       {latest?.status === "FAILED" && latest.error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden />

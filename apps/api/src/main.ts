@@ -1,3 +1,6 @@
+// Must be the first import: error tracking hooks into everything after it.
+import './instrument';
+
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';

@@ -32,6 +32,7 @@ export const authApi = {
   signup: (input: { email: string; password: string; name?: string }) =>
     api.post<AuthResponse>("/auth/signup", input),
   logout: () => api.post<void>("/auth/logout"),
+  deleteAccount: () => api.delete<void>("/auth/me"),
 };
 
 /** Browser URL that starts "Sign in with GitHub" (the API redirects to GitHub). */

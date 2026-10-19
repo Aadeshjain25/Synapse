@@ -27,6 +27,48 @@ export interface ExploreOverview {
   decisions: number;
   historySyncedAt: string | null;
   historySyncError: string | null;
+  /** Code by language in the latest scan, largest first. */
+  languages: { language: string; share: number; understood: boolean }[];
+  /** Share of code the graph understands (TypeScript/JavaScript today). */
+  understoodShare: number;
+}
+
+/** "Python" from "python", "C#" from "csharp", etc. */
+export function languageName(id: string): string {
+  const names: Record<string, string> = {
+    typescript: "TypeScript",
+    javascript: "JavaScript",
+    python: "Python",
+    go: "Go",
+    java: "Java",
+    kotlin: "Kotlin",
+    ruby: "Ruby",
+    rust: "Rust",
+    php: "PHP",
+    csharp: "C#",
+    cpp: "C++",
+    c: "C",
+    swift: "Swift",
+    scala: "Scala",
+    vue: "Vue",
+    svelte: "Svelte",
+    sql: "SQL",
+    shell: "Shell",
+  };
+  return names[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+/**
+ * When most of a repository is in languages the graph doesn't parse yet,
+ * the honest message to show; null when it's mostly TypeScript/JavaScript.
+ */
+export function languageNotice(o: ExploreOverview): string | null {
+  if (!o.scan || o.understoodShare >= 0.5) return null;
+  const top = o.languages.find((l) => !l.understood);
+  const main = top
+    ? `mostly ${languageName(top.language)} (${Math.round(top.share * 100)}% of the code)`
+    : "mostly in languages Synapse doesn't map yet";
+  return `This repository is ${main}. Synapse maps TypeScript and JavaScript today, so briefs and blast radius cover only ${Math.round(o.understoodShare * 100)}% of it. The why from pull requests and the PR bot still work. Python support is next.`;
 }
 
 export interface ExploreFile {
