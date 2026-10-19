@@ -502,7 +502,7 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain(
         'A stolen refresh token stops working after one use.',
       );
-      expect(text).toContain('Who knows this code: riya (1 PRs)');
+      expect(text).toContain('Who knows this code: riya (1 PR)');
       // git blame: the commit message behind the line, trailers dropped.
       expect(text).toContain('## Commit that last changed line 3');
       expect(text).toContain(
@@ -735,7 +735,9 @@ describe('MCP server (e2e)', () => {
         path: 'src/billing/invoice.ts',
         head: 'f'.repeat(40),
       });
-      expect(text).toContain("Your HEAD isn't on GitHub yet (not pushed)");
+      expect(text).toContain(
+        "Your HEAD isn't on GitHub (unpushed commits or locally applied patches)",
+      );
       const bad = await call('why', {
         path: 'src/billing/invoice.ts',
         head: 'main',

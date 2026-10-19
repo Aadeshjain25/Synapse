@@ -64,3 +64,58 @@ describe('buildRepoMap', () => {
     expect(text).toContain('## Stack spotted: NestJS (2 modules)');
   });
 });
+
+describe('buildRepoMap noise (0046)', () => {
+  it('skips names used once or unexported; describes such areas by files', () => {
+    const text = buildRepoMap({
+      name: 'acme/shop',
+      commit: null,
+      files: [
+        file('src/auth/auth.service.ts', 50),
+        file('scripts/bench.ts', 30),
+        file('web/app/ask/page.tsx', 40),
+      ],
+      symbols: [
+        {
+          fileId: 'src/auth/auth.service.ts',
+          qualifiedName: 'AuthService',
+          kind: 'CLASS',
+          usedBy: 5,
+          exported: true,
+        },
+        {
+          fileId: 'src/auth/auth.service.ts',
+          qualifiedName: 'once',
+          kind: 'FUNCTION',
+          usedBy: 1,
+          exported: true,
+        },
+        {
+          fileId: 'scripts/bench.ts',
+          qualifiedName: 'arg',
+          kind: 'VARIABLE',
+          usedBy: 4,
+          exported: false,
+        },
+      ],
+    }).join('\n');
+    expect(text).toContain('AuthService (5)');
+    expect(text).not.toContain('once (1)');
+    expect(text).not.toContain('arg (4)');
+    expect(text).toContain('- scripts/  1 file, 30 loc · files: bench');
+    expect(text).toContain('files: ask');
+  });
+
+  it('names the smaller areas instead of hiding them', () => {
+    const files = Array.from({ length: 33 }, (_, i) =>
+      file(`mod${String(i).padStart(2, '0')}/x.ts`, 100 - i),
+    );
+    const text = buildRepoMap({
+      name: 'a/b',
+      commit: null,
+      files,
+      symbols: [],
+    }).join('\n');
+    expect(text).toContain('- smaller areas: mod30/, mod31/, mod32/');
+  });
+});

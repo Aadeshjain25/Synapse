@@ -185,5 +185,22 @@ export function formatCommit(c: CommitInfo): string[] {
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return body ? [head, `  ${body.slice(0, 400)}`] : [head];
+  return body ? [head, `  ${clipText(body, 500)}`] : [head];
+}
+
+/**
+ * Shortens text to about `max` characters at a sentence end (or failing
+ * that a word), so an answer never stops mid-sentence without saying so.
+ */
+export function clipText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const sentence = Math.max(
+    cut.lastIndexOf('. '),
+    cut.lastIndexOf('! '),
+    cut.lastIndexOf('? '),
+  );
+  if (sentence >= max * 0.5) return `${cut.slice(0, sentence + 1)} …`;
+  const word = cut.lastIndexOf(' ');
+  return `${cut.slice(0, word > 0 ? word : max)} …`;
 }

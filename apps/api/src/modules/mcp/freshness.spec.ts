@@ -66,7 +66,9 @@ describe('freshnessNote', () => {
   it('unpushed HEAD and unchecked', () => {
     expect(
       freshnessNote({ ...base, freshness: { kind: 'unknown-head' } }),
-    ).toContain("Your HEAD isn't on GitHub yet (not pushed)");
+    ).toContain(
+      "Your HEAD isn't on GitHub (unpushed commits or locally applied patches)",
+    );
     expect(
       freshnessNote({
         ...base,
@@ -75,5 +77,26 @@ describe('freshnessNote', () => {
         freshness: { kind: 'unchecked' },
       }),
     ).toBe('Synapse scan latest of main.');
+  });
+});
+
+describe('freshnessNote without quoted code (0046)', () => {
+  it('skips the "code quoted above" advice', () => {
+    const note = freshnessNote({
+      sha: 'abcdef1234',
+      branch: 'main',
+      scannedAt: null,
+      now: new Date(),
+      quoted: false,
+      freshness: {
+        kind: 'behind',
+        against: 'branch',
+        commits: 2,
+        changed: ['a.ts'],
+        rescanQueued: false,
+      },
+    });
+    expect(note).toContain('Changed since: a.ts. Re-check line numbers');
+    expect(note).not.toContain('quoted');
   });
 });

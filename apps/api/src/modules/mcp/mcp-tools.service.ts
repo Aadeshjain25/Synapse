@@ -31,7 +31,11 @@ import {
   outline,
   signatureOf,
 } from './code';
-import { CommitHistoryService, formatCommit } from './commit-history.service';
+import {
+  clipText,
+  CommitHistoryService,
+  formatCommit,
+} from './commit-history.service';
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
@@ -42,6 +46,9 @@ import {
   findSymbols,
   rerankPatterns,
   testsFor,
+  orderTests,
+  testCommands,
+  type PackageJson,
   isPlanningTask,
   isSettingTask,
   settingsHome,
@@ -78,6 +85,20 @@ const PLAN_CODE_FILES = 4;
 const MAP_FILES = 4;
 const MAP_SYMBOLS = 3;
 const MAP_TESTS = 3;
+/** find_existing keeps matches within this share of the best one… */
+const FIND_RELATIVE_CUTOFF = 0.6;
+/** …and always the top few. */
+const FIND_MIN_SHOWN = 3;
+/** Tools whose answers quote no code (their footer skips line advice). */
+const NO_CODE_TOOLS = new Set(['repo_map', 'tests_for', 'list_repositories']);
+/**
+ * A pattern to copy is code that does something, or a shared setting applied
+ * in several places (CREDENTIAL_LIMIT on two endpoints); not a type, and not
+ * a constant read once (a cache TTL).
+ */
+const isPatternLike = (sym: { kind: string; usedBy: number }) =>
+  ['FUNCTION', 'METHOD', 'CLASS'].includes(sym.kind) ||
+  (sym.kind === 'VARIABLE' && sym.usedBy >= 2);
 const PLAN_CODE_SYMBOLS = 2;
 /** plan_change quotes whole functions up to this size, this many lines in total. */
 const BRIEF_BODY_MAX = 30;
@@ -150,6 +171,7 @@ export class McpToolsService {
       scannedAt: state.scan.finishedAt,
       now: new Date(),
       freshness: state.freshness,
+      quoted: !NO_CODE_TOOLS.has(name),
     })}`;
   }
 
@@ -499,6 +521,7 @@ export class McpToolsService {
           planFileIds.has(sym.fileId) &&
           sym.usedBy > 0 &&
           sym.kind !== 'CLASS' &&
+          isPatternLike(sym) &&
           !bodyQuoted.has(sym.qualifiedName),
       )
       .map((sym) => ({
@@ -529,6 +552,7 @@ export class McpToolsService {
           .find(
             (h) =>
               h.usedBy > 0 &&
+              isPatternLike(h) &&
               !bodyQuoted.has(h.qualifiedName) &&
               h.score >= 3 &&
               (!planApps.size || planApps.has(appOf(h.path))),
@@ -582,14 +606,31 @@ export class McpToolsService {
         .map((t) => `${t.path} (${viaLabel(t.via)})`),
     ];
     if (compact) {
+      // Tests for the files on the map, in the map's order: a test for a
+      // file the agent wasn't shown is noise.
+      const shownPaths = shownFiles.map((f) => f.path);
+      const near = testsFor(
+        shownPaths,
+        data.files.map((f) => f.path),
+        data.importers,
+      );
+      const mapTests = orderTests(
+        [
+          ...new Set([
+            ...near.direct,
+            ...near.indirect.slice(0, 3).map((t) => t.path),
+          ]),
+        ],
+        shownPaths,
+      );
       // Unit tests only: e2e suites need a database the agent may not have,
       // and failing runs turn into retry loops.
       const isE2e = (t: string) => /\.e2e-spec\.|\.e2e\.|(^|\/)test\//.test(t);
-      const unit = allTests.filter((t) => !isE2e(t)).slice(0, MAP_TESTS);
-      const e2e = allTests.filter(isE2e).map((t) => t.split(' ')[0]);
+      const unit = mapTests.filter((t) => !isE2e(t)).slice(0, MAP_TESTS);
+      const e2e = mapTests.filter(isE2e);
       if (unit.length || e2e.length) {
         out.push('## Tests');
-        unit.forEach((t) => out.push(`- ${t.split(' ')[0]}`));
+        unit.forEach((t) => out.push(`- ${t}`));
         if (e2e.length)
           out.push(
             `- e2e (only if the test database is running): ${e2e.slice(0, 2).join(', ')}`,
@@ -706,7 +747,7 @@ export class McpToolsService {
           `- ${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}${d.pullRequest ? ` · PR #${d.pullRequest}` : ''}${d.status === 'CONFIRMED' ? ' · confirmed' : ''}`,
         );
         if (d.rationale && d.rationale !== d.summary)
-          out.push(`  ${d.rationale.replace(/\s+/g, ' ').slice(0, 400)}`);
+          out.push(`  ${clipText(d.rationale.replace(/\s+/g, ' '), 500)}`);
         if (d.url) out.push(`  ${d.url}`);
       }
     };
@@ -747,7 +788,7 @@ export class McpToolsService {
     if (story.owners.length) {
       out.push(
         '',
-        `Who knows this code: ${story.owners.map((o) => `${o.login} (${o.pullRequests} PRs)`).join(', ')}`,
+        `Who knows this code: ${story.owners.map((o) => `${o.login} (${o.pullRequests} PR${o.pullRequests === 1 ? '' : 's'})`).join(', ')}`,
       );
     }
     return out.join('\n');
@@ -825,7 +866,12 @@ export class McpToolsService {
     const { scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
     const pathById = new Map(data.files.map((f) => [f.id, f.path]));
-    const hits = findSymbols(query, data.symbols, pathById, 12);
+    const found = findSymbols(query, data.symbols, pathById, 12);
+    // Drop the long tail: names sharing one common word with the query.
+    const best = found[0]?.score ?? 0;
+    const hits = found.filter(
+      (h, i) => i < FIND_MIN_SHOWN || h.score >= best * FIND_RELATIVE_CUTOFF,
+    );
     if (!hits.length)
       return `Nothing in the repository matches "${query}". It's probably safe to write a new helper; put it next to related code.`;
     return [
@@ -970,7 +1016,7 @@ export class McpToolsService {
       : [];
     if (!paths.length)
       throw new ToolInputError('"paths" needs at least one file path.');
-    const { scan } = await this.context(workspaceId, args.repository);
+    const { repo, scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
     const found = testsFor(
       paths,
@@ -1004,11 +1050,31 @@ export class McpToolsService {
     out.push('', 'Run only these, grouped by package:');
     for (const [root, files] of groupByPackage(all)) {
       const rel = files.map((f) => (root ? f.slice(root.length + 1) : f));
-      out.push(
-        `- ${root || '.'}: npx jest ${rel.join(' ')}   (or: npx vitest run ${rel.join(' ')})`,
-      );
+      const pkg = await this.packageJson(repo, scan.commitSha, root);
+      out.push(...testCommands(root, rel, pkg));
     }
     return out.join('\n');
+  }
+
+  /** A package's package.json at the scanned commit (null if unreadable). */
+  private async packageJson(
+    repo: RepoWithInstallation,
+    sha: string | null,
+    root: string,
+  ): Promise<PackageJson | null> {
+    if (!sha || !repo.installation) return null;
+    try {
+      const lines = await this.explore.textAt(
+        repo.installation.installationId,
+        repo.owner,
+        repo.name,
+        sha,
+        root ? `${root}/package.json` : 'package.json',
+      );
+      return JSON.parse(lines.join('\n')) as PackageJson;
+    } catch {
+      return null; // no runner hint; fall back to both common commands
+    }
   }
 
   private async repoMap(

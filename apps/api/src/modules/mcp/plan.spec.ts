@@ -10,6 +10,8 @@ import {
   isBroad,
   rerankPatterns,
   testsFor,
+  orderTests,
+  testCommands,
   tokenize,
   type PlanSymbol,
 } from './plan';
@@ -513,5 +515,107 @@ describe('testsFor on a shared file', () => {
     const all = [dto, 'src/workspaces/workspace.dto.spec.ts', ...tests];
     const found = testsFor([dto], all, new Map([[dto, tests]]));
     expect(found.direct).toEqual(['src/workspaces/workspace.dto.spec.ts']);
+  });
+});
+
+describe('0046 brief quality', () => {
+  const base = { decisions: [], importers: new Map(), deadCode: new Map() };
+  const many = Array.from({ length: 30 }, (_, i) => ({
+    id: `x${i}`,
+    path: `apps/api/src/modules/other${i}/thing${i}.ts`,
+  }));
+
+  it('paths add their telling folder names, not "api"/"src" (no endpoint reorder)', () => {
+    const plan = buildPlan({
+      ...base,
+      task: 'hide names used once in the map output',
+      hints: ['apps/api/src/modules/mcp'],
+      files: [
+        { id: 'm1', path: 'apps/api/src/modules/mcp/repo-map.ts' },
+        { id: 'm2', path: 'apps/api/src/modules/mcp/mcp.controller.ts' },
+        ...many,
+      ],
+      symbols: [
+        sym('a', 'm1', 'buildRepoMap', 1, 'FUNCTION'),
+        sym('b', 'm2', 'McpController.handle', 1),
+      ],
+    });
+    expect(plan.keywords).toContain('mcp');
+    expect(plan.keywords).not.toContain('api');
+    expect(plan.keywords).not.toContain('src');
+    expect(plan.files[0].path).toBe('apps/api/src/modules/mcp/repo-map.ts');
+    expect(plan.files[0].entry).toBeFalsy();
+  });
+
+  it('keeps a file named for the task, with its main function first', () => {
+    const plan = buildPlan({
+      ...base,
+      task: 'reword the freshness footer when the scan count line is stale',
+      hints: [],
+      files: [
+        { id: 'a', path: 'apps/api/src/modules/mcp/freshness.ts' },
+        { id: 'b', path: 'apps/api/src/modules/mcp/tools.service.ts' },
+        ...many,
+      ],
+      symbols: [
+        sym('f0', 'a', 'MAX_LISTED', 1, 'VARIABLE'),
+        sym('f1', 'a', 'freshnessNote', 1, 'FUNCTION'),
+        sym('t1', 'b', 'ToolsService.countScanLines', 1),
+        sym('t2', 'b', 'ToolsService.staleScanCount', 1),
+        sym('t3', 'b', 'ToolsService.footerLine', 1),
+      ],
+    });
+    const fresh = plan.files.find(
+      (f) => f.path === 'apps/api/src/modules/mcp/freshness.ts',
+    );
+    expect(fresh?.namedFor).toBe(true);
+    expect(fresh?.symbols[0].qualifiedName).toBe('freshnessNote');
+  });
+
+  it('a name with a filler word is not "named for" the task', () => {
+    const plan = buildPlan({
+      ...base,
+      task: 'show what was found',
+      hints: [],
+      files: [{ id: 'n', path: 'apps/web/app/not-found.tsx' }, ...many],
+      symbols: [sym('n1', 'n', 'NotFound', 1, 'FUNCTION')],
+    });
+    expect(plan.files.find((f) => f.namedFor)).toBeUndefined();
+  });
+
+  it('orders tests by the rank of the files they cover', () => {
+    expect(
+      orderTests(
+        [
+          'src/a/github.spec.ts',
+          'src/mcp/freshness.spec.ts',
+          'src/mcp/repo-map.spec.ts',
+        ],
+        ['src/mcp/repo-map.ts', 'src/mcp/freshness.ts'],
+      ),
+    ).toEqual([
+      'src/mcp/repo-map.spec.ts',
+      'src/mcp/freshness.spec.ts',
+      'src/a/github.spec.ts',
+    ]);
+  });
+
+  it('test commands follow package.json: runner and e2e script', () => {
+    const pkg = {
+      scripts: { 'test:e2e': 'jest --config ./test/jest-e2e.json' },
+      devDependencies: { jest: '^30' },
+    };
+    expect(
+      testCommands('apps/api', ['src/x.spec.ts', 'test/x.e2e-spec.ts'], pkg),
+    ).toEqual([
+      '- apps/api: npx jest src/x.spec.ts',
+      '- apps/api (e2e, needs the test database): npm run test:e2e -- test/x.e2e-spec.ts',
+    ]);
+    expect(
+      testCommands('web', ['a.test.ts'], { devDependencies: { vitest: '^3' } }),
+    ).toEqual(['- web: npx vitest run a.test.ts']);
+    expect(testCommands('', ['a.test.ts'], null)[0]).toContain(
+      '(or: npx vitest run a.test.ts)',
+    );
   });
 });

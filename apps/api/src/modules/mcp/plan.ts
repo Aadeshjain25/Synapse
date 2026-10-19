@@ -128,6 +128,8 @@ export interface PlannedFile {
   dependents: number;
   /** How many of the task's own words the file matches. */
   coverage: number;
+  /** The file is named for the task ("freshness" → freshness.ts). */
+  namedFor?: boolean;
   deadCode: string[];
 }
 
@@ -196,6 +198,12 @@ const SYNONYMS_RAW: Record<string, string[]> = {
   environment: ['config'],
   lifetime: ['ttl', 'expiry', 'expire'],
   pr: ['pull'],
+  refund: ['payment', 'billing', 'charge'],
+  payment: ['billing', 'checkout', 'invoice'],
+  subscription: ['plan', 'billing', 'payment'],
+  downgrade: ['plan'],
+  upgrade: ['plan', 'billing'],
+  reminder: ['notification', 'notify'],
 };
 
 /** The table in the same word forms tokenize() produces ("route" → "rout"). */
@@ -324,6 +332,8 @@ const DEMO_PATH =
 
 /** Below this rarity a word is "common" (found in many files). */
 const GENERIC_BELOW = 0.5;
+/** How rare a word must be for a file named after it to count as "the" file. */
+const NAMED_FOR_MIN = 0.6;
 /** Rarity weighting only means something in a repository this big. */
 const RARITY_MIN_FILES = 20;
 
@@ -382,6 +392,30 @@ export const ENTRY_WORDS = stemmed([
 export const ENTRY_FILE =
   /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\//i;
 
+/** Folder names every path has; they say nothing about the task. */
+const PATH_NOISE = stemmed([
+  'apps',
+  'app',
+  'api',
+  'src',
+  'source',
+  'modules',
+  'module',
+  'lib',
+  'libs',
+  'packages',
+  'package',
+  'components',
+  'web',
+  'server',
+  'client',
+  'index',
+  'utils',
+  'common',
+  'shared',
+  'core',
+]);
+
 export function expandKeywords(words: string[]): string[] {
   const out = new Set(words);
   for (const w of words) for (const s of SYNONYMS[w] ?? []) out.add(s);
@@ -390,10 +424,27 @@ export function expandKeywords(words: string[]): string[] {
 
 export function buildPlan(input: PlanInput): Plan {
   const targets = input.targets ?? [];
-  // The agent's translation counts as the task's own words.
-  const keywords = taskWords(
-    [input.task, ...input.hints, ...(input.terms ?? []), ...targets].join(' '),
-  );
+  // A target that looks like a file ("auth/auth.controller.ts") points at it.
+  const isFileLike = (t: string) =>
+    t.includes('/') || /\.[cm]?[jt]sx?$/.test(t);
+  // The agent's translation counts as the task's own words. Paths add only
+  // their telling folder and file names: "apps/api/src/modules/mcp" adds
+  // "mcp", not "api" (which would also make it look like an endpoint task).
+  const pathWords = taskWords(
+    [...input.hints, ...targets.filter(isFileLike)].join(' '),
+  ).filter((w) => !PATH_NOISE.has(w));
+  const keywords = [
+    ...new Set([
+      ...taskWords(
+        [
+          input.task,
+          ...(input.terms ?? []),
+          ...targets.filter((t) => !isFileLike(t)),
+        ].join(' '),
+      ),
+      ...pathWords,
+    ]),
+  ];
   const keySet = new Set(expandKeywords(keywords));
   const pathById = new Map(input.files.map((f) => [f.id, f.path]));
 
@@ -411,9 +462,6 @@ export function buildPlan(input: PlanInput): Plan {
     list.push(d);
     decisionsByPath.set(d.path, list);
   }
-  // A target that looks like a file ("auth/auth.controller.ts") points at it.
-  const isFileLike = (t: string) =>
-    t.includes('/') || /\.[cm]?[jt]sx?$/.test(t);
   const hints = [...input.hints, ...targets.filter(isFileLike)].map((h) =>
     h.replace(/^\.?\//, '').toLowerCase(),
   );
@@ -453,6 +501,23 @@ export function buildPlan(input: PlanInput): Plan {
       score += 3 * weight(t);
       matched.add(t);
     }
+    // A file named for what the task is about ("freshness" → freshness.ts,
+    // "repo map" → repo-map.ts) is where that thing lives: it stays in the
+    // brief even beside files matching more words, and its main function
+    // leads its symbols.
+    // Only for distinctive words: "plan" names too many files to count.
+    const baseWords = file.path
+      .slice(slash + 1)
+      .replace(/\.[^.]+$/, '')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .split(/[^a-zA-Z0-9]+/)
+      .filter(Boolean);
+    const namedFor =
+      stemTokens.length > 0 &&
+      // Every word of the name: "not-found" isn't named for "found".
+      baseWords.length === stemTokens.length &&
+      stemTokens.every((t) => original.has(t)) &&
+      Math.max(...stemTokens.map((t) => idf(t))) >= NAMED_FOR_MIN;
     for (const t of matches(dirTokens, keySet)) {
       if (!matched.has(t)) score += 1 * weight(t);
       matched.add(t);
@@ -470,7 +535,9 @@ export function buildPlan(input: PlanInput): Plan {
       // merely contains one ("refreshCookie").
       const own = tokenize(sym.name);
       const exact = own.length > 0 && own.every((t) => keySet.has(t));
-      relevant.push({ sym, hits: strength + (exact ? 0.5 : 0) });
+      // The file's own main function (buildRepoMap in repo-map.ts).
+      const main = namedFor && stemTokens.every((t) => own.includes(t)) ? 1 : 0;
+      relevant.push({ sym, hits: strength + (exact ? 0.5 : 0) + main });
     }
     // Whether the file is a real match uses every matching symbol (as before);
     // its rank counts mainly its best three, so a huge file can't win by size.
@@ -525,6 +592,7 @@ export function buildPlan(input: PlanInput): Plan {
     // Need two of the task's words, or one strong signal, unless pointed at.
     const strong =
       hinted > 0 ||
+      namedFor ||
       namedHere.length > 0 ||
       past >= 3 ||
       coverage >= Math.min(2, original.size) ||
@@ -544,6 +612,7 @@ export function buildPlan(input: PlanInput): Plan {
         .slice(0, 2),
       dependents,
       coverage,
+      ...(namedFor ? { namedFor } : {}),
       deadCode: input.deadCode.get(file.path) ?? [],
     });
   }
@@ -597,7 +666,10 @@ export function buildPlan(input: PlanInput): Plan {
       (f, i) =>
         isHinted(f) ||
         ((i < MIN_FILES || f.score >= cutoff) &&
-          (bestCoverage < 2 || f.coverage >= 2 || importsStrong(f))),
+          (bestCoverage < 2 ||
+            f.coverage >= 2 ||
+            f.namedFor ||
+            importsStrong(f))),
     )
     .slice(0, limit);
   // "Add X to the Y endpoint": start where the request comes in, even if a
@@ -829,6 +901,64 @@ const TEST_SUFFIX = /\.(test|spec|e2e-spec)\.[^.]+$/;
  */
 /** Imported by more files than this: a shared hub, not a feature file. */
 const HUB_IMPORTERS = 6;
+
+export interface PackageJson {
+  scripts?: Record<string, string>;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+const E2E_TEST = /\.e2e-spec\.|\.e2e\.|(^|\/)e2e\//;
+
+/**
+ * The commands that run `files` (relative to the package at `root`), from its
+ * package.json: the right runner, and the package's e2e script for e2e
+ * files (they need their own config). Unknown runner: both common ones.
+ */
+export function testCommands(
+  root: string,
+  files: string[],
+  pkg: PackageJson | null,
+): string[] {
+  const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
+  const runner = deps.vitest ? 'npx vitest run' : deps.jest ? 'npx jest' : null;
+  const e2eScript = pkg?.scripts?.['test:e2e'] ? 'test:e2e' : null;
+  const e2e = e2eScript ? files.filter((f) => E2E_TEST.test(f)) : [];
+  const unit = files.filter((f) => !e2e.includes(f));
+  const where = root || '.';
+  const out: string[] = [];
+  if (unit.length)
+    out.push(
+      runner
+        ? `- ${where}: ${runner} ${unit.join(' ')}`
+        : `- ${where}: npx jest ${unit.join(' ')}   (or: npx vitest run ${unit.join(' ')})`,
+    );
+  if (e2e.length)
+    out.push(
+      `- ${where} (e2e, needs the test database): npm run ${e2eScript} -- ${e2e.join(' ')}`,
+    );
+  return out;
+}
+
+/**
+ * Tests in the order of the files they cover (rank order of the brief), so
+ * a cut-off list keeps the tests for the files that matter most.
+ */
+export function orderTests(tests: string[], files: string[]): string[] {
+  const base = (p: string) =>
+    p.replace(TEST_SUFFIX, '').replace(/\.[cm]?[jt]sx?$/, '');
+  const dir = (p: string) => p.slice(0, p.lastIndexOf('/'));
+  const rank = (t: string) => {
+    const same = files.findIndex((f) => base(f) === base(t));
+    if (same >= 0) return same;
+    const near = files.findIndex((f) => dir(f) === dir(t));
+    return near >= 0 ? files.length + near : 2 * files.length;
+  };
+  return tests
+    .map((t, i) => ({ t, i, r: rank(t) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.t);
+}
 
 export function testsFor(
   paths: string[],

@@ -15,7 +15,7 @@ export type Freshness =
       changed: string[];
       rescanQueued: boolean;
     }
-  /** The agent's commit isn't on GitHub (not pushed yet). */
+  /** The agent's commit isn't on GitHub (unpushed, or patches applied locally). */
   | { kind: 'unknown-head' }
   /** Couldn't check (no GitHub access right now). */
   | { kind: 'unchecked' };
@@ -40,6 +40,8 @@ export function freshnessNote(input: {
   scannedAt: Date | null;
   now: Date;
   freshness: Freshness;
+  /** Whether the answer quoted code (false for repo_map, tests_for…). */
+  quoted?: boolean;
 }): string {
   const sha = input.sha ? input.sha.slice(0, 7) : 'latest';
   const when = input.scannedAt ? `, ${age(input.scannedAt, input.now)}` : '';
@@ -58,15 +60,19 @@ export function freshnessNote(input: {
       return [
         `⚠ ${base} is ${f.commits} commit${f.commits === 1 ? '' : 's'} behind ${target}.`,
         f.changed.length
-          ? `Changed since: ${listed}${more}. Code quoted from those files above is read at ${target}; re-check other line numbers in them before editing.`
-          : 'No mapped files changed since, so line numbers above still hold.',
+          ? input.quoted === false
+            ? `Changed since: ${listed}${more}. Re-check line numbers in those files before editing.`
+            : `Changed since: ${listed}${more}. Code quoted from those files above is read at ${target}; re-check other line numbers in them before editing.`
+          : input.quoted === false
+            ? ''
+            : 'No mapped files changed since, so line numbers above still hold.',
         f.rescanQueued ? 'A rescan is queued.' : '',
       ]
         .filter(Boolean)
         .join(' ');
     }
     case 'unknown-head':
-      return `⚠ ${base}. Your HEAD isn't on GitHub yet (not pushed), so local changes aren't visible here: pass \`git diff\` to check_change to check them.`;
+      return `⚠ ${base}. Your HEAD isn't on GitHub (unpushed commits or locally applied patches), so answers are from ${input.branch}. If your code differs from it, pass \`git diff origin/${input.branch}\` to check_change.`;
     case 'unchecked':
       return `${base}.`;
   }
