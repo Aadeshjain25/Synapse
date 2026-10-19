@@ -16,6 +16,7 @@ function layout(
   lines: string[],
   button: { label: string; url: string } | null,
   support: string,
+  webUrl: string,
 ): string {
   const body = lines
     .map((l) => `<p style="margin:0 0 14px">${esc(l)}</p>`)
@@ -25,7 +26,7 @@ function layout(
     : '';
   return `<!doctype html><html><body style="margin:0;background:#f6f6f8;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#18181b;font-size:15px;line-height:1.55">
 <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;border:1px solid #e4e4e7">
-<p style="margin:0 0 20px;font-weight:700;font-size:16px"><span style="color:#8b5cf6">[•]</span> Synapse</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px"><tr><td style="padding-right:10px"><img src="${esc(webUrl)}/email-logo.png" width="32" height="32" alt="Synapse" style="display:block;border-radius:8px"></td><td style="font-weight:700;font-size:17px;color:#18181b">Synapse</td></tr></table>
 ${body}${cta}
 <p style="margin:24px 0 0;color:#71717a;font-size:13px">Questions? Reply to this email or write to ${esc(support)}.</p>
 </div></body></html>`;
@@ -35,15 +36,16 @@ function make(
   subject: string,
   lines: string[],
   button: { label: string; url: string } | null,
-  support: string,
+  c: Ctx,
 ): Email {
+  const support = c.support;
   const text = [
     ...lines,
     ...(button ? [`${button.label}: ${button.url}`] : []),
     '',
     `Questions? Reply to this email or write to ${support}.`,
   ].join('\n\n');
-  return { subject, text, html: layout(lines, button, support) };
+  return { subject, text, html: layout(lines, button, support, c.webUrl) };
 }
 
 export interface Ctx {
@@ -64,7 +66,7 @@ export const emails = {
         label: 'Connect a repository',
         url: `${c.webUrl}/workspaces/${workspaceId}/repositories`,
       },
-      c.support,
+      c,
     );
   },
 
@@ -84,7 +86,7 @@ export const emails = {
         label: 'Open the repository',
         url: `${c.webUrl}/workspaces/${workspaceId}/repositories/${repositoryId}`,
       },
-      c.support,
+      c,
     );
   },
 
@@ -106,7 +108,7 @@ export const emails = {
         label: 'Open the repository',
         url: `${c.webUrl}/workspaces/${workspaceId}/repositories/${repositoryId}`,
       },
-      c.support,
+      c,
     );
   },
 
@@ -127,7 +129,7 @@ export const emails = {
         label: 'Choose a plan',
         url: `${c.webUrl}/workspaces/${workspaceId}/settings`,
       },
-      c.support,
+      c,
     );
   },
 
@@ -149,7 +151,7 @@ export const emails = {
         label: 'See plans',
         url: `${c.webUrl}/workspaces/${workspaceId}/settings`,
       },
-      c.support,
+      c,
     );
   },
 
@@ -173,7 +175,7 @@ export const emails = {
         label: 'Open Synapse',
         url: `${c.webUrl}/workspaces/${workspaceId}/settings`,
       },
-      c.support,
+      c,
     );
   },
 };
