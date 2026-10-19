@@ -31,6 +31,12 @@ describe('email templates', () => {
     }
   });
 
+  it('shows the Synapse logo from the website', () => {
+    expect(emails.welcome(ctx, null, 'ws1').html).toContain(
+      'src="https://asksynapse.in/email-logo.png"',
+    );
+  });
+
   it('escapes names in HTML', () => {
     const e = emails.welcome(ctx, '<b>x</b>', 'ws1');
     expect(e.html).not.toContain('<b>x</b>');
