@@ -73,11 +73,7 @@ const FIX_TITLE = /^(fix|hotfix|bugfix)\b|\bfix(e[sd])?\b|\bbug\b/i;
 const REVERT_TITLE = /^revert\b/i;
 
 export type ReviewOutcome =
-  | 'posted'
-  | 'updated'
-  | 'unchanged'
-  | 'skipped'
-  | 'no-permission';
+  'posted' | 'updated' | 'unchanged' | 'skipped' | 'no-permission';
 
 /**
  * The PR bot. On every push to an open pull request it builds the context a

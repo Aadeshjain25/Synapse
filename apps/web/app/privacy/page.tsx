@@ -13,9 +13,7 @@ export const metadata: Metadata = {
 const UPDATED = "18 October 2026";
 
 export default function PrivacyPage() {
-  const mail = (
-    <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>
-  );
+  const mail = <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>;
   return (
     <LegalPage
       eyebrow="PRIVACY"
@@ -54,9 +52,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Repository data:</strong> for repositories you connect, the
-            GitHub App reads metadata, file contents and history (pull
-            requests, reviews, commits, linked issues) so Synapse can build a
-            code graph and link decisions to lines of code.
+            GitHub App reads metadata, file contents and history (pull requests,
+            reviews, commits, linked issues) so Synapse can build a code graph
+            and link decisions to lines of code.
           </li>
           <li>
             <strong>AI tool access:</strong> when you connect an AI tool, we
@@ -81,12 +79,21 @@ export default function PrivacyPage() {
 
       <LegalSection title="How we use it">
         <ul>
-          <li>To run Synapse: scan your code, answer questions and AI-tool requests, and post PR comments you&apos;ve turned on.</li>
+          <li>
+            To run Synapse: scan your code, answer questions and AI-tool
+            requests, and post PR comments you&apos;ve turned on.
+          </li>
           <li>To keep accounts secure and the service reliable.</li>
-          <li>To contact you about your account, changes to Synapse and, if you joined the waitlist, early access.</li>
+          <li>
+            To contact you about your account, changes to Synapse and, if you
+            joined the waitlist, early access.
+          </li>
           <li>To bill you, once paid plans start.</li>
         </ul>
-        <p>We rely on providing the service you asked for, your consent (for the waitlist) and our legitimate interest in keeping Synapse secure.</p>
+        <p>
+          We rely on providing the service you asked for, your consent (for the
+          waitlist) and our legitimate interest in keeping Synapse secure.
+        </p>
       </LegalSection>
 
       <LegalSection title="What we never do">
@@ -95,20 +102,36 @@ export default function PrivacyPage() {
           share it, and never use it for advertising. Synapse answers from your
           code graph without sending your code to an AI provider of ours. When
           you use Synapse from an AI tool, the results go to that tool at your
-          request, under that tool&apos;s own terms. The GitHub App cannot
-          push, merge or change settings; its only write is the optional PR
-          comment, which you can turn off per repository.
+          request, under that tool&apos;s own terms. The GitHub App cannot push,
+          merge or change settings; its only write is the optional PR comment,
+          which you can turn off per repository.
         </p>
       </LegalSection>
 
       <LegalSection title="Who processes data for us">
-        <p>We use a few service providers to run Synapse, each only for its job:</p>
+        <p>
+          We use a few service providers to run Synapse, each only for its job:
+        </p>
         <ul>
-          <li><strong>Render</strong>: runs the Synapse API.</li>
-          <li><strong>Vercel</strong>: hosts the website and app, and provides page analytics.</li>
-          <li><strong>Neon</strong>: hosts the database (Singapore region).</li>
-          <li><strong>GitHub</strong>: the source of the repository data you connect.</li>
-          <li><strong>Payment provider</strong> (for example Razorpay): once paid plans start, processes payments. We never see or store full card details.</li>
+          <li>
+            <strong>Render</strong>: runs the Synapse API.
+          </li>
+          <li>
+            <strong>Vercel</strong>: hosts the website and app, and provides
+            page analytics.
+          </li>
+          <li>
+            <strong>Neon</strong>: hosts the database (Singapore region).
+          </li>
+          <li>
+            <strong>GitHub</strong>: the source of the repository data you
+            connect.
+          </li>
+          <li>
+            <strong>Payment provider</strong> (for example Razorpay): once paid
+            plans start, processes payments. We never see or store full card
+            details.
+          </li>
         </ul>
         <p>Your data may be processed outside India by these providers.</p>
       </LegalSection>
@@ -133,12 +156,24 @@ export default function PrivacyPage() {
 
       <LegalSection title="How long we keep it">
         <ul>
-          <li>Code graphs: the latest few scans of each repository; older ones are deleted automatically.</li>
-          <li>Removing a repository deletes its data; deleting a workspace deletes everything in it.</li>
+          <li>
+            Code graphs: the latest few scans of each repository; older ones are
+            deleted automatically.
+          </li>
+          <li>
+            Removing a repository deletes its data; deleting a workspace deletes
+            everything in it.
+          </li>
           <li>Account data: until you delete your account or ask us to.</li>
-          <li>Hosting logs: as long as our providers keep them, usually days to weeks.</li>
+          <li>
+            Hosting logs: as long as our providers keep them, usually days to
+            weeks.
+          </li>
         </ul>
-        <p>You can also uninstall the GitHub App at any time from your GitHub settings, and disconnect AI tools in Settings → AI agents.</p>
+        <p>
+          You can also uninstall the GitHub App at any time from your GitHub
+          settings, and disconnect AI tools in Settings → AI agents.
+        </p>
       </LegalSection>
 
       <LegalSection title="Your rights">
@@ -151,7 +186,9 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="Children">
-        <p>Synapse is for professional use and not meant for anyone under 18.</p>
+        <p>
+          Synapse is for professional use and not meant for anyone under 18.
+        </p>
       </LegalSection>
 
       <LegalSection title="Changes">

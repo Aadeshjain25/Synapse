@@ -456,7 +456,7 @@ export class ExploreService {
 
 function detailLine(details: unknown): number | null {
   if (details && typeof details === 'object' && 'line' in details) {
-    const line = (details as { line: unknown }).line;
+    const line = details.line;
     return typeof line === 'number' ? line : null;
   }
   return null;

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { FindingType, Prisma } from '@prisma/client';
+import { FindingType } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 
 import { PrismaService } from '../../../core/database/prisma.service';
@@ -46,7 +46,7 @@ export class CleanupStep implements ScanStep {
           relatedSymbolId: f.relatedSymbolId ?? null,
           similarity: f.similarity ?? null,
           message: f.message.slice(0, 2000),
-          details: f.details as Prisma.InputJsonObject,
+          details: f.details,
         })),
       });
     }
