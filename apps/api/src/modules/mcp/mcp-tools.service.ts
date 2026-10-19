@@ -901,7 +901,11 @@ export class McpToolsService {
     const { scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
     const pathById = new Map(data.files.map((f) => [f.id, f.path]));
-    const found = findSymbols(query, data.symbols, pathById, 12);
+    // Test code isn't reusable helpers, unless tests are what's asked for.
+    const aboutTests = /\b(tests?|specs?|mocks?|fixtures?)\b/i.test(query);
+    const found = findSymbols(query, data.symbols, pathById, 24)
+      .filter((h) => aboutTests || !isTestPath(h.path))
+      .slice(0, 12);
     // Drop the long tail: names sharing one common word with the query.
     const best = found[0]?.score ?? 0;
     const hits = found.filter(
