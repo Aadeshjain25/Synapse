@@ -76,7 +76,8 @@ export function SignupForm() {
           Create your account
         </h1>
         <p className="text-sm text-muted-foreground">
-          Synapse is in private beta. Use the email your invitation was sent to.
+          Start free. Every new workspace gets the Team plan for 14 days, no
+          card needed.
         </p>
       </div>
 

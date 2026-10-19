@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { LandingBackdrop } from "@/components/landing/backdrop";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
+import { PlanCta } from "@/components/landing/plan-cta";
 import { surface } from "@/components/landing/surface";
 import { Button } from "@/components/ui/button";
 import { formatInr, PLANS, upgradeMailto, type PlanCard } from "@/lib/plans";
@@ -88,17 +89,12 @@ function Tier({ plan }: { plan: PlanCard }) {
           </li>
         ))}
       </ul>
-      <Button
-        asChild
-        variant={featured ? "default" : "outline"}
-        className="h-10"
-      >
-        {cta.href.startsWith("mailto:") ? (
-          <a href={cta.href}>{cta.label}</a>
-        ) : (
-          <Link href={cta.href}>{cta.label}</Link>
-        )}
-      </Button>
+      <PlanCta
+        plan={plan.id}
+        label={cta.label}
+        href={cta.href}
+        featured={featured}
+      />
     </div>
   );
 }
