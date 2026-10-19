@@ -195,13 +195,15 @@ export function AppSidebar({
       </nav>
 
       <div className="mt-auto flex flex-col gap-3">
-        <div className="rounded-lg border bg-background/60 p-3 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground">Private beta</p>
+        <Link
+          href="/docs"
+          className="rounded-lg border bg-background/60 p-3 text-xs text-muted-foreground transition-colors hover:border-foreground/20"
+        >
+          <p className="font-medium text-foreground">Setup guide</p>
           <p className="mt-1 leading-relaxed">
-            Ask Synapse is in the works. Connect repositories now so
-            they&apos;re mapped when it ships.
+            Connect Claude, Claude Code or Cursor in two minutes.
           </p>
-        </div>
+        </Link>
         <UserMenu me={me} />
       </div>
     </div>
