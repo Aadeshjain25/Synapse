@@ -44,10 +44,7 @@ export interface WhyItem {
 }
 
 export type FlagKind =
-  | 'duplicate'
-  | 'n_plus_one'
-  | 'unused_export'
-  | 'existing_dead_code';
+  'duplicate' | 'n_plus_one' | 'unused_export' | 'existing_dead_code';
 
 export interface Flag {
   kind: FlagKind;

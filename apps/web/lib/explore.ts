@@ -1,11 +1,7 @@
 import { api } from "./api";
 
 export type ScanStatus =
-  | "QUEUED"
-  | "RUNNING"
-  | "SUCCEEDED"
-  | "FAILED"
-  | "CANCELLED";
+  "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
 export type FindingType = "DEAD_CODE" | "DUPLICATE" | "API_CALL";
 export type Confidence = "HIGH" | "MEDIUM" | "LOW";
 

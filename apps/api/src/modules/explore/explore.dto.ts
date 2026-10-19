@@ -123,14 +123,11 @@ export class FindingDto {
   @ApiPropertyOptional({ nullable: true, type: Number }) line!: number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) symbol!: string | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) similarity!:
-    | number
-    | null;
+    number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) relatedPath!:
-    | string
-    | null;
+    string | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) relatedLine!:
-    | number
-    | null;
+    number | null;
 }
 
 export class PullRequestSummaryDto {
@@ -158,19 +155,15 @@ export class DecisionDto {
   @ApiProperty() id!: string;
   @ApiProperty() summary!: string;
   @ApiPropertyOptional({ nullable: true, type: String }) rationale!:
-    | string
-    | null;
+    string | null;
   @ApiProperty({ enum: DecisionSource }) source!: DecisionSource;
   @ApiProperty({ enum: DecisionStatus }) status!: DecisionStatus;
   @ApiPropertyOptional({ nullable: true, type: Number }) startLine!:
-    | number
-    | null;
+    number | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) endLine!:
-    | number
-    | null;
+    number | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) pullRequest!:
-    | number
-    | null;
+    number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) url!: string | null;
 }
 
@@ -204,8 +197,7 @@ export class FileStoryDto {
 export class SourceDto {
   @ApiProperty() path!: string;
   @ApiPropertyOptional({ nullable: true, type: String }) commitSha!:
-    | string
-    | null;
+    string | null;
   @ApiProperty({
     type: [String],
     description: 'File contents, one entry per line',

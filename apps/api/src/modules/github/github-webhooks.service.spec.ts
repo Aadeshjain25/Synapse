@@ -4,7 +4,6 @@ import { InstallationStatus, Prisma, RepositoryStatus } from '@prisma/client';
 import { createHmac } from 'node:crypto';
 
 import { PrismaService } from '../../core/database/prisma.service';
-import type { JobQueue } from '../../core/jobs/jobs.types';
 import { ScansService } from '../scans/scans.service';
 import { GithubWebhooksService } from './github-webhooks.service';
 
@@ -31,7 +30,7 @@ describe('GithubWebhooksService', () => {
       getOrThrow: () => ({ webhookSecret: SECRET }),
     } as unknown as ConfigService,
     scans as unknown as ScansService,
-    jobs as unknown as JobQueue,
+    jobs,
   );
 
   beforeEach(() => {

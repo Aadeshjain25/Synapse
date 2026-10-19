@@ -7,6 +7,8 @@ import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { useSignedIn } from "./use-signed-in";
+
 const LINKS = [
   { id: "how", label: "How it works" },
   { id: "product", label: "Product" },
@@ -85,6 +87,7 @@ function useScroll() {
 export function SiteHeader() {
   const active = useActiveSection();
   const { scrolled, progress } = useScroll();
+  const signedIn = useSignedIn();
 
   return (
     <header
@@ -139,12 +142,20 @@ export function SiteHeader() {
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm" className="h-9 px-3.5">
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild size="sm" className="h-9 px-4">
-            <Link href="/signup">Start free</Link>
-          </Button>
+          {signedIn ? (
+            <Button asChild size="sm" className="h-9 px-4">
+              <Link href="/workspaces">Open app</Link>
+            </Button>
+          ) : (
+            <>
+              <Button asChild variant="ghost" size="sm" className="h-9 px-3.5">
+                <Link href="/login">Sign in</Link>
+              </Button>
+              <Button asChild size="sm" className="h-9 px-4">
+                <Link href="/signup">Start free</Link>
+              </Button>
+            </>
+          )}
         </div>
       </nav>
       <div

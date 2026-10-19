@@ -34,8 +34,7 @@ export class AvailableRepositoryDto {
   @ApiProperty() private!: boolean;
   @ApiProperty() defaultBranch!: string;
   @ApiPropertyOptional({ nullable: true, type: String }) description!:
-    | string
-    | null;
+    string | null;
   @ApiProperty() htmlUrl!: string;
   @ApiProperty({ description: 'Already connected to this workspace' })
   connected!: boolean;

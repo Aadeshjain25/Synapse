@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Minus } from "lucide-react";
@@ -75,7 +76,7 @@ function Meter({
 function headline(p: PlanSummary): string {
   if (p.trial && p.trialEndsAt) {
     const d = daysLeft(p.trialEndsAt);
-    return `Free Team trial: ${d} ${d === 1 ? "day" : "days"} left. After that the workspace moves to Free unless you upgrade.`;
+    return `You're trying Team free: ${d} ${d === 1 ? "day" : "days"} left. Just you? Buy Pro. A team? Buy Team. Otherwise the workspace moves to Free.`;
   }
   if (!p.trial && p.plan !== "FREE" && p.paidUntil) {
     const until = new Date(p.paidUntil).toLocaleDateString("en-IN", {
@@ -153,15 +154,30 @@ export function PlanCard({
     : "";
   // What to offer next: Pro or Team from Free/trial; Team from Pro; Growth from Team.
   const current = p && !p.trial ? p.plan : "FREE";
-  const offers: PlanId[] =
-    current === "FREE"
-      ? ["PRO", "TEAM"]
-      : current === "PRO"
-        ? ["TEAM"]
-        : current === "TEAM"
-          ? ["GROWTH"]
-          : [];
+  const offers = useMemo<PlanId[]>(
+    () =>
+      current === "FREE"
+        ? ["PRO", "TEAM"]
+        : current === "PRO"
+          ? ["TEAM"]
+          : current === "TEAM"
+            ? ["GROWTH"]
+            : [],
+    [current],
+  );
   const priceOf = (id: PlanId) => PLANS.find((x) => x.id === id)?.priceInr ?? 0;
+
+  // From the pricing page (?upgrade=PRO): open checkout once, then drop the param.
+  const params = useSearchParams();
+  const asked = params.get("upgrade") as PlanId | null;
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !p || !canManage || !asked) return;
+    if (!offers.includes(asked)) return;
+    started.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    void upgrade(asked, workspaceName);
+  }, [p, canManage, asked, offers, upgrade, workspaceName]);
 
   return (
     <Card>

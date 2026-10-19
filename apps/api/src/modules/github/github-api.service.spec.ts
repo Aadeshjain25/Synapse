@@ -141,7 +141,7 @@ describe('GithubApiService', () => {
         status: 200,
         headers: new Headers({ 'content-length': '3' }),
         body: new Blob(['abc']).stream(),
-      } as unknown as Response);
+      });
 
       const { stream, sizeHint } = await service.downloadTarball(
         '42',
@@ -160,7 +160,7 @@ describe('GithubApiService', () => {
         status: 404,
         body: null,
         headers: new Headers(),
-      } as unknown as Response);
+      });
       await expect(
         service.downloadTarball('42', 'acme', 'app', 'sha'),
       ).rejects.toMatchObject({ status: 404 });

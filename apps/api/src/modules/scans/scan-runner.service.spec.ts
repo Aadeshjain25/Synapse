@@ -2,7 +2,6 @@ import { ScanStatus } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import type { GithubApiService } from '../github/github-api.service';
-import type { JobQueue } from '../../core/jobs/jobs.types';
 import { ScanError, type ScanStep } from './pipeline/scan-context';
 import { ScanRunnerService } from './scan-runner.service';
 import { ScansService } from './scans.service';
@@ -30,7 +29,7 @@ describe('ScanRunnerService', () => {
   const runner = new ScanRunnerService(
     prisma as unknown as PrismaService,
     scans as unknown as ScansService,
-    jobs as unknown as JobQueue,
+    jobs,
     steps,
     github as unknown as GithubApiService,
   );
@@ -213,7 +212,7 @@ describe('ScanRunnerService', () => {
     const disabled = new ScanRunnerService(
       prisma as unknown as PrismaService,
       scans as unknown as ScansService,
-      { ...jobs, enabled: false } as unknown as JobQueue,
+      { ...jobs, enabled: false },
       steps,
       github as unknown as GithubApiService,
     );

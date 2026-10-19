@@ -1783,13 +1783,11 @@ export class McpToolsService {
     }
     return {
       files,
-      symbols: symbols.map(
-        (s): PlanSymbol => ({
-          ...s,
-          kind: s.kind,
-          usedBy: usedBy.get(s.id) ?? 0,
-        }),
-      ),
+      symbols: symbols.map((s): PlanSymbol => ({
+        ...s,
+        kind: s.kind,
+        usedBy: usedBy.get(s.id) ?? 0,
+      })),
       importers,
       deadCode,
     };

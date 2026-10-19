@@ -12,9 +12,7 @@ export const metadata: Metadata = {
 const UPDATED = "18 October 2026";
 
 export default function TermsPage() {
-  const mail = (
-    <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>
-  );
+  const mail = <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>;
   return (
     <LegalPage
       eyebrow="TERMS"
@@ -41,41 +39,83 @@ export default function TermsPage() {
 
       <LegalSection title="Your account">
         <ul>
-          <li>You must be at least 18 and able to agree to these terms, for yourself or for the organisation you use Synapse for.</li>
-          <li>Keep your sign-in and access tokens safe; you&apos;re responsible for activity under your account. Tell us at once if you think it&apos;s been compromised.</li>
-          <li>Workspace owners decide who joins their workspace and which repositories and AI tools are connected.</li>
+          <li>
+            You must be at least 18 and able to agree to these terms, for
+            yourself or for the organisation you use Synapse for.
+          </li>
+          <li>
+            Keep your sign-in and access tokens safe; you&apos;re responsible
+            for activity under your account. Tell us at once if you think
+            it&apos;s been compromised.
+          </li>
+          <li>
+            Workspace owners decide who joins their workspace and which
+            repositories and AI tools are connected.
+          </li>
         </ul>
       </LegalSection>
 
       <LegalSection title="Your code and content">
         <p>
-          <strong>You own your code and everything you bring to Synapse.</strong>{" "}
-          You give us only the permission we need to run the service for you:
-          to read, process and store it so Synapse can scan it, answer your
+          <strong>
+            You own your code and everything you bring to Synapse.
+          </strong>{" "}
+          You give us only the permission we need to run the service for you: to
+          read, process and store it so Synapse can scan it, answer your
           questions and AI-tool requests, and post the PR comments you&apos;ve
-          turned on. We never train AI models on your code. You confirm you
-          have the right to connect the repositories you connect.
+          turned on. We never train AI models on your code. You confirm you have
+          the right to connect the repositories you connect.
         </p>
       </LegalSection>
 
       <LegalSection title="Acceptable use">
         <p>Don&apos;t:</p>
         <ul>
-          <li>break the law or anyone&apos;s rights, including by connecting code you&apos;re not allowed to share with us;</li>
-          <li>try to access other workspaces, bypass limits, or probe or attack the service (report security issues to {mail} instead);</li>
-          <li>overload the service, scrape it, or resell it without our written permission;</li>
+          <li>
+            break the law or anyone&apos;s rights, including by connecting code
+            you&apos;re not allowed to share with us;
+          </li>
+          <li>
+            try to access other workspaces, bypass limits, or probe or attack
+            the service (report security issues to {mail} instead);
+          </li>
+          <li>
+            overload the service, scrape it, or resell it without our written
+            permission;
+          </li>
           <li>use Synapse to build malware or to harm others.</li>
         </ul>
-        <p>We may suspend accounts that break these rules, and we&apos;ll tell you why unless the law or safety prevents it.</p>
+        <p>
+          We may suspend accounts that break these rules, and we&apos;ll tell
+          you why unless the law or safety prevents it.
+        </p>
       </LegalSection>
 
       <LegalSection title="Plans, trials and payment">
         <ul>
-          <li>Synapse offers a free plan and paid plans; current plans, prices and limits are shown in the app and on our website.</li>
-          <li>Trials and design-partner access are free for the period stated; when they end, the workspace moves to the free plan unless you choose a paid plan.</li>
-          <li>Paid plans are billed in advance each month or year through our payment provider and renew automatically until cancelled. You can cancel any time; access continues until the end of the paid period.</li>
-          <li>Fees are non-refundable except where the law requires otherwise, or where we decide to refund in a particular case. Prices exclude applicable taxes such as GST.</li>
-          <li>We&apos;ll give at least 30 days&apos; notice before a price change affects your plan.</li>
+          <li>
+            Synapse offers a free plan and paid plans; current plans, prices and
+            limits are shown in the app and on our website.
+          </li>
+          <li>
+            Trials and design-partner access are free for the period stated;
+            when they end, the workspace moves to the free plan unless you
+            choose a paid plan.
+          </li>
+          <li>
+            Paid plans are billed in advance each month or year through our
+            payment provider and renew automatically until cancelled. You can
+            cancel any time; access continues until the end of the paid period.
+          </li>
+          <li>
+            Fees are non-refundable except where the law requires otherwise, or
+            where we decide to refund in a particular case. Prices exclude
+            applicable taxes such as GST.
+          </li>
+          <li>
+            We&apos;ll give at least 30 days&apos; notice before a price change
+            affects your plan.
+          </li>
         </ul>
       </LegalSection>
 
@@ -92,9 +132,8 @@ export default function TermsPage() {
         <p>
           Synapse is under active development. We may add, change or remove
           features, and we&apos;ll give reasonable notice before removing
-          something you rely on in a paid plan. We aim for high availability
-          but don&apos;t promise the service will be uninterrupted or
-          error-free.
+          something you rely on in a paid plan. We aim for high availability but
+          don&apos;t promise the service will be uninterrupted or error-free.
         </p>
       </LegalSection>
 
@@ -102,8 +141,8 @@ export default function TermsPage() {
         <p>
           Synapse helps you understand and change code, but its answers, maps
           and PR comments can be incomplete or wrong. Review changes before you
-          ship them. To the extent the law allows, Synapse is provided
-          &quot;as is&quot; without warranties of any kind.
+          ship them. To the extent the law allows, Synapse is provided &quot;as
+          is&quot; without warranties of any kind.
         </p>
       </LegalSection>
 
@@ -138,9 +177,9 @@ export default function TermsPage() {
       <LegalSection title="Changes to these terms">
         <p>
           If we change these terms, we&apos;ll update the date above and, for
-          significant changes, email account owners at least 14 days before
-          they take effect. Continuing to use Synapse after that means you
-          accept the new terms.
+          significant changes, email account owners at least 14 days before they
+          take effect. Continuing to use Synapse after that means you accept the
+          new terms.
         </p>
       </LegalSection>
     </LegalPage>

@@ -2,7 +2,6 @@ import { NotFoundException } from '@nestjs/common';
 import { RepositoryStatus, ScanStatus, ScanTrigger } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
-import type { JobQueue } from '../../core/jobs/jobs.types';
 import { ScansService } from './scans.service';
 
 describe('ScansService', () => {
@@ -15,10 +14,7 @@ describe('ScansService', () => {
     },
   };
   const jobs = { enabled: true, enqueue: jest.fn(), process: jest.fn() };
-  const service = new ScansService(
-    prisma as unknown as PrismaService,
-    jobs as unknown as JobQueue,
-  );
+  const service = new ScansService(prisma as unknown as PrismaService, jobs);
 
   beforeEach(() => jest.clearAllMocks());
 
