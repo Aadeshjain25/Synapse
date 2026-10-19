@@ -21,6 +21,8 @@ export interface ParsedSymbol {
   fingerprint?: string;
   /** Size of the normalised body. */
   tokenCount?: number;
+  /** Words from its comments and string literals, for search. */
+  words?: string;
   /** Token-kind shingles for near-duplicate search (PR 5). Not stored. */
   shingles?: number[];
 }

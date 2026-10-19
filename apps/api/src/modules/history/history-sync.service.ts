@@ -23,6 +23,7 @@ import {
 } from './decisions';
 import type {
   GhCommit,
+  GhCommitDetail,
   GhIssue,
   GhIssueComment,
   GhPull,
@@ -39,6 +40,12 @@ export const HISTORY_LIMITS = {
   issueCommentPages: 1,
   commitPages: 1,
   issuesPerPull: 5,
+  /** Default-branch commits read for history search and co-change. */
+  maxCommits: 300,
+  /** Commit detail requests in flight at once. */
+  commitConcurrency: 5,
+  /** Paths kept per commit (huge commits say little about any one file). */
+  pathsPerCommit: 100,
 };
 
 type RepoWithInstallation = Repository & {
@@ -154,12 +161,13 @@ export class HistorySyncService implements OnApplicationBootstrap {
         }
         if (pulls.length < 100) break;
       }
+      const commits = await this.syncCommits(repo, installationId);
       await this.prisma.repository.update({
         where: { id: repo.id },
         data: { historySyncedAt: startedAt, historySyncError: null },
       });
       this.logger.log(
-        `history ${repo.fullName}: ${result.pulls} PRs, ${result.decisions} new decisions`,
+        `history ${repo.fullName}: ${result.pulls} PRs, ${commits} commits, ${result.decisions} new decisions`,
       );
       if (!repo.historySyncedAt) await this.firstReview(repo);
       return result;
@@ -170,6 +178,79 @@ export class HistorySyncService implements OnApplicationBootstrap {
       });
       throw error; // let the queue retry (rate limits, GitHub hiccups)
     }
+  }
+
+  /**
+   * The default branch's recent commits with the files each changed: what
+   * plan_change learns from in repos that commit without PRs ("refund" in a
+   * message → the files it touched), and which files change together.
+   * Incremental: stops at the first commit already read.
+   */
+  async syncCommits(
+    repo: RepoWithInstallation,
+    installationId: string,
+  ): Promise<number> {
+    const listed: GhCommit[] = [];
+    const pages = Math.ceil(HISTORY_LIMITS.maxCommits / 100);
+    for (let page = 1; page <= pages; page++) {
+      const batch = await this.get<GhCommit[]>(
+        installationId,
+        `${base(repo)}/commits?sha=${encodeURIComponent(repo.defaultBranch)}&per_page=100&page=${page}`,
+      );
+      listed.push(...batch);
+      if (batch.length < 100) break;
+    }
+    const known = new Set(
+      (
+        await this.prisma.commitRef.findMany({
+          where: {
+            repositoryId: repo.id,
+            sha: { in: listed.map((c) => c.sha) },
+            NOT: { paths: { isEmpty: true } },
+          },
+          select: { sha: true },
+        })
+      ).map((c) => c.sha),
+    );
+    // Newest first; merges carry no change of their own.
+    const fresh: GhCommit[] = [];
+    for (const c of listed) {
+      if (known.has(c.sha)) break;
+      if ((c.parents?.length ?? 1) <= 1) fresh.push(c);
+    }
+    for (let i = 0; i < fresh.length; i += HISTORY_LIMITS.commitConcurrency) {
+      const details = await Promise.all(
+        fresh
+          .slice(i, i + HISTORY_LIMITS.commitConcurrency)
+          .map((c) =>
+            this.optional<GhCommitDetail>(
+              installationId,
+              `${base(repo)}/commits/${c.sha}`,
+            ),
+          ),
+      );
+      for (const [k, detail] of details.entries()) {
+        const c = fresh[i + k];
+        const paths = (detail?.files ?? [])
+          .map((f) => f.filename)
+          .slice(0, HISTORY_LIMITS.pathsPerCommit);
+        if (!paths.length) continue;
+        await this.prisma.commitRef.upsert({
+          where: { repositoryId_sha: { repositoryId: repo.id, sha: c.sha } },
+          update: { paths },
+          create: {
+            repositoryId: repo.id,
+            sha: c.sha,
+            message: c.commit.message,
+            authorLogin: c.author?.login ?? null,
+            authorName: c.commit.author?.name ?? null,
+            committedAt: new Date(c.commit.author?.date ?? Date.now()),
+            paths,
+          },
+        });
+      }
+    }
+    return fresh.length;
   }
 
   async syncPullRequest(repositoryId: string, number: number): Promise<number> {

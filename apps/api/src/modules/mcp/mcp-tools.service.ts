@@ -39,6 +39,7 @@ import {
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
+import { formatCommands, packageRoots, type PackageInfo } from './commands';
 import { buildVocabulary } from './vocabulary';
 import {
   buildPlan,
@@ -268,11 +269,39 @@ export class McpToolsService {
       select: { title: true, files: { select: { path: true } } },
       take: 400,
     });
-    const plan = buildPlan({
-      history: pastPulls.map((p) => ({
+    // …and default-branch commits with their files (repos that commit
+    // without PRs). A squash commit "title (#12)" repeats PR 12: skip it.
+    const pastCommits = await this.prisma.commitRef.findMany({
+      where: { repositoryId: repo.id, NOT: { paths: { isEmpty: true } } },
+      orderBy: { committedAt: 'desc' },
+      select: { message: true, paths: true },
+      take: 400,
+    });
+    const prNumbers = new Set(
+      (
+        await this.prisma.pullRequest.findMany({
+          where: { repositoryId: repo.id },
+          select: { number: true },
+        })
+      ).map((p) => p.number),
+    );
+    const history = [
+      ...pastPulls.map((p) => ({
         title: p.title,
         paths: p.files.map((f) => f.path).filter((path) => !isTestPath(path)),
       })),
+      ...pastCommits
+        .filter((c) => {
+          const ref = /\(#(\d+)\)\s*$/m.exec(c.message.split('\n')[0]);
+          return !ref || !prNumbers.has(Number(ref[1]));
+        })
+        .map((c) => ({
+          title: c.message.split('\n')[0],
+          paths: c.paths.filter((path) => !isTestPath(path)),
+        })),
+    ];
+    const plan = buildPlan({
+      history,
       task,
       hints,
       targets,
@@ -306,7 +335,7 @@ export class McpToolsService {
           `# Edit map: ${task}`,
           `${repo.fullName} at ${scan.commitSha?.slice(0, 7) ?? 'latest scan'} · confidence: ${plan.confidence}`,
           plan.confidence === 'low'
-            ? 'Weak match: check these files fit before relying on them.'
+            ? `Weak match: check these files fit before relying on them. If they don't, call plan_change once more with this repo's own words for the task in "terms" (see the vocabulary in the server instructions).`
             : "Open only the line ranges below (Read with offset/limit); don't search for code listed here.",
           '',
         ]
@@ -317,7 +346,7 @@ export class McpToolsService {
         ];
     if (!plan.files.length) {
       out.push(
-        'No files clearly match this task. Try naming the feature, route, model or function involved, pass known paths in "paths", or use find_existing.',
+        'No files clearly match this task. Call plan_change once more with this repo\'s own words for it in "terms" (see the vocabulary in the server instructions), or the files you know in "paths".',
       );
       return out.join('\n');
     }
@@ -531,6 +560,9 @@ export class McpToolsService {
       }))
       .filter((sym) => sym.overlap > 0)
       .sort((a, b) => b.overlap - a.overlap || b.usedBy - a.usedBy)[0];
+    const mapped = new Set(
+      shownFiles.flatMap((f) => f.symbols.map((sym) => sym.id)),
+    );
     const pattern = settings
       ? undefined
       : (local ??
@@ -554,7 +586,10 @@ export class McpToolsService {
               h.usedBy > 0 &&
               isPatternLike(h) &&
               !bodyQuoted.has(h.qualifiedName) &&
-              h.score >= 3 &&
+              // Not code the map already says to change.
+              !mapped.has(h.id) &&
+              // Two of the task's words, or one plus a link to the change.
+              h.score >= 6 &&
               (!planApps.size || planApps.has(appOf(h.path))),
           ));
     if (pattern) {
@@ -659,7 +694,7 @@ export class McpToolsService {
       `${plan.steps.length + 1}. Update the callers listed above if a signature changed, then run only the tests above.`,
       '',
       plan.confidence === 'low'
-        ? "Low confidence: the task's words matched this code only weakly. Check that these files fit before relying on them, and search if they don't."
+        ? `Low confidence: the task's words matched this code only weakly. Check that these files fit; if they don't, call plan_change once more with this repo's own words for the task in "terms", then search.`
         : "This brief is complete for starting the task: don't search for or re-read code it quotes until you edit that file. Use other Synapse tools only for something it doesn't cover (why for an odd line, check_change with your diff before finishing).",
     );
     return out.join('\n');
@@ -1083,12 +1118,82 @@ export class McpToolsService {
   ): Promise<string> {
     const { repo, scan } = await this.context(workspaceId, args.repository);
     const data = await this.graph(scan.id);
-    return buildRepoMap({
+    const map = buildRepoMap({
       name: repo.fullName,
       commit: scan.commitSha,
       files: data.files,
       symbols: data.symbols,
-    }).join('\n');
+    });
+    // How to build and test, before the closing "Next:" line.
+    const commands = await this.repoCommands(
+      repo,
+      scan.commitSha,
+      data.files.map((f) => f.path),
+    ).catch(() => []); // an extra; never fail the map over it
+    map.splice(map.length - 2, 0, ...commands);
+    return map.join('\n');
+  }
+
+  private async repoCommands(
+    repo: RepoWithInstallation,
+    sha: string | null,
+    paths: string[],
+  ): Promise<string[]> {
+    if (!sha || !repo.installation) return [];
+    const installationId = repo.installation.installationId;
+    const read = async (path: string) => {
+      try {
+        return (
+          await this.explore.textAt(
+            installationId,
+            repo.owner,
+            repo.name,
+            sha,
+            path,
+          )
+        ).join('\n');
+      } catch {
+        return null; // missing file: nothing to list
+      }
+    };
+    const packages = (
+      await Promise.all(
+        packageRoots(paths).map(async (root) => {
+          const text = await read(
+            root ? `${root}/package.json` : 'package.json',
+          );
+          if (!text) return null;
+          try {
+            return { root, ...(JSON.parse(text) as Omit<PackageInfo, 'root'>) };
+          } catch {
+            return null;
+          }
+        }),
+      )
+    ).filter((p): p is PackageInfo => !!p);
+    let workflowFiles: { name: string; path: string; type: string }[] = [];
+    try {
+      workflowFiles = await this.github.getForInstallation<
+        { name: string; path: string; type: string }[]
+      >(
+        installationId,
+        `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/contents/.github/workflows?ref=${sha}`,
+      );
+    } catch {
+      workflowFiles = []; // no CI folder
+    }
+    const workflows = (
+      await Promise.all(
+        workflowFiles
+          .filter((f) => f.type === 'file' && /\.ya?ml$/.test(f.name))
+          .slice(0, 3)
+          .map(async (f) => ({
+            path: f.path,
+            text: (await read(f.path)) ?? '',
+          })),
+      )
+    ).filter((w) => w.text);
+    return formatCommands(packages, workflows);
   }
 
   private async showPattern(
@@ -1812,6 +1917,7 @@ export class McpToolsService {
           startLine: true,
           endLine: true,
           exported: true,
+          words: true,
         },
       }),
       this.prisma.symbolEdge.groupBy({

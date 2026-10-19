@@ -50,6 +50,12 @@ export interface GhCommit {
   sha: string;
   author: GhUser | null;
   commit: { message: string; author: { name: string; date: string } | null };
+  parents?: { sha: string }[];
+}
+
+/** GET /repos/{owner}/{repo}/commits/{sha}: one commit with its files. */
+export interface GhCommitDetail extends GhCommit {
+  files?: { filename: string }[];
 }
 
 export interface GhIssue {

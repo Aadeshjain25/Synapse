@@ -494,6 +494,8 @@ model CodeSymbol {
   fingerprint   String?        @db.VarChar(64)
   /// Size of the normalised body; near-duplicate search skips tiny functions.
   tokenCount    Int?           @map("token_count")
+  /// Words from the symbol's comments and string literals, for search.
+  words         String?
   createdAt     DateTime       @default(now()) @map("created_at")
 
   scan            Scan         @relation(fields: [scanId], references: [id], onDelete: Cascade)
@@ -660,6 +662,8 @@ model CommitRef {
   authorName    String?  @map("author_name")
   committedAt   DateTime @map("committed_at")
   pullRequestId String?  @map("pull_request_id") @db.Uuid
+  /// Files the commit changed (default-branch history; empty for PR commits).
+  paths         String[] @default([])
 
   repository  Repository   @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   pullRequest PullRequest? @relation(fields: [pullRequestId], references: [id], onDelete: SetNull)

@@ -3,6 +3,7 @@ import ts from 'typescript';
 
 import { findApiCalls } from './api-calls';
 import { fingerprint } from './fingerprint';
+import { textWords } from './words';
 import type {
   FileAnalysis,
   ImportBinding,
@@ -625,6 +626,20 @@ class FileParser {
       decorators: decoratorNames(node),
       isPrivate: extra.isPrivate ?? false,
     };
+    // Comments and strings say what code is about when names don't. A class
+    // keeps only its own leading comment: its members carry their own words.
+    const host =
+      ts.isVariableDeclaration(node) &&
+      ts.isVariableDeclarationList(node.parent) &&
+      ts.isVariableStatement(node.parent.parent)
+        ? node.parent.parent
+        : node;
+    const words = textWords(
+      this.sf,
+      host.getFullStart(),
+      kind === CodeSymbolKind.CLASS ? node.getStart(this.sf) : node.getEnd(),
+    );
+    if (words) symbol.words = words;
     this.analysis.symbols.push(symbol);
     const index = this.analysis.symbols.length - 1;
 

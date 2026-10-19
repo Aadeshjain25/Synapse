@@ -59,6 +59,33 @@ describe('History sync (e2e)', () => {
     },
   ];
   const routes: Record<string, unknown> = {
+    // Default-branch commits: one direct commit, one merge (skipped).
+    '/repos/acme/app/commits?sha=main&per_page=100&page=1': [
+      {
+        sha: '9'.repeat(40),
+        author: { login: 'riya' },
+        commit: {
+          message: 'Refund moves the workspace back to Free',
+          author: { name: 'Riya', date: iso(30) },
+        },
+        parents: [{ sha: '8'.repeat(40) }],
+      },
+      {
+        sha: '7'.repeat(40),
+        author: null,
+        commit: { message: 'Merge branch x', author: null },
+        parents: [{ sha: '1'.repeat(40) }, { sha: '2'.repeat(40) }],
+      },
+    ],
+    [`/repos/acme/app/commits/${'9'.repeat(40)}`]: {
+      sha: '9'.repeat(40),
+      author: { login: 'riya' },
+      commit: {
+        message: 'Refund moves the workspace back to Free',
+        author: null,
+      },
+      files: [{ filename: 'src/billing.ts' }, { filename: 'src/plans.ts' }],
+    },
     '/repos/acme/app/pulls?state=all&sort=updated&direction=desc&per_page=100&page=1':
       pulls,
     '/repos/acme/app/pulls/1/files?per_page=100&page=1': [
@@ -195,6 +222,15 @@ describe('History sync (e2e)', () => {
     });
     expect(pr2.revertsNumber).toBe(1);
 
+    // Direct commits keep the files they changed (history search, co-change).
+    const direct = await prisma.commitRef.findUniqueOrThrow({
+      where: { repositoryId_sha: { repositoryId, sha: '9'.repeat(40) } },
+    });
+    expect(direct.paths).toEqual(['src/billing.ts', 'src/plans.ts']);
+    expect(
+      await prisma.commitRef.count({ where: { sha: '7'.repeat(40) } }),
+    ).toBe(0);
+
     const decisions = await prisma.decision.findMany({
       where: { repositoryId },
       include: { links: true },
@@ -276,7 +312,8 @@ describe('History sync (e2e)', () => {
       .get(HistorySyncService)
       .syncRepository(repositoryId);
     expect(result?.pulls).toBe(0);
-    expect(calls).toHaveLength(1); // just the PR list
+    // Just the PR list and the commit list: known commits aren't re-read.
+    expect(calls).toHaveLength(2);
   });
 
   it('first sync: the PR bot reviews the newest open pull request', async () => {
