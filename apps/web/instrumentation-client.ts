@@ -8,6 +8,13 @@ if (dsn) {
     // Errors only: no performance tracing, no session replay, no PII.
     tracesSampleRate: 0,
     sendDefaultPii: false,
+    // Browser extensions inject scripts into every page; their crashes are not ours.
+    denyUrls: [
+      /^chrome-extension:\/\//,
+      /^moz-extension:\/\//,
+      /^safari(-web)?-extension:\/\//,
+    ],
+    ignoreErrors: [/reading 'M_ID'/],
   });
 }
 
