@@ -6,7 +6,8 @@
 software system — its code, history, changes and (later) production behaviour — and answers questions
 about it with citations.
 
-> Status: Phase 1 (Foundation) complete — private beta, invite-only. See [`docs/baseline.md`](docs/baseline.md).
+> Status: live with open sign-ups and paid plans. AI agents (Claude Code, Cursor, Claude) connect over MCP.
+> Languages: TypeScript and JavaScript today; Python is next. History of the early phases: [`docs/baseline.md`](docs/baseline.md).
 
 **Live:** [asksynapse.in](https://asksynapse.in) · Security reports: [`/.well-known/security.txt`](https://asksynapse.in/.well-known/security.txt)
 
