@@ -23,8 +23,8 @@ flowchart LR
   W -->|rewrite| API[NestJS 11 · apps/api]
   GH[GitHub App] -->|webhooks · HMAC| API
   API --> PG[(PostgreSQL 16 · Prisma)]
-  API -. Phase 2 .-> G[(Neo4j code graph)]
-  API -. Phase 2 .-> Q[(Redis + BullMQ)]
+  API --> J[pg-boss jobs · repo scans]
+  M[MCP clients · Claude Code, Cursor] -->|OAuth| API
 ```
 
 - **Auth:** httpOnly cookie sessions, rotating refresh tokens with reuse detection, GitHub sign-in.
@@ -41,7 +41,7 @@ Decisions and trade-offs: [`docs/adr`](docs/adr). Deploying: [`docs/deploy.md`](
 | Web     | Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, TanStack Query, Three.js (`apps/web`) |
 | API     | NestJS 11 (`apps/api`) — REST under `/api/v1`, Swagger at `/docs`                      |
 | Data    | PostgreSQL 16 + Prisma 6 (`packages/database`) — source of truth                       |
-| Later   | Neo4j (code graph), Redis + BullMQ (background jobs)                                   |
+| Jobs    | pg-boss on PostgreSQL (repo scans, history sync); code graph stored in Postgres        |
 | Tooling | pnpm workspaces, Turborepo, Jest, Vitest, ESLint, Prettier                             |
 | Hosting | Vercel (web) · Render (API) · Neon (Postgres) — see [`docs/deploy.md`](docs/deploy.md) |
 
