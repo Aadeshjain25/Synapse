@@ -2,6 +2,11 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-10-23
+
+- README: current status, MCP clients, supported languages (#68)
+- Changelog filled in for 18–21 Oct (#69)
+
 ## 2026-10-21
 
 - Sentry ignores errors thrown by browser extensions (#67)
