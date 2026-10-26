@@ -38,6 +38,11 @@ export interface ParsedImport {
   specifier: string;
   line: number;
   bindings: ImportBinding[];
+  /**
+   * Python `from pkg import name`: `name` may be a submodule (pkg/name.py)
+   * rather than a name defined in pkg/__init__.py.
+   */
+  submodules?: boolean;
 }
 
 export interface ParsedReExport {

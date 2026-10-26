@@ -129,6 +129,33 @@ export function buildGraph(
       const target = resolver.resolve(index.file.path, imp.specifier);
       const targetIndex = target ? byPath.get(target) : undefined;
       for (const binding of imp.bindings) {
+        // Python `from pkg import name` where pkg/name.py is a module: bind
+        // the module, and count it as an import of that file too.
+        const submodule =
+          imp.submodules && binding.imported !== '*'
+            ? resolver.resolve(
+                index.file.path,
+                `${imp.specifier}${imp.specifier.endsWith('.') ? '' : '.'}${binding.imported}`,
+              )
+            : null;
+        const subIndex = submodule ? byPath.get(submodule) : undefined;
+        if (submodule && subIndex && subIndex !== index) {
+          index.bindings.set(binding.local, {
+            target: submodule,
+            imported: '*',
+          });
+          const key = `${index.file.id}>${subIndex.file.id}`;
+          if (!importSeen.has(key)) {
+            importSeen.add(key);
+            imports.push({
+              fromFileId: index.file.id,
+              toFileId: subIndex.file.id,
+              specifier: `${imp.specifier}.${binding.imported}`,
+              line: imp.line,
+            });
+          }
+          continue;
+        }
         if (binding.local) {
           index.bindings.set(binding.local, {
             target: target ?? null,

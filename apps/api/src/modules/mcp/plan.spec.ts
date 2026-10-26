@@ -671,3 +671,33 @@ describe('0047 full text, history and fusion', () => {
     expect(run(31).files[0]?.path).toBe('src/area3/thing3.ts');
   });
 });
+
+describe('Python tests', () => {
+  it('finds test_x.py next to x.py and runs it with pytest', () => {
+    const found = testsFor(
+      ['app/users.py'],
+      [
+        'app/users.py',
+        'app/test_users.py',
+        'app/tests/test_users.py',
+        'app/x.ts',
+      ],
+      new Map(),
+    );
+    expect(found.direct).toEqual([
+      'app/test_users.py',
+      'app/tests/test_users.py',
+    ]);
+    expect(
+      testCommands('backend', ['tests/test_users.py', 'src/a.spec.ts'], {
+        devDependencies: { jest: '1' },
+      }),
+    ).toEqual([
+      '- backend: python -m pytest tests/test_users.py',
+      '- backend: npx jest src/a.spec.ts',
+    ]);
+    expect(
+      orderTests(['b/test_y.py', 'a/test_x.py'], ['a/x.py', 'b/y.py']),
+    ).toEqual(['a/test_x.py', 'b/test_y.py']);
+  });
+});

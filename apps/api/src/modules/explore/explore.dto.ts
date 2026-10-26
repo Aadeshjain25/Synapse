@@ -64,7 +64,7 @@ export class ExploreOverviewDto {
   @ApiProperty({
     example: 0.92,
     description:
-      'Share of lines in languages the code graph understands (TypeScript/JavaScript today).',
+      'Share of lines in languages the code graph understands (TypeScript, JavaScript and Python today).',
   })
   understoodShare!: number;
 }

@@ -29,7 +29,7 @@ export interface ExploreOverview {
   historySyncError: string | null;
   /** Code by language in the latest scan, largest first. */
   languages: { language: string; share: number; understood: boolean }[];
-  /** Share of code the graph understands (TypeScript/JavaScript today). */
+  /** Share of code the graph understands (TypeScript, JavaScript and Python today). */
   understoodShare: number;
 }
 
@@ -60,7 +60,7 @@ export function languageName(id: string): string {
 
 /**
  * When most of a repository is in languages the graph doesn't parse yet,
- * the honest message to show; null when it's mostly TypeScript/JavaScript.
+ * the honest message to show; null when it's mostly in mapped languages.
  */
 export function languageNotice(o: ExploreOverview): string | null {
   if (!o.scan || o.understoodShare >= 0.5) return null;
@@ -68,7 +68,7 @@ export function languageNotice(o: ExploreOverview): string | null {
   const main = top
     ? `mostly ${languageName(top.language)} (${Math.round(top.share * 100)}% of the code)`
     : "mostly in languages Synapse doesn't map yet";
-  return `This repository is ${main}. Synapse maps TypeScript and JavaScript today, so briefs and blast radius cover only ${Math.round(o.understoodShare * 100)}% of it. The why from pull requests and the PR bot still work. Python support is next.`;
+  return `This repository is ${main}. Synapse maps TypeScript, JavaScript and Python today, so briefs and blast radius cover only ${Math.round(o.understoodShare * 100)}% of it. The why from pull requests and the PR bot still work. More languages are coming every week.`;
 }
 
 export interface ExploreFile {

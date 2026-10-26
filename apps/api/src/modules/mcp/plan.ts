@@ -386,7 +386,7 @@ export const ENTRY_WORDS = stemmed([
   'handler',
 ]);
 export const ENTRY_FILE =
-  /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\//i;
+  /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\/|(^|\/)(views|urls|routers?|endpoints)\.py$/i;
 
 /** A path word in more than this share of files says nothing (src, app…). */
 const PATH_NOISE_SHARE = 0.3;
@@ -520,7 +520,7 @@ export function buildPlan(input: PlanInput): Plan {
   const targets = input.targets ?? [];
   // A target that looks like a file ("auth/auth.controller.ts") points at it.
   const isFileLike = (t: string) =>
-    t.includes('/') || /\.[cm]?[jt]sx?$/.test(t);
+    t.includes('/') || /\.([cm]?[jt]sx?|pyi?)$/.test(t);
   // The agent's translation counts as the task's own words. Paths add only
   // their telling folder and file names: "apps/api/src/modules/mcp" adds
   // "mcp", not "api" (which would also make it look like an endpoint task).
@@ -1100,6 +1100,13 @@ const GENERIC_STEMS = new Set([
   'core',
 ]);
 const TEST_SUFFIX = /\.(test|spec|e2e-spec)\.[^.]+$/;
+/** pytest names: tests for users.py are test_users.py or users_test.py. */
+const testStem = (p: string) =>
+  p
+    .replace(TEST_SUFFIX, '')
+    .replace(/(^|\/)test_([^/]+)\.py$/, '$1$2')
+    .replace(/_test\.py$/, '')
+    .replace(/\.([cm]?[jt]sx?|pyi?)$/, '');
 
 /**
  * The tests worth running after changing `paths`, from the import graph:
@@ -1128,6 +1135,15 @@ export function testCommands(
   files: string[],
   pkg: PackageJson | null,
 ): string[] {
+  const python = files.filter((f) => /\.py$/.test(f));
+  if (python.length) {
+    const rest = testCommands(
+      root,
+      files.filter((f) => !python.includes(f)),
+      pkg,
+    );
+    return [`- ${root || '.'}: python -m pytest ${python.join(' ')}`, ...rest];
+  }
   const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
   const runner = deps.vitest ? 'npx vitest run' : deps.jest ? 'npx jest' : null;
   const e2eScript = pkg?.scripts?.['test:e2e'] ? 'test:e2e' : null;
@@ -1153,8 +1169,7 @@ export function testCommands(
  * a cut-off list keeps the tests for the files that matter most.
  */
 export function orderTests(tests: string[], files: string[]): string[] {
-  const base = (p: string) =>
-    p.replace(TEST_SUFFIX, '').replace(/\.[cm]?[jt]sx?$/, '');
+  const base = testStem;
   const dir = (p: string) => p.slice(0, p.lastIndexOf('/'));
   const rank = (t: string) => {
     const same = files.findIndex((f) => base(f) === base(t));
@@ -1178,10 +1193,7 @@ export function testsFor(
   const testsByBase = new Map<string, string[]>();
   for (const p of allPaths) {
     if (!isTestPath(p)) continue;
-    const base = p
-      .replace(TEST_SUFFIX, '')
-      .replace(/\.[cm]?[jt]sx?$/, '')
-      .replace(/(^|\/)__tests__\//, '$1');
+    const base = testStem(p).replace(/(^|\/)(__tests__|tests?)\//, '$1');
     const list = testsByBase.get(base) ?? [];
     list.push(p);
     testsByBase.set(base, list);

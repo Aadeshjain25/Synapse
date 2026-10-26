@@ -1,5 +1,7 @@
 import ts from 'typescript';
 
+import { isPythonPath, resolvePython } from './python/resolve-python';
+
 const EXTENSIONS = [
   '.ts',
   '.tsx',
@@ -57,6 +59,8 @@ export class ImportResolver {
   }
 
   resolve(fromFile: string, specifier: string): string | null {
+    if (isPythonPath(fromFile))
+      return resolvePython(this.files, fromFile, specifier);
     if (specifier.startsWith('.')) {
       return this.tryFile(join(dirname(fromFile), specifier));
     }

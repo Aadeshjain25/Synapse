@@ -68,7 +68,7 @@ export const PR_REVIEW_LIMITS = {
   maxFileBytes: 300_000,
 };
 
-const CODE_FILE = /\.(c|m)?(t|j)sx?$/;
+const CODE_FILE = /\.((c|m)?(t|j)sx?|pyi?)$/;
 const FIX_TITLE = /^(fix|hotfix|bugfix)\b|\bfix(e[sd])?\b|\bbug\b/i;
 const REVERT_TITLE = /^revert\b/i;
 

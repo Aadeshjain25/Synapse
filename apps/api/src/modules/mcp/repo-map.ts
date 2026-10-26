@@ -91,9 +91,10 @@ export function areasOf(files: MapFile[]): Area[] {
   return areas;
 }
 
-const ENTRY = /(^|\/)(main|server|index|app)\.[cm]?[jt]sx?$/;
+const ENTRY =
+  /(^|\/)(main|server|index|app)\.[cm]?[jt]sx?$|(^|\/)(__main__|main|app|wsgi|asgi|manage)\.py$/;
 const ROUTE =
-  /(controller|routes?|router|resolver)\.[cm]?[jt]sx?$|(^|\/)app\/api\/.*route\.[jt]s$/;
+  /(controller|routes?|router|resolver)\.[cm]?[jt]sx?$|(^|\/)app\/api\/.*route\.[jt]s$|(^|\/)(views|urls|routes?|routers?|endpoints|api)\.py$|(^|\/)(routes|routers|endpoints|views)\/[^/]+\.py$/;
 const PAGE =
   /(^|\/)app\/(.*\/)?page\.[jt]sx?$|(^|\/)pages\/(?!api\/).+\.[jt]sx?$/;
 
@@ -232,11 +233,13 @@ export function buildRepoMap(input: {
         ? '*.e2e-spec.* (end to end)'
         : /(^|\/)__tests__\//.test(t.path)
           ? '__tests__/ folders'
-          : /\.spec\./.test(t.path)
-            ? '*.spec.* next to code'
-            : /\.test\./.test(t.path)
-              ? '*.test.* next to code'
-              : 'test/ folders';
+          : /(^|\/)(test_[^/]+|[^/]+_test|conftest)\.py$/.test(t.path)
+            ? 'pytest files (test_*.py)'
+            : /\.spec\./.test(t.path)
+              ? '*.spec.* next to code'
+              : /\.test\./.test(t.path)
+                ? '*.test.* next to code'
+                : 'test/ folders';
       patterns.set(kind, (patterns.get(kind) ?? 0) + 1);
     }
     out.push(
@@ -262,6 +265,12 @@ export function buildRepoMap(input: {
     stack.push('Next.js pages router');
   if (count(/\.tsx$/) || count(/\.jsx$/)) stack.push('React (.tsx/.jsx)');
   if (files.some((f) => /(^|\/)prisma\//.test(f.path))) stack.push('Prisma');
+  const python = count(/\.py$/);
+  if (python) {
+    if (count(/(^|\/)manage\.py$/)) stack.push('Django');
+    if (count(/(^|\/)alembic\//)) stack.push('Alembic migrations');
+    stack.push(`Python (${fileCount(python)})`);
+  }
   if (count(/(^|\/)routes?\//)) stack.push('route folders');
   if (stack.length) out.push(`## Stack spotted: ${stack.join(', ')}`);
 

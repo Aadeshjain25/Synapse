@@ -1,4 +1,9 @@
-import { formatCommands, packageRoots, workflowRuns } from './commands';
+import {
+  formatCommands,
+  packageRoots,
+  pythonCommands,
+  workflowRuns,
+} from './commands';
 
 describe('repo commands', () => {
   it('finds monorepo package roots from scanned paths', () => {
@@ -74,5 +79,27 @@ describe('repo commands', () => {
       [],
     ).join('\n');
     expect(text).toContain('test `cd server && npm run test`');
+  });
+});
+
+describe('pythonCommands', () => {
+  it('runs pytest from the folder that holds the tests', () => {
+    expect(
+      pythonCommands(['backend/tests/test_a.py', 'backend/app/a.py']),
+    ).toEqual(['- backend (Python): test `cd backend && python -m pytest`']);
+    expect(pythonCommands(['tests/test_a.py', 'pkg/b_test.py'])).toEqual([
+      '- root (Python): test `python -m pytest`',
+    ]);
+    expect(pythonCommands(['app/main.py'])).toEqual([]);
+  });
+
+  it('shows Python commands even without a package.json', () => {
+    expect(formatCommands([], [], pythonCommands(['tests/test_a.py']))).toEqual(
+      [
+        '',
+        '## Commands (from package.json, the repo layout and CI; CI is what must pass)',
+        '- root (Python): test `python -m pytest`',
+      ],
+    );
   });
 });

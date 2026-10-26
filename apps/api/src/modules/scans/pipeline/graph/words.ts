@@ -61,3 +61,22 @@ export function textWords(
   }
   return out.join(' ');
 }
+
+/** The same words, from texts already pulled out of the code (any language). */
+export function wordsOf(texts: Iterable<string>): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  let size = 0;
+  for (const text of texts) {
+    for (const raw of text.split(/[^A-Za-z0-9_]+/)) {
+      if (!WORD.test(raw)) continue;
+      const word = raw.toLowerCase();
+      if (seen.has(word)) continue;
+      if (size + word.length + 1 > MAX_CHARS) return out.join(' ');
+      seen.add(word);
+      out.push(word);
+      size += word.length + 1;
+    }
+  }
+  return out.join(' ');
+}
