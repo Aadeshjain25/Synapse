@@ -24,6 +24,10 @@ export interface GithubRepo {
   description: string | null;
   html_url: string;
   archived: boolean;
+  /** Size in KB (public repo pages refuse very large repositories). */
+  size?: number;
+  stargazers_count?: number;
+  language?: string | null;
 }
 
 export interface GithubUser {

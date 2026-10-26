@@ -14,7 +14,11 @@ import {
 
 import { PrismaService } from '../../core/database/prisma.service';
 import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
-import { GithubApiError, GithubApiService } from '../github/github-api.service';
+import {
+  GithubApiError,
+  GithubApiService,
+  PUBLIC_INSTALLATION_ID,
+} from '../github/github-api.service';
 import {
   extractDecisions,
   type DecisionDraft,
@@ -47,6 +51,18 @@ export const HISTORY_LIMITS = {
   /** Paths kept per commit (huge commits say little about any one file). */
   pathsPerCommit: 100,
 };
+
+/**
+ * Public repo pages (no signup) share one GitHub token across every visitor:
+ * read less history per repository so the token's hourly budget lasts.
+ */
+export const PUBLIC_HISTORY = { maxPulls: 60, maxCommits: 100 };
+const historyLimits = (repo: {
+  installation: { installationId: string } | null;
+}) =>
+  repo.installation?.installationId === PUBLIC_INSTALLATION_ID
+    ? { ...HISTORY_LIMITS, ...PUBLIC_HISTORY }
+    : HISTORY_LIMITS;
 
 type RepoWithInstallation = Repository & {
   installation: GithubInstallation | null;
@@ -138,13 +154,10 @@ export class HistorySyncService implements OnApplicationBootstrap {
         ? repo.historySyncedAt.getTime() - 60_000
         : null;
     const result: SyncResult = { pulls: 0, decisions: 0 };
+    const limits = historyLimits(repo);
 
     try {
-      outer: for (
-        let page = 1;
-        result.pulls < HISTORY_LIMITS.maxPulls;
-        page++
-      ) {
+      outer: for (let page = 1; result.pulls < limits.maxPulls; page++) {
         const pulls = await this.get<GhPull[]>(
           installationId,
           `${base(repo)}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`,
@@ -157,7 +170,7 @@ export class HistorySyncService implements OnApplicationBootstrap {
             installationId,
             pull,
           );
-          if (++result.pulls >= HISTORY_LIMITS.maxPulls) break outer;
+          if (++result.pulls >= limits.maxPulls) break outer;
         }
         if (pulls.length < 100) break;
       }
@@ -191,7 +204,7 @@ export class HistorySyncService implements OnApplicationBootstrap {
     installationId: string,
   ): Promise<number> {
     const listed: GhCommit[] = [];
-    const pages = Math.ceil(HISTORY_LIMITS.maxCommits / 100);
+    const pages = Math.ceil(historyLimits(repo).maxCommits / 100);
     for (let page = 1; page <= pages; page++) {
       const batch = await this.get<GhCommit[]>(
         installationId,

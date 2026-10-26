@@ -22,5 +22,6 @@ import { McpToolsService } from './mcp-tools.service';
   ],
   controllers: [ApiTokensController, McpController],
   providers: [ApiTokensService, CommitHistoryService, McpToolsService],
+  exports: [McpToolsService],
 })
 export class McpModule {}

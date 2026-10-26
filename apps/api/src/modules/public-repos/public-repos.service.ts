@@ -1,0 +1,284 @@
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  InstallationStatus,
+  Plan,
+  RepositoryStatus,
+  RepositoryVisibility,
+  ScanStatus,
+  ScanTrigger,
+  type Repository,
+  type Scan,
+} from '@prisma/client';
+
+import { PrismaService } from '../../core/database/prisma.service';
+import {
+  GithubApiService,
+  PUBLIC_INSTALLATION_ID,
+} from '../github/github-api.service';
+import { McpToolsService, ToolInputError } from '../mcp/mcp-tools.service';
+import { ScansService } from '../scans/scans.service';
+
+/** The workspace that owns every public repo page's repository and scans. */
+export const PUBLIC_WORKSPACE_SLUG = 'public-repos';
+/** A public repo is rescanned when someone opens it after this long. */
+export const PUBLIC_RESCAN_AFTER_MS = 24 * 60 * 60_000;
+/** GitHub reports size in KB; skip repositories bigger than this outright. */
+const MAX_REPO_KB = 150 * 1024;
+/** New public repositories scanned per day, across all visitors. */
+export const NEW_REPOS_PER_DAY = 100;
+
+const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
+
+export interface PublicRepoState {
+  owner: string;
+  name: string;
+  fullName: string;
+  description: string | null;
+  htmlUrl: string | null;
+  /** queued/running while the first scan runs; ready once one succeeded. */
+  status: 'queued' | 'running' | 'ready' | 'failed';
+  error: string | null;
+  scannedAt: string | null;
+  commitSha: string | null;
+}
+
+/**
+ * Public repo pages: anyone can open asksynapse.in/github/owner/name, no
+ * account needed. Repositories live in one system workspace and are scanned
+ * through GITHUB_PUBLIC_TOKEN (see PUBLIC_INSTALLATION_ID), so the regular
+ * scan pipeline, history sync and tools work unchanged. Every visitor shares
+ * the same scan; it's refreshed at most once a day.
+ */
+@Injectable()
+export class PublicReposService {
+  private readonly logger = new Logger(PublicReposService.name);
+  private workspace: { id: string; installationId: string } | null = null;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly github: GithubApiService,
+    private readonly scans: ScansService,
+    private readonly tools: McpToolsService,
+  ) {}
+
+  /** Open (and scan if needed) a public repository by its GitHub name. */
+  async open(owner: string, name: string): Promise<PublicRepoState> {
+    this.assertName(owner, name);
+    const { id: workspaceId, installationId } = await this.publicWorkspace();
+    let repo = await this.find(workspaceId, owner, name);
+
+    if (!repo) {
+      const gh = await this.github.getPublicRepo(owner, name);
+      if (!gh) {
+        throw new NotFoundException(
+          `${owner}/${name} isn't a public GitHub repository.`,
+        );
+      }
+      if ((gh.size ?? 0) > MAX_REPO_KB) {
+        throw new BadRequestException(
+          `${gh.full_name} is too big for a free public scan. Sign up to scan bigger repositories.`,
+        );
+      }
+      const today = await this.prisma.repository.count({
+        where: {
+          workspaceId,
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) },
+        },
+      });
+      if (today >= NEW_REPOS_PER_DAY) {
+        throw new HttpException(
+          'Lots of people are scanning right now. Try this repository again in a little while.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      repo = await this.prisma.repository.upsert({
+        where: {
+          workspaceId_githubRepoId: {
+            workspaceId,
+            githubRepoId: String(gh.id),
+          },
+        },
+        update: {
+          owner: gh.owner.login,
+          name: gh.name,
+          fullName: gh.full_name,
+          status: RepositoryStatus.ACTIVE,
+        },
+        create: {
+          workspaceId,
+          installationId,
+          githubRepoId: String(gh.id),
+          owner: gh.owner.login,
+          name: gh.name,
+          fullName: gh.full_name,
+          description: gh.description,
+          defaultBranch: gh.default_branch,
+          visibility: RepositoryVisibility.PUBLIC,
+          htmlUrl: gh.html_url,
+          // Never comment on someone else's pull requests.
+          prBotEnabled: false,
+        },
+      });
+      this.logger.log(`public repo opened: ${repo.fullName}`);
+    }
+
+    const latest = await this.latestScan(repo.id);
+    const stale =
+      !latest ||
+      (latest.status === ScanStatus.SUCCEEDED &&
+        Date.now() - (latest.finishedAt?.getTime() ?? 0) >
+          PUBLIC_RESCAN_AFTER_MS) ||
+      latest.status === ScanStatus.FAILED;
+    if (stale) await this.scans.request(repo.id, ScanTrigger.MANUAL);
+    return this.state(repo);
+  }
+
+  /** Scan status of a repository someone already opened. */
+  async status(owner: string, name: string): Promise<PublicRepoState> {
+    return this.state(await this.repo(owner, name));
+  }
+
+  /**
+   * A Synapse tool's answer about a public repository: the same deterministic
+   * engine as the MCP server (repo_map, plan_change, find_existing, why,
+   * read_code, blast_radius). No AI model runs, so nothing costs per question.
+   */
+  async tool(
+    owner: string,
+    name: string,
+    tool: PublicTool,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const repo = await this.repo(owner, name);
+    try {
+      return await this.tools.call(repo.workspaceId, tool, {
+        ...args,
+        repository: repo.fullName,
+      });
+    } catch (error) {
+      if (error instanceof ToolInputError)
+        throw new BadRequestException(error.message);
+      throw error;
+    }
+  }
+
+  /** The repository and its workspace, for the explore endpoints. */
+  async repo(owner: string, name: string): Promise<Repository> {
+    this.assertName(owner, name);
+    const { id } = await this.publicWorkspace();
+    const repo = await this.find(id, owner, name);
+    if (!repo) {
+      throw new NotFoundException(
+        `Open ${owner}/${name} first: nobody has scanned it yet.`,
+      );
+    }
+    return repo;
+  }
+
+  private assertName(owner: string, name: string): void {
+    if (!NAME.test(owner) || !NAME.test(name) || /^\.+$/.test(name)) {
+      throw new BadRequestException('Use a GitHub repository like owner/name.');
+    }
+  }
+
+  private find(
+    workspaceId: string,
+    owner: string,
+    name: string,
+  ): Promise<Repository | null> {
+    return this.prisma.repository.findFirst({
+      where: {
+        workspaceId,
+        fullName: { equals: `${owner}/${name}`, mode: 'insensitive' },
+        status: RepositoryStatus.ACTIVE,
+      },
+    });
+  }
+
+  private latestScan(repositoryId: string): Promise<Scan | null> {
+    return this.prisma.scan.findFirst({
+      where: { repositoryId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  private async state(repo: Repository): Promise<PublicRepoState> {
+    const latest = await this.latestScan(repo.id);
+    const ready = await this.prisma.scan.findFirst({
+      where: { repositoryId: repo.id, status: ScanStatus.SUCCEEDED },
+      orderBy: { finishedAt: 'desc' },
+    });
+    const status: PublicRepoState['status'] = ready
+      ? 'ready'
+      : latest?.status === ScanStatus.RUNNING
+        ? 'running'
+        : latest?.status === ScanStatus.FAILED
+          ? 'failed'
+          : 'queued';
+    return {
+      owner: repo.owner,
+      name: repo.name,
+      fullName: repo.fullName,
+      description: repo.description,
+      htmlUrl: repo.htmlUrl,
+      status,
+      error: status === 'failed' ? (latest?.error ?? 'The scan failed.') : null,
+      scannedAt: ready?.finishedAt?.toISOString() ?? null,
+      commitSha: ready?.commitSha ?? null,
+    };
+  }
+
+  /** The system workspace and its stand-in installation, created once. */
+  private async publicWorkspace(): Promise<{
+    id: string;
+    installationId: string;
+  }> {
+    if (this.workspace) return this.workspace;
+    if (!this.github.publicEnabled) {
+      throw new ServiceUnavailableException(
+        'Public repository pages are not enabled on this server.',
+      );
+    }
+    const workspace = await this.prisma.workspace.upsert({
+      where: { slug: PUBLIC_WORKSPACE_SLUG },
+      update: {},
+      create: {
+        slug: PUBLIC_WORKSPACE_SLUG,
+        name: 'Public repositories',
+        plan: Plan.GROWTH,
+        trialEndsAt: null,
+      },
+    });
+    const installation = await this.prisma.githubInstallation.upsert({
+      where: { installationId: PUBLIC_INSTALLATION_ID },
+      update: { status: InstallationStatus.ACTIVE },
+      create: {
+        workspaceId: workspace.id,
+        installationId: PUBLIC_INSTALLATION_ID,
+        accountLogin: 'public',
+        accountType: 'Public',
+      },
+    });
+    this.workspace = { id: workspace.id, installationId: installation.id };
+    return this.workspace;
+  }
+}
+
+export const PUBLIC_TOOLS = [
+  'repo_map',
+  'plan_change',
+  'find_existing',
+  'why',
+  'read_code',
+  'blast_radius',
+  'tests_for',
+] as const;
+export type PublicTool = (typeof PUBLIC_TOOLS)[number];

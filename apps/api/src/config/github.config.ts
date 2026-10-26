@@ -12,6 +12,11 @@ export interface GithubConfig {
   webhookSecret: string;
   /** Public base URL of this API — used to build OAuth redirect URLs. */
   apiUrl: string;
+  /**
+   * Read-only token for public repositories (GITHUB_PUBLIC_TOKEN), used by the
+   * no-signup public repo pages. Empty = public scanning is off.
+   */
+  publicToken: string;
 }
 
 function loadPrivateKey(): string {
@@ -41,6 +46,7 @@ export default (): { github: GithubConfig } => {
     webhookSecret: process.env.GITHUB_WEBHOOK_SECRET ?? '',
     apiUrl:
       process.env.API_URL ?? `http://localhost:${process.env.PORT ?? '4000'}`,
+    publicToken: process.env.GITHUB_PUBLIC_TOKEN?.trim() ?? '',
   };
   const enabled = [
     github.appId,

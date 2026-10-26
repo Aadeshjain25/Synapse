@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { generateKeyPairSync } from 'node:crypto';
 
 import type { GithubConfig } from '../../config/github.config';
-import { GithubApiService } from './github-api.service';
+import { GithubApiService, PUBLIC_INSTALLATION_ID } from './github-api.service';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -22,6 +22,7 @@ const make = (overrides: Partial<GithubConfig> = {}) => {
     privateKey,
     webhookSecret: 'whsec-at-least-20-characters',
     apiUrl: 'http://localhost:4000',
+    publicToken: '',
     ...overrides,
   };
   return new GithubApiService(new JwtService(), {
@@ -69,6 +70,36 @@ describe('GithubApiService', () => {
     await expect(service.getInstallationToken('42')).resolves.toBe('ghs_abc');
     await expect(service.getInstallationToken('42')).resolves.toBe('ghs_abc');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the public-repo token for the public stand-in installation', async () => {
+    const off = make();
+    expect(off.publicEnabled).toBe(false);
+    await expect(
+      off.getInstallationToken(PUBLIC_INSTALLATION_ID),
+    ).rejects.toMatchObject({ status: 503 });
+
+    const on = make({ publicToken: 'github_pat_public' });
+    await expect(on.getInstallationToken(PUBLIC_INSTALLATION_ID)).resolves.toBe(
+      'github_pat_public',
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads public repositories and hides private or missing ones', async () => {
+    const service = make({ publicToken: 'github_pat_public' });
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ id: 1, full_name: 'pallets/flask', private: false }),
+    );
+    await expect(
+      service.getPublicRepo('pallets', 'flask'),
+    ).resolves.toMatchObject({ full_name: 'pallets/flask' });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 2, private: true }));
+    await expect(service.getPublicRepo('acme', 'secret')).resolves.toBeNull();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ message: 'Not Found' }, 404),
+    );
+    await expect(service.getPublicRepo('acme', 'gone')).resolves.toBeNull();
   });
 
   it('paginates installation repositories', async () => {
