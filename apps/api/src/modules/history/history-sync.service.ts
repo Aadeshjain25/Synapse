@@ -218,6 +218,7 @@ export class HistorySyncService implements OnApplicationBootstrap {
       if (known.has(c.sha)) break;
       if ((c.parents?.length ?? 1) <= 1) fresh.push(c);
     }
+    const withPaths: { commit: GhCommit; paths: string[] }[] = [];
     for (let i = 0; i < fresh.length; i += HISTORY_LIMITS.commitConcurrency) {
       const details = await Promise.all(
         fresh
@@ -234,8 +235,13 @@ export class HistorySyncService implements OnApplicationBootstrap {
         const paths = (detail?.files ?? [])
           .map((f) => f.filename)
           .slice(0, HISTORY_LIMITS.pathsPerCommit);
-        if (!paths.length) continue;
-        await this.prisma.commitRef.upsert({
+        if (paths.length) withPaths.push({ commit: c, paths });
+      }
+    }
+    // One batch instead of a database round trip per commit.
+    await this.prisma.$transaction(
+      withPaths.map(({ commit: c, paths }) =>
+        this.prisma.commitRef.upsert({
           where: { repositoryId_sha: { repositoryId: repo.id, sha: c.sha } },
           update: { paths },
           create: {
@@ -247,9 +253,9 @@ export class HistorySyncService implements OnApplicationBootstrap {
             committedAt: new Date(c.commit.author?.date ?? Date.now()),
             paths,
           },
-        });
-      }
-    }
+        }),
+      ),
+    );
     return fresh.length;
   }
 

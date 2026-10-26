@@ -6,10 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2, MailCheck } from "lucide-react";
 
-import { Logo } from "@/components/brand/logo";
+import { CardShell } from "@/components/app/card-shell";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { CardDescription, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ME_QUERY_KEY, useMe } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
@@ -52,17 +52,6 @@ function failureFor(error: unknown): Failure {
     title: "Something went wrong",
     detail: "We couldn't accept the invitation. Please try again.",
   };
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-8 px-6 py-12">
-      <Link href="/">
-        <Logo />
-      </Link>
-      <Card className="w-full max-w-md gap-5 p-8">{children}</Card>
-    </div>
-  );
 }
 
 export function InviteView() {
@@ -108,29 +97,29 @@ export function InviteView() {
 
   if (!token) {
     return (
-      <Shell>
+      <CardShell>
         <CardTitle>Invitation link missing</CardTitle>
         <CardDescription>
           Open the full link from your invitation, or ask a teammate for a new
           one.
         </CardDescription>
-      </Shell>
+      </CardShell>
     );
   }
 
   if (isPending) {
     return (
-      <Shell>
+      <CardShell>
         <Skeleton className="h-6 w-2/3" />
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-10 w-full" />
-      </Shell>
+      </CardShell>
     );
   }
 
   if (!me) {
     return (
-      <Shell>
+      <CardShell>
         <span className="flex size-10 items-center justify-center rounded-lg bg-brand/15 text-brand">
           <MailCheck className="size-5" aria-hidden />
         </span>
@@ -153,12 +142,12 @@ export function InviteView() {
             </Link>
           </Button>
         </div>
-      </Shell>
+      </CardShell>
     );
   }
 
   return (
-    <Shell>
+    <CardShell>
       <span className="flex size-10 items-center justify-center rounded-lg bg-brand/15 text-brand">
         <MailCheck className="size-5" aria-hidden />
       </span>
@@ -194,6 +183,6 @@ export function InviteView() {
           <Link href="/workspaces">Go to my workspaces</Link>
         </Button>
       </div>
-    </Shell>
+    </CardShell>
   );
 }

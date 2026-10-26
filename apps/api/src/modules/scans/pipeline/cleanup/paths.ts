@@ -34,7 +34,11 @@ export function isConventionalEntry(path: string): boolean {
   return (
     NEXT_SPECIAL.test(path) ||
     /(^|\/)pages\//.test(path) ||
-    /(^|\/)(middleware|instrumentation)\.[cm]?[jt]s$/.test(path) ||
+    /(^|\/)(middleware|proxy|instrumentation|instrumentation-client)\.[cm]?[jt]s$/.test(
+      path,
+    ) ||
+    // Static files served as-is (downloads, scripts users fetch).
+    /(^|\/)public\//.test(path) ||
     /(^|\/)(scripts|bin|seeds?)\//.test(path) ||
     /(^|\/)prisma\/seed\.[cm]?[jt]s$/.test(path) ||
     /(^|\/)(main|server)\.[cm]?[jt]sx?$/.test(path) ||
@@ -44,6 +48,11 @@ export function isConventionalEntry(path: string): boolean {
     ) ||
     /(^|\/)(migrations|alembic)\//.test(path)
   );
+}
+
+/** Next.js route files: mostly markup, so similar shapes aren't shared logic. */
+export function isRouteFile(path: string): boolean {
+  return NEXT_SPECIAL.test(path);
 }
 
 /** Methods frameworks call for you (NestJS, React classes, Angular, Express…). */

@@ -1,4 +1,9 @@
-import { isConfigPath, isConventionalEntry, isTestPath } from './paths';
+import {
+  isConfigPath,
+  isConventionalEntry,
+  isRouteFile,
+  isTestPath,
+} from './paths';
 
 describe('paths: Python', () => {
   it('knows pytest files', () => {
@@ -17,5 +22,21 @@ describe('paths: Python', () => {
     expect(isConventionalEntry('app/services.py')).toBe(false);
     expect(isConfigPath('setup.py')).toBe(true);
     expect(isConfigPath('docs/conf.py')).toBe(true);
+  });
+});
+
+describe('paths: framework-loaded files', () => {
+  it('knows files nothing imports but the framework or the browser loads', () => {
+    expect(isConventionalEntry('apps/web/instrumentation-client.ts')).toBe(
+      true,
+    );
+    expect(isConventionalEntry('apps/web/proxy.ts')).toBe(true);
+    expect(isConventionalEntry('apps/web/public/synapse-hook.mjs')).toBe(true);
+    expect(isConventionalEntry('apps/web/lib/publicity.ts')).toBe(false);
+  });
+
+  it('knows Next.js route files', () => {
+    expect(isRouteFile('apps/web/app/terms/page.tsx')).toBe(true);
+    expect(isRouteFile('apps/web/components/legal.tsx')).toBe(false);
   });
 });
