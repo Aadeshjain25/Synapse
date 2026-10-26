@@ -111,6 +111,15 @@ function findDeadCode(
       polymorphic.add(edge.toSymbolId);
     }
   }
+  // Python is duck-typed: a call to `source.fetch()` through a Protocol or
+  // base type may reach any class's `fetch`, so a called method name counts
+  // as used for every Python class that has it.
+  const calledPythonMethods = new Set<string>();
+  for (const edge of graph.edges) {
+    const to = symbolById.get(edge.toSymbolId);
+    if (to?.kind === CodeSymbolKind.METHOD && to.filePath.endsWith('.py'))
+      calledPythonMethods.add(to.name);
+  }
   const classes = new Map<string, GraphSymbol>();
   for (const symbol of graph.symbols) {
     if (symbol.kind === CodeSymbolKind.CLASS)
@@ -181,6 +190,9 @@ function findDeadCode(
     if (ignoredFile(symbol.fileId) || unimportedFiles.has(symbol.fileId))
       continue;
     if (symbol.decorators.length) continue; // framework-managed (NestJS, Angular, TypeORM…)
+    // Python calls __dunder__ functions itself (module __getattr__, __init__…).
+    if (symbol.filePath.endsWith('.py') && /^__\w+__$/.test(symbol.name))
+      continue;
     const prod = prodUse.get(symbol.id) ?? 0;
     if (prod > 0) continue;
     const tests = testUse.get(symbol.id) ?? 0;
@@ -215,6 +227,11 @@ function findDeadCode(
       if (/^__\w+__$/.test(symbol.name) || symbol.decorators.length) continue;
       if (owner?.decorators.length) continue; // e.g. controller handlers called by the framework
       if (owner && polymorphic.has(owner.id)) continue;
+      if (
+        symbol.filePath.endsWith('.py') &&
+        calledPythonMethods.has(symbol.name)
+      )
+        continue;
       if (symbol.isPrivate) {
         findings.push({
           ...base,

@@ -196,7 +196,8 @@ export function buildGraph(
           .find((s) => s?.isDefault);
         if (aliased) result = { symbol: aliased };
         else if (def) result = { symbol: def.id };
-      } else if (symbol?.exported) {
+      } else if (symbol?.exported || (symbol && path.endsWith('.py'))) {
+        // Python can import any module-level name, _private ones included.
         result = { symbol: symbol.id };
       }
       if (!result) {

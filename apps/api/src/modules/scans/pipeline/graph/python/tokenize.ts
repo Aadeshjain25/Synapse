@@ -168,6 +168,18 @@ export function tokenizePython(source: string): PyTokens {
       if (!closed) hadErrors = true;
       const body = text.slice(prefixEnd + delimiter.length, j);
       push({ type: 'string', value: body, line: startLine });
+      // f-strings: the code inside {…} is code (calls, names), so add it.
+      if (/[fF]/.test(text.slice(i, prefixEnd))) {
+        for (const { expr, offset } of fStringExpressions(body)) {
+          const exprLine =
+            startLine + (body.slice(0, offset).match(/\n/g)?.length ?? 0);
+          const inner = tokenizePython(expr);
+          push({ type: 'op', value: '(', line: exprLine });
+          for (const l of inner.lines)
+            for (const t of l.tokens) push({ ...t, line: exprLine });
+          push({ type: 'op', value: ')', line: exprLine });
+        }
+      }
       i = closed ? j + delimiter.length : j;
       continue;
     }
@@ -201,4 +213,45 @@ export function tokenizePython(source: string): PyTokens {
   if (depth > 0) hadErrors = true;
   finish();
   return { lines, comments, hadErrors };
+}
+
+/** The expressions inside an f-string's {…} (not {{ escapes or format specs). */
+function fStringExpressions(body: string): { expr: string; offset: number }[] {
+  const out: { expr: string; offset: number }[] = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '{') continue;
+    if (body[i + 1] === '{') {
+      i++;
+      continue;
+    }
+    let depth = 0;
+    let quote: string | null = null;
+    let end = -1;
+    let cut = -1;
+    for (let j = i + 1; j < body.length; j++) {
+      const c = body[j];
+      if (quote) {
+        if (c === quote) quote = null;
+        continue;
+      }
+      if (c === '"' || c === "'") quote = c;
+      else if ('([{'.includes(c)) depth++;
+      else if (')]'.includes(c)) depth--;
+      else if (c === '}') {
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+        depth--;
+      } else if (depth === 0 && cut === -1) {
+        // Format spec (`:.2f`) or conversion (`!r`) ends the expression.
+        if (c === ':' && body[j + 1] !== '=') cut = j;
+        if (c === '!' && body[j + 1] !== '=') cut = j;
+      }
+    }
+    if (end === -1) break;
+    out.push({ expr: body.slice(i + 1, cut === -1 ? end : cut), offset: i });
+    i = end;
+  }
+  return out;
 }
