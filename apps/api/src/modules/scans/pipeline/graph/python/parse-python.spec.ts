@@ -349,3 +349,62 @@ describe('buildGraph with Python', () => {
     ]);
   });
 });
+
+describe('parsePython: uses that are easy to miss', () => {
+  const uses = (code: string) =>
+    parsePython('m.py', code)
+      .references.filter((r) => r.target.type === 'name')
+      .map((r) => (r.target as { name: string }).name);
+
+  it('reads calls inside f-strings, skipping format specs', () => {
+    expect(
+      uses('def f(a):\n    return f"{_fmt(a):.2f} {b!r} {{x}}"\n'),
+    ).toEqual(expect.arrayContaining(['_fmt', 'b']));
+    expect(uses('def f():\n    return f"{{x}}"\n')).not.toContain('x');
+  });
+
+  it('counts `obj.method()` as a use of obj', () => {
+    expect(uses('_ws = 1\ndef f(q):\n    return _ws.sub(" ", q)\n')).toContain(
+      '_ws',
+    );
+  });
+
+  it('counts types in annotated assignments', () => {
+    expect(uses('class Q:\n    hazard: HazardName = "heat"\n')).toContain(
+      'HazardName',
+    );
+    expect(uses('g: Proxy = make()\n')).toEqual(
+      expect.arrayContaining(['Proxy', 'make']),
+    );
+  });
+
+  it("doesn't take generic arguments for base classes", () => {
+    const a = parsePython('m.py', 'class P(Mixin[Flask], Flask): ...\n');
+    expect(
+      a.references
+        .filter((r) => r.kind === SymbolEdgeKind.EXTENDS)
+        .map((r) => r.target),
+    ).toEqual([
+      { type: 'name', name: 'Mixin' },
+      { type: 'name', name: 'Flask' },
+    ]);
+  });
+
+  it('lets other modules import _private names', () => {
+    const sources: Record<string, string> = {
+      'pkg/helpers.py': 'class _Errors:\n    pass\n',
+      'pkg/app.py':
+        'from .helpers import _Errors\n\ndef run():\n    return _Errors()\n',
+    };
+    const graph = buildGraph(
+      Object.entries(sources).map(([path, text], i) => ({
+        id: `f${i}`,
+        path,
+        analysis: parseFile(path, text),
+      })),
+      new ImportResolver(new Set(Object.keys(sources)), new Map()),
+    );
+    const errors = graph.symbols.find((s) => s.name === '_Errors');
+    expect(graph.edges.some((e) => e.toSymbolId === errors?.id)).toBe(true);
+  });
+});

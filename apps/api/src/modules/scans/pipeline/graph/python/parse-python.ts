@@ -282,8 +282,9 @@ export function parsePython(path: string, content: string): FileAnalysis {
       const t = tokens[i];
       if (!isName(t) || isOp(tokens[i - 1], '.')) continue;
       if (KEYWORDS.has(t.value)) continue;
-      // Keyword argument or assignment target: `f(x=1)`, `x = …`.
-      if (isOp(tokens[i + 1], '=') && !isOp(tokens[i + 1], '==')) continue;
+      // Keyword argument or assignment target: `f(x=1)`, `x = …` (but not
+      // the type in `x: Hazard = …`).
+      if (isOp(tokens[i + 1], '=') && !isOp(tokens[i - 1], ':')) continue;
 
       // Dotted chain: a.b.c(…)
       const chain = [t.value];
@@ -293,7 +294,7 @@ export function parsePython(path: string, content: string): FileAnalysis {
         j += 2;
       }
       // Assigning to an attribute isn't a use: `self.total = 0`.
-      if (isOp(tokens[j + 1], '=')) {
+      if (chain.length > 1 && isOp(tokens[j + 1], '=')) {
         i = j;
         continue;
       }
@@ -321,6 +322,14 @@ export function parsePython(path: string, content: string): FileAnalysis {
           );
         }
       } else if (chain.length >= 2) {
+        // Using `pattern.sub()` or `log.info()` uses `pattern` / `log` too.
+        if (!BUILTINS.has(t.value))
+          reference(
+            from,
+            { type: 'name', name: t.value },
+            SymbolEdgeKind.REFERENCES,
+            t.line,
+          );
         const typeName = typed?.get(t.value);
         reference(
           from,
@@ -533,7 +542,8 @@ export function parsePython(path: string, content: string): FileAnalysis {
             flush();
             continue;
           }
-          part.push(t);
+          // Generic arguments (Mixin[Flask]) aren't bases.
+          if (depth === 1) part.push(t);
         }
       }
       if (opensBlock) {
@@ -575,7 +585,8 @@ export function parsePython(path: string, content: string): FileAnalysis {
           line.start,
           line.end,
         );
-        scan(tokens.slice(2), symbol, undefined, false);
+        // From the ':' or '=' on, so an annotation's type counts as a use.
+        scan(tokens.slice(1), symbol, undefined, false);
         continue;
       }
     }

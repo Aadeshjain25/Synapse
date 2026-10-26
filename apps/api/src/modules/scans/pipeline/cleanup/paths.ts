@@ -43,7 +43,8 @@ export function isConventionalEntry(path: string): boolean {
     /(^|\/)prisma\/seed\.[cm]?[jt]s$/.test(path) ||
     /(^|\/)(main|server)\.[cm]?[jt]sx?$/.test(path) ||
     // Python entry points, Django conventions, Alembic/Django migrations.
-    /(^|\/)(__main__|main|app|wsgi|asgi|manage|settings|urls|admin|apps|celery|tasks)\.py$/.test(
+    // A package's __init__.py is its public API (what `import pkg` exposes).
+    /(^|\/)(__init__|__main__|main|app|wsgi|asgi|manage|settings|urls|admin|apps|celery|tasks)\.py$/.test(
       path,
     ) ||
     /(^|\/)(migrations|alembic)\//.test(path)
