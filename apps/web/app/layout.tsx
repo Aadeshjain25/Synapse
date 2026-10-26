@@ -33,19 +33,32 @@ const instrumentSerif = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
-  title: { default: `Synapse — ${SITE.tagline}`, template: "%s · Synapse" },
-  description: SITE.description,
+  title: { default: SITE.seoTitle, template: "%s · Synapse" },
+  description: SITE.seoDescription,
   applicationName: SITE.name,
+  keywords: [
+    "Synapse",
+    "Synapse MCP",
+    "Ask Synapse",
+    "codebase memory",
+    "Claude Code",
+    "Cursor",
+    "MCP server",
+    "reduce Claude Code tokens",
+    "Claude Code usage limit",
+    "AI coding agent context",
+  ],
+  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: SITE.name,
-    title: SITE.tagline,
-    description: SITE.description,
+    title: SITE.seoTitle,
+    description: SITE.seoDescription,
   },
   twitter: {
     card: "summary_large_image",
-    title: SITE.tagline,
-    description: SITE.description,
+    title: SITE.seoTitle,
+    description: SITE.seoDescription,
   },
 };
 

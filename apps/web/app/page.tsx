@@ -7,10 +7,12 @@ import { QuestionMarquee } from "@/components/landing/marquee";
 import { Security } from "@/components/landing/security";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
+import { StructuredData } from "@/components/landing/structured-data";
 
 export default function LandingPage() {
   return (
     <>
+      <StructuredData />
       <SiteHeader />
       <main>
         <Hero />
