@@ -1813,6 +1813,28 @@ export class McpToolsService {
           ref: null,
           changed: [],
         };
+      } else if (against === 'head' && diff.status === 'behind') {
+        // The agent's HEAD is older than the scan: it hasn't pulled.
+        value = {
+          freshness: {
+            kind: 'head-behind',
+            commits: diff.behindBy,
+            changed: diff.files,
+          },
+          ref: target,
+          changed: diff.files,
+        };
+      } else if (against === 'head' && diff.status === 'diverged') {
+        value = {
+          freshness: {
+            kind: 'diverged',
+            ahead: diff.aheadBy,
+            behind: diff.behindBy,
+            changed: diff.files,
+          },
+          ref: target,
+          changed: diff.files,
+        };
       } else {
         let rescanQueued = false;
         if (against === 'branch') {

@@ -15,6 +15,14 @@ export type Freshness =
       changed: string[];
       rescanQueued: boolean;
     }
+  /**
+   * The agent's HEAD is older than the scan: teammates' commits landed on the
+   * scanned branch and the agent hasn't pulled. `changed` files are read at
+   * the agent's HEAD, but the map comes from the newer scan.
+   */
+  | { kind: 'head-behind'; commits: number; changed: string[] }
+  /** Both moved: the agent has commits the scan lacks and vice versa. */
+  | { kind: 'diverged'; ahead: number; behind: number; changed: string[] }
   /** The agent's commit isn't on GitHub (unpushed, or patches applied locally). */
   | { kind: 'unknown-head' }
   /** Couldn't check (no GitHub access right now). */
@@ -67,6 +75,31 @@ export function freshnessNote(input: {
             ? ''
             : 'No mapped files changed since, so line numbers above still hold.',
         f.rescanQueued ? 'A rescan is queued.' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    case 'head-behind':
+    case 'diverged': {
+      const listed = f.changed.slice(0, MAX_LISTED).join(', ');
+      const more =
+        f.changed.length > MAX_LISTED
+          ? ` (+${f.changed.length - MAX_LISTED} more)`
+          : '';
+      const behind = f.kind === 'head-behind' ? f.commits : f.behind;
+      const plural = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
+      const head =
+        f.kind === 'head-behind'
+          ? `⚠ Your HEAD is ${plural(behind)} behind ${input.branch} (${base}): teammates' changes you haven't pulled.`
+          : `⚠ Your HEAD and ${input.branch} have both moved (${base}): you have ${plural(f.ahead)} it doesn't, and it has ${plural(behind)} you haven't pulled.`;
+      return [
+        head,
+        f.changed.length
+          ? input.quoted === false
+            ? `Changed: ${listed}${more}.`
+            : `Changed: ${listed}${more}. Code quoted from those files above is read at your HEAD, but the map comes from ${input.branch}.`
+          : '',
+        `Ask the user before running \`git pull\` (it changes their files), then re-check line numbers in those files before editing.`,
       ]
         .filter(Boolean)
         .join(' ');
