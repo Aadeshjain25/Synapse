@@ -6,8 +6,9 @@ import { PrismaService } from '../../../core/database/prisma.service';
 import {
   GithubApiError,
   GithubApiService,
+  PUBLIC_INSTALLATION_ID,
 } from '../../github/github-api.service';
-import { DEFAULT_LIMITS, extractArchive } from './archive';
+import { DEFAULT_LIMITS, extractArchive, PUBLIC_LIMITS } from './archive';
 import { ScanError, type ScanContext, type ScanStep } from './scan-context';
 
 const BATCH = 1_000;
@@ -61,7 +62,9 @@ export class FetchRepositoryStep implements ScanStep {
     );
     const { files, skippedLarge, configs } = await extractArchive(
       stream,
-      DEFAULT_LIMITS,
+      installation.installationId === PUBLIC_INSTALLATION_ID
+        ? PUBLIC_LIMITS
+        : DEFAULT_LIMITS,
     );
 
     context.files = files.map((file) => ({ ...file, id: randomUUID() }));

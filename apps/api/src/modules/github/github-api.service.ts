@@ -17,6 +17,13 @@ import type {
 } from './github.types';
 
 const API = 'https://api.github.com';
+
+/**
+ * Stand-in installation for public repositories scanned without the GitHub
+ * App (public repo pages): its "installation token" is GITHUB_PUBLIC_TOKEN,
+ * so the scan, history and code readers work unchanged.
+ */
+export const PUBLIC_INSTALLATION_ID = 'public';
 const MAX_PAGES = 10; // 1 000 items — plenty for Phase 1
 
 export class GithubApiError extends Error {
@@ -85,8 +92,18 @@ export class GithubApiService {
     );
   }
 
+  /** Whether public repo pages can scan (a public-repo token is set). */
+  get publicEnabled(): boolean {
+    return !!this.config.publicToken;
+  }
+
   /** Installation access token, cached until 5 minutes before it expires. */
   async getInstallationToken(installationId: string): Promise<string> {
+    if (installationId === PUBLIC_INSTALLATION_ID) {
+      if (!this.config.publicToken)
+        throw new GithubApiError(503, 'Public repository scanning is off.');
+      return this.config.publicToken;
+    }
     const cached = this.installationTokens.get(installationId);
     if (cached && cached.expiresAt - Date.now() > 5 * 60_000)
       return cached.token;
@@ -101,6 +118,21 @@ export class GithubApiService {
       expiresAt: new Date(result.expires_at).getTime(),
     });
     return result.token;
+  }
+
+  /** A public repository's details, or null if it's missing or private. */
+  async getPublicRepo(owner: string, repo: string): Promise<GithubRepo | null> {
+    const token = await this.getInstallationToken(PUBLIC_INSTALLATION_ID);
+    try {
+      const result = await this.request<GithubRepo>(
+        `/repos/${enc(owner)}/${enc(repo)}`,
+        token,
+      );
+      return result.private ? null : result;
+    } catch (error) {
+      if (error instanceof GithubApiError && error.status === 404) return null;
+      throw error;
+    }
   }
 
   async listInstallationRepos(installationId: string): Promise<GithubRepo[]> {

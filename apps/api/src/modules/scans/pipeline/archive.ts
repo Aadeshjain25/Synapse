@@ -14,6 +14,8 @@ export interface ArchiveLimits {
   maxFileBytes: number;
   /** Max total bytes of source kept in memory. */
   maxTotalBytes: number;
+  /** What to tell the user when there are more than maxFiles files. */
+  tooManyFiles?: string;
 }
 
 /** Beta limits sized for a 512 MB free-tier instance. */
@@ -22,6 +24,16 @@ export const DEFAULT_LIMITS: ArchiveLimits = {
   maxFiles: 5_000,
   maxFileBytes: 512 * 1024,
   maxTotalBytes: 50 * 1024 * 1024,
+};
+
+/** No-signup public repo pages: smaller, so anyone's scan stays quick. */
+export const PUBLIC_LIMITS: ArchiveLimits = {
+  maxDownloadBytes: 60 * 1024 * 1024,
+  maxFiles: 3_000,
+  maxFileBytes: 512 * 1024,
+  maxTotalBytes: 25 * 1024 * 1024,
+  tooManyFiles:
+    'This repository has more than 3,000 source files, over the limit for free public scans. Sign up to scan bigger repositories.',
 };
 
 export interface ExtractedFile {
@@ -112,8 +124,9 @@ export function extractArchive(
           if (files.length >= limits.maxFiles) {
             fail(
               new ScanError(
-                `This repository has more than ${limits.maxFiles.toLocaleString('en')} source files, ` +
-                  'which is over the private-beta limit. Contact us to raise it.',
+                limits.tooManyFiles ??
+                  `This repository has more than ${limits.maxFiles.toLocaleString('en')} source files, ` +
+                    'which is over the private-beta limit. Contact us to raise it.',
               ),
             );
             return;

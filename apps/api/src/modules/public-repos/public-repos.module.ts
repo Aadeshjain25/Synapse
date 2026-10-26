@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+
+import { ExploreModule } from '../explore/explore.module';
+import { GithubApiModule } from '../github/github-api.module';
+import { McpModule } from '../mcp/mcp.module';
+import { ScansModule } from '../scans/scans.module';
+import { PublicReposController } from './public-repos.controller';
+import { PublicReposService } from './public-repos.service';
+
+@Module({
+  imports: [ExploreModule, GithubApiModule, McpModule, ScansModule],
+  controllers: [PublicReposController],
+  providers: [PublicReposService],
+})
+export class PublicReposModule {}

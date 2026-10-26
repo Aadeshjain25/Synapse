@@ -29,6 +29,7 @@ import { PlansModule } from './modules/plans/plans.module';
 import { PrBotModule } from './modules/pr-bot/pr-bot.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { ScansModule } from './modules/scans/scans.module';
+import { PublicReposModule } from './modules/public-repos/public-repos.module';
 import { WaitlistModule } from './modules/waitlist/waitlist.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 
@@ -70,6 +71,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     OAuthModule,
     OnboardingModule,
     HealthModule,
+    PublicReposModule,
     WaitlistModule,
   ],
   providers: [

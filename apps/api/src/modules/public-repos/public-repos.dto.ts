@@ -1,0 +1,56 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+
+export class PublicRepoStateDto {
+  @ApiProperty({ example: 'pallets' }) owner!: string;
+  @ApiProperty({ example: 'flask' }) name!: string;
+  @ApiProperty({ example: 'pallets/flask' }) fullName!: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  htmlUrl!: string | null;
+  @ApiProperty({ enum: ['queued', 'running', 'ready', 'failed'] })
+  status!: 'queued' | 'running' | 'ready' | 'failed';
+  @ApiPropertyOptional({ type: String, nullable: true }) error!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  scannedAt!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  commitSha!: string | null;
+}
+
+export class AnswerDto {
+  @ApiProperty({ description: 'The answer, as Markdown.' }) markdown!: string;
+}
+
+export class AskQueryDto {
+  @ApiProperty({ example: 'Where would I add rate limiting?' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  q!: string;
+}
+
+export class WhyQueryDto {
+  @ApiProperty({ example: 'src/flask/app.py' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  path!: string;
+
+  @ApiPropertyOptional({ example: 120 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  line?: number;
+}
