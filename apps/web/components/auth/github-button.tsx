@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Github, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,15 @@ export function GithubButton({
   label?: string;
 }) {
   const [pending, setPending] = useState(false);
+  // Coming back with the Back button restores this page from the browser's
+  // cache, spinner and all: reset it so the button works again.
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(false);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
   return (
     <Button
       asChild
