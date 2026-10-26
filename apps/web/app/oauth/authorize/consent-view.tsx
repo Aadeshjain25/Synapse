@@ -12,10 +12,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { Logo } from "@/components/brand/logo";
+import { CardShell } from "@/components/app/card-shell";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { CardDescription, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,17 +29,6 @@ import {
   readOAuthRequest,
 } from "@/lib/oauth";
 import { savePendingReturn, takePendingReturn } from "@/lib/pending-return";
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-8 px-6 py-12">
-      <Link href="/">
-        <Logo />
-      </Link>
-      <Card className="w-full max-w-md gap-5 p-8">{children}</Card>
-    </div>
-  );
-}
 
 const CAN = [
   "Read your code graph: files, functions, callers and tests",
@@ -98,7 +87,7 @@ export function ConsentView() {
 
   if (problem || client.isError) {
     return (
-      <Shell>
+      <CardShell>
         <span className="flex size-10 items-center justify-center rounded-lg bg-destructive/15 text-destructive">
           <AlertCircle className="size-5" aria-hidden />
         </span>
@@ -107,18 +96,18 @@ export function ConsentView() {
           {problem ?? errorMessage(client.error)} Go back to the app and try
           connecting again.
         </CardDescription>
-      </Shell>
+      </CardShell>
     );
   }
 
   if (isPending || client.isPending) {
     return (
-      <Shell>
+      <CardShell>
         <Skeleton className="h-6 w-2/3" />
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-10 w-full" />
-      </Shell>
+      </CardShell>
     );
   }
 
@@ -126,7 +115,7 @@ export function ConsentView() {
 
   if (!me) {
     return (
-      <Shell>
+      <CardShell>
         <span className="flex size-10 items-center justify-center rounded-lg bg-brand/15 text-brand">
           <KeyRound className="size-5" aria-hidden />
         </span>
@@ -147,13 +136,13 @@ export function ConsentView() {
             </Link>
           </Button>
         </div>
-      </Shell>
+      </CardShell>
     );
   }
 
   if (!me.memberships.length) {
     return (
-      <Shell>
+      <CardShell>
         <CardTitle>You&apos;re not in a workspace yet</CardTitle>
         <CardDescription>
           Create a workspace and connect a repository first, then connect{" "}
@@ -162,12 +151,12 @@ export function ConsentView() {
         <Button asChild>
           <Link href="/workspaces">Go to Synapse</Link>
         </Button>
-      </Shell>
+      </CardShell>
     );
   }
 
   return (
-    <Shell>
+    <CardShell>
       <span className="flex size-10 items-center justify-center rounded-lg bg-brand/15 text-brand">
         <ShieldCheck className="size-5" aria-hidden />
       </span>
@@ -243,6 +232,6 @@ export function ConsentView() {
       <p className="text-xs text-muted-foreground">
         You can disconnect it any time in Settings → AI agents.
       </p>
-    </Shell>
+    </CardShell>
   );
 }

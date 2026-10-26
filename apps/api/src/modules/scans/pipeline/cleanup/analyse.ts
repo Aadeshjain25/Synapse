@@ -9,6 +9,7 @@ import type { CodeGraph, GraphSymbol } from '../graph/build-graph';
 import { fnv1a } from '../graph/fingerprint';
 import type { ImportResolver } from '../graph/resolve-imports';
 import {
+  isRouteFile,
   LIFECYCLE_METHODS,
   isConfigPath,
   isConventionalEntry,
@@ -420,6 +421,8 @@ function findDuplicates(symbols: GraphSymbol[]): FindingDraft[] {
     (s) =>
       (s.tokenCount ?? 0) >= NEAR_MIN_TOKENS &&
       !reported.has(s.id) &&
+      // Pages (terms, privacy…) share a layout but not logic.
+      !isRouteFile(s.filePath) &&
       s.shingles?.length,
   );
   const signatures = new Map<string, number[]>();
