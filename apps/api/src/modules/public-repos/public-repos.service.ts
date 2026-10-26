@@ -50,6 +50,14 @@ export interface PublicRepoState {
   commitSha: string | null;
 }
 
+export interface PublicRepoSummary {
+  owner: string;
+  name: string;
+  fullName: string;
+  description: string | null;
+  scannedAt: string | null;
+}
+
 /**
  * Public repo pages: anyone can open asksynapse.in/github/owner/name, no
  * account needed. Repositories live in one system workspace and are scanned
@@ -168,6 +176,29 @@ export class PublicReposService {
         throw new BadRequestException(error.message);
       throw error;
     }
+  }
+
+  /** Repositories people explored most recently (ready ones only). */
+  async recent(limit = 8): Promise<PublicRepoSummary[]> {
+    if (!this.github.publicEnabled) return [];
+    const { id } = await this.publicWorkspace();
+    const scans = await this.prisma.scan.findMany({
+      where: {
+        status: ScanStatus.SUCCEEDED,
+        repository: { workspaceId: id, status: RepositoryStatus.ACTIVE },
+      },
+      orderBy: { finishedAt: 'desc' },
+      distinct: ['repositoryId'],
+      take: limit,
+      include: { repository: true },
+    });
+    return scans.map(({ repository: r, finishedAt }) => ({
+      owner: r.owner,
+      name: r.name,
+      fullName: r.fullName,
+      description: r.description,
+      scannedAt: finishedAt?.toISOString() ?? null,
+    }));
   }
 
   /** The repository and its workspace, for the explore endpoints. */

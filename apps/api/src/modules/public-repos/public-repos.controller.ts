@@ -22,11 +22,28 @@ import {
   AnswerDto,
   AskQueryDto,
   PublicRepoStateDto,
+  PublicRepoSummaryDto,
   WhyQueryDto,
 } from './public-repos.dto';
 import { PublicReposService } from './public-repos.service';
 
 const HOUR = 60 * 60_000;
+
+/** The list on asksynapse.in/github: repositories people explored lately. */
+@ApiTags('public repositories')
+@Public()
+@Controller('public/github')
+export class PublicReposListController {
+  constructor(private readonly repos: PublicReposService) {}
+
+  @Get('recent')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Public repositories explored most recently' })
+  @ApiOkResponse({ type: [PublicRepoSummaryDto] })
+  recent(): Promise<PublicRepoSummaryDto[]> {
+    return this.repos.recent();
+  }
+}
 
 /**
  * Public repo pages: explore any public GitHub repository without an

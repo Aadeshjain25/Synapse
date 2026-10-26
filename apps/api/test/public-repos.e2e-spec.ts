@@ -126,6 +126,11 @@ describe('Public repo pages (e2e)', () => {
       'e2e-org/open-lib',
     );
     await http().get(url('e2e-org/open-lib', '/ask?q=x')).expect(400);
+
+    const recent = await http().get('/api/v1/public/github/recent').expect(200);
+    expect(recent.body).toEqual([
+      expect.objectContaining({ fullName: 'e2e-org/open-lib' }),
+    ]);
   });
 
   it('only rescans a ready repository after a day', async () => {

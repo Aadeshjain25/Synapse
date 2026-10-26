@@ -27,6 +27,16 @@ export class PublicRepoStateDto {
   commitSha!: string | null;
 }
 
+export class PublicRepoSummaryDto {
+  @ApiProperty({ example: 'pallets' }) owner!: string;
+  @ApiProperty({ example: 'flask' }) name!: string;
+  @ApiProperty({ example: 'pallets/flask' }) fullName!: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  scannedAt!: string | null;
+}
+
 export class AnswerDto {
   @ApiProperty({ description: 'The answer, as Markdown.' }) markdown!: string;
 }
