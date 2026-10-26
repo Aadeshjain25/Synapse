@@ -28,11 +28,11 @@ describe("languageNotice", () => {
       ...base,
       understoodShare: 0.2,
       languages: [
-        { language: "python", share: 0.78, understood: false },
+        { language: "go", share: 0.78, understood: false },
         { language: "typescript", share: 0.2, understood: true },
       ],
     });
-    expect(text).toContain("mostly Python (78% of the code)");
+    expect(text).toContain("mostly Go (78% of the code)");
     expect(text).toContain("cover only 20%");
   });
 

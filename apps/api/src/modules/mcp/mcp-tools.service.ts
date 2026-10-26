@@ -39,7 +39,12 @@ import {
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
-import { formatCommands, packageRoots, type PackageInfo } from './commands';
+import {
+  formatCommands,
+  packageRoots,
+  pythonCommands,
+  type PackageInfo,
+} from './commands';
 import { buildVocabulary } from './vocabulary';
 import {
   buildPlan,
@@ -111,7 +116,7 @@ const BROAD_DECISION_LINES = 40;
 /** check_change limits: diff size, files parsed for duplicate/loop checks. */
 const MAX_DIFF_BYTES = 400_000;
 const CHECK_PARSE_FILES = 20;
-const CODE_FILE = /\.(c|m)?(t|j)sx?$/;
+const CODE_FILE = /\.((c|m)?(t|j)sx?|pyi?)$/;
 
 export { MCP_TOOLS, type McpTool } from './mcp-tools.definitions';
 
@@ -939,7 +944,7 @@ export class McpToolsService {
     const changed = this.changedSinceScan(path);
     if (!file && !(changed && CODE_FILE.test(path)))
       throw new ToolInputError(
-        `${path} isn't in the latest scan (only TypeScript/JavaScript files are mapped). Check the path, or use find_existing.`,
+        `${path} isn't in the latest scan (only TypeScript, JavaScript and Python files are mapped). Check the path, or use find_existing.`,
       );
     const scanned = file ? await this.fileSymbols(file.id) : [];
     const { lines: text, live } = await this.liveSource(
@@ -1067,7 +1072,7 @@ export class McpToolsService {
     ];
     if (found.unknown.length)
       out.push(
-        `Not in the last scan (new or not TypeScript/JavaScript): ${found.unknown.join(', ')}`,
+        `Not in the last scan (new, or not TypeScript, JavaScript or Python): ${found.unknown.join(', ')}`,
       );
     if (!found.direct.length && !found.indirect.length) {
       out.push(
@@ -1197,7 +1202,7 @@ export class McpToolsService {
           })),
       )
     ).filter((w) => w.text);
-    return formatCommands(packages, workflows);
+    return formatCommands(packages, workflows, pythonCommands(paths));
   }
 
   private async showPattern(
@@ -1919,7 +1924,7 @@ export class McpToolsService {
     } catch (error) {
       if (error instanceof NotFoundException)
         throw new ToolInputError(
-          `${path} isn't in the latest scan (only TypeScript/JavaScript files are mapped). Check the path, or use find_existing.`,
+          `${path} isn't in the latest scan (only TypeScript, JavaScript and Python files are mapped). Check the path, or use find_existing.`,
         );
       throw error;
     }

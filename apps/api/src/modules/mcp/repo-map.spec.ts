@@ -119,3 +119,27 @@ describe('buildRepoMap noise (0046)', () => {
     expect(text).toContain('- smaller areas: mod30/, mod31/, mod32/');
   });
 });
+
+describe('buildRepoMap for Python', () => {
+  it('spots Python entry points, routes, pytest files and Django', () => {
+    const files: MapFile[] = [
+      'manage.py',
+      'shop/views.py',
+      'shop/models.py',
+      'api/routers/items.py',
+      'shop/tests/test_views.py',
+    ].map((path, i) => ({ id: `f${i}`, path, loc: 10 }));
+    const map = buildRepoMap({
+      name: 'acme/shop',
+      commit: null,
+      files,
+      symbols: [],
+    }).join('\n');
+    expect(map).toContain('Entry files: manage.py');
+    expect(map).toContain('shop/views.py');
+    expect(map).toContain('api/routers/items.py');
+    expect(map).toContain('pytest files (test_*.py) (1)');
+    expect(map).toContain('Django');
+    expect(map).toContain('Python (4 files)');
+  });
+});

@@ -70,7 +70,7 @@ export default function DocsPage() {
         <ul>
           <li>
             <strong>Code graph (briefs, blast radius, tests to run):</strong>{" "}
-            TypeScript and JavaScript. Python is next.
+            TypeScript, JavaScript and Python. More languages are coming.
           </li>
           <li>
             <strong>The why behind code and the PR bot:</strong> any language on

@@ -42,7 +42,11 @@ export function fingerprint(body: ts.Node): Fingerprint {
     ts.forEachChild(node, visit);
   };
   visit(body);
+  return fingerprintTokens(tokens);
+}
 
+/** Hash and shingles of an already-normalised token stream (any language). */
+export function fingerprintTokens(tokens: string[]): Fingerprint {
   const shingles = new Set<number>();
   for (let i = 0; i + SHINGLE <= tokens.length; i++) {
     shingles.add(fnv1a(tokens.slice(i, i + SHINGLE).join(' ')));

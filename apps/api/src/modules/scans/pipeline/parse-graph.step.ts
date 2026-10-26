@@ -11,7 +11,7 @@ import type { ScanContext, ScanStep } from './scan-context';
 const BATCH = 1_000;
 
 /**
- * Step 2: parse TypeScript/JavaScript into the code graph: declarations
+ * Step 2: parse TypeScript, JavaScript and Python into the code graph: declarations
  * (`code_symbols`), who-calls/references-whom (`symbol_edges`) and file
  * imports (`file_imports`). Deterministic: every location comes from the AST.
  */

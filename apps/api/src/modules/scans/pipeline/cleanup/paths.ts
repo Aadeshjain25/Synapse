@@ -3,7 +3,10 @@ export function isTestPath(path: string): boolean {
   return (
     /(^|\/)(__tests__|__mocks__|__fixtures__|test|tests|e2e|cypress|playwright|fixtures)\//.test(
       path,
-    ) || /\.(test|spec|e2e-spec|e2e|stories|story)\.[cm]?[jt]sx?$/.test(path)
+    ) ||
+    /\.(test|spec|e2e-spec|e2e|stories|story)\.[cm]?[jt]sx?$/.test(path) ||
+    // pytest / unittest: test_users.py, users_test.py, conftest.py
+    /(^|\/)(test_[^/]+|[^/]+_test|conftest)\.py$/.test(path)
   );
 }
 
@@ -11,6 +14,8 @@ export function isTestPath(path: string): boolean {
 export function isConfigPath(path: string): boolean {
   return (
     path.endsWith('.d.ts') ||
+    /(^|\/)(setup|noxfile|fabfile)\.py$/.test(path) ||
+    /(^|\/)docs\/conf\.py$/.test(path) ||
     /(^|\/)[^/]+\.config\.[cm]?[jt]s$/.test(path) ||
     /(^|\/)(\.eslintrc|\.prettierrc|babel\.config|jest\.setup|vitest\.setup|setupTests|commitlint)[^/]*$/.test(
       path,
@@ -32,7 +37,12 @@ export function isConventionalEntry(path: string): boolean {
     /(^|\/)(middleware|instrumentation)\.[cm]?[jt]s$/.test(path) ||
     /(^|\/)(scripts|bin|seeds?)\//.test(path) ||
     /(^|\/)prisma\/seed\.[cm]?[jt]s$/.test(path) ||
-    /(^|\/)(main|server)\.[cm]?[jt]sx?$/.test(path)
+    /(^|\/)(main|server)\.[cm]?[jt]sx?$/.test(path) ||
+    // Python entry points, Django conventions, Alembic/Django migrations.
+    /(^|\/)(__main__|main|app|wsgi|asgi|manage|settings|urls|admin|apps|celery|tasks)\.py$/.test(
+      path,
+    ) ||
+    /(^|\/)(migrations|alembic)\//.test(path)
   );
 }
 
@@ -68,4 +78,18 @@ export const LIFECYCLE_METHODS = new Set([
   'valueOf',
   'connectedCallback',
   'disconnectedCallback',
+  // Python: unittest hooks and framework-called methods (Django, DRF).
+  'setUp',
+  'tearDown',
+  'setUpClass',
+  'tearDownClass',
+  'save',
+  'clean',
+  'dispatch',
+  'get_queryset',
+  'get_serializer_class',
+  'get_context_data',
+  'perform_create',
+  'perform_update',
+  'run',
 ]);

@@ -90,9 +90,10 @@ function invoke(
 export function formatCommands(
   packages: PackageInfo[],
   workflows: WorkflowInfo[],
+  extra: string[] = [],
 ): string[] {
   const pm = manager(packages.find((p) => p.root === ''));
-  const out: string[] = [];
+  const out: string[] = [...extra];
   for (const pkg of packages) {
     const scripts = Object.keys(pkg.scripts ?? {})
       // Watch modes never exit: an agent must not start one.
@@ -115,8 +116,28 @@ export function formatCommands(
   return out.length
     ? [
         '',
-        '## Commands (from package.json and CI; CI is what must pass)',
+        '## Commands (from package.json, the repo layout and CI; CI is what must pass)',
         ...out,
       ]
     : [];
+}
+
+/**
+ * How to run a Python project's tests, from where its pytest files are:
+ * from the folder that holds them all (backend/), or the repo root.
+ */
+export function pythonCommands(paths: string[]): string[] {
+  const tests = paths.filter((p) =>
+    /(^|\/)(test_[^/]+|[^/]+_test)\.py$/.test(p),
+  );
+  if (!tests.length) return [];
+  const top = tests[0].split('/')[0];
+  const shared =
+    tests.every((p) => p.split('/')[0] === top && p.includes('/')) &&
+    !/^tests?$/.test(top)
+      ? top
+      : '';
+  return [
+    `- ${shared || 'root'} (Python): test \`${shared ? `cd ${shared} && ` : ''}python -m pytest\``,
+  ];
 }

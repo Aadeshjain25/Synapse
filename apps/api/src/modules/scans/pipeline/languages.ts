@@ -9,6 +9,7 @@ const BY_EXTENSION: Record<string, string> = {
   mjs: 'javascript',
   cjs: 'javascript',
   py: 'python',
+  pyi: 'python',
   go: 'go',
   java: 'java',
   kt: 'kotlin',
@@ -31,8 +32,8 @@ const BY_EXTENSION: Record<string, string> = {
   sh: 'shell',
 };
 
-/** Languages the code graph understands today (Phase 2: TypeScript/JavaScript). */
-export const PARSED_LANGUAGES = new Set(['typescript', 'javascript']);
+/** Languages the code graph understands today. */
+export const PARSED_LANGUAGES = new Set(['typescript', 'javascript', 'python']);
 
 /** Directories that are build output, dependencies or tooling, never source. */
 const SKIPPED_DIRS = new Set([

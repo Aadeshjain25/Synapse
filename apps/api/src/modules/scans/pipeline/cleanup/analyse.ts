@@ -209,6 +209,9 @@ function findDeadCode(
       )
         continue;
       if (LIFECYCLE_METHODS.has(symbol.name)) continue;
+      // Python: __dunder__ methods are called by the language itself, and
+      // decorated ones (@property, @app.route) by the framework.
+      if (/^__\w+__$/.test(symbol.name) || symbol.decorators.length) continue;
       if (owner?.decorators.length) continue; // e.g. controller handlers called by the framework
       if (owner && polymorphic.has(owner.id)) continue;
       if (symbol.isPrivate) {

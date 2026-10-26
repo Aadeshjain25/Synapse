@@ -2,6 +2,8 @@ import { CodeSymbolKind, SymbolEdgeKind } from '@prisma/client';
 import ts from 'typescript';
 
 import { findApiCalls } from './api-calls';
+import { parsePython } from './python/parse-python';
+import { isPythonPath } from './python/resolve-python';
 import { fingerprint } from './fingerprint';
 import { textWords } from './words';
 import type {
@@ -15,11 +17,13 @@ import type {
 /**
  * Parses one TypeScript/JavaScript file with the TypeScript compiler's parser
  * (syntax only, no type checker: fast, low memory, works on any repo without
- * installing its dependencies). Produces declarations, imports/exports and
+ * installing its dependencies). Python files go to parsePython, which returns
+ * the same shape. Produces declarations, imports/exports and
  * the references each declaration makes. Names are resolved across files
  * later, in build-graph.ts.
  */
 export function parseFile(path: string, content: string): FileAnalysis {
+  if (isPythonPath(path)) return parsePython(path, content);
   const sourceFile = ts.createSourceFile(
     path,
     content,
