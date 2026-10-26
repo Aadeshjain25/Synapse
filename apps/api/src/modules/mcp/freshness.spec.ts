@@ -100,3 +100,30 @@ describe('freshnessNote without quoted code (0046)', () => {
     expect(note).not.toContain('quoted');
   });
 });
+
+describe('freshnessNote when the agent is behind the scan', () => {
+  it('head-behind: says the user has not pulled and asks before pulling', () => {
+    const note = freshnessNote({
+      ...base,
+      freshness: { kind: 'head-behind', commits: 3, changed: ['src/a.ts'] },
+    });
+    expect(note).toContain(
+      "⚠ Your HEAD is 3 commits behind main (Synapse scan a1b2c3d of main, 12 min ago): teammates' changes you haven't pulled.",
+    );
+    expect(note).toContain('Changed: src/a.ts. Code quoted from those files');
+    expect(note).toContain('Ask the user before running `git pull`');
+    expect(note).not.toContain('scan a1b2c3d of main, 12 min ago is');
+  });
+
+  it('diverged: counts both sides', () => {
+    const note = freshnessNote({
+      ...base,
+      quoted: false,
+      freshness: { kind: 'diverged', ahead: 1, behind: 2, changed: [] },
+    });
+    expect(note).toContain(
+      "you have 1 commit it doesn't, and it has 2 commits you haven't pulled.",
+    );
+    expect(note).not.toContain('Changed:');
+  });
+});
