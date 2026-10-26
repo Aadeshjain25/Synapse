@@ -1,0 +1,211 @@
+"use client";
+
+import { Fragment, type ReactNode } from "react";
+import { FileCode2, FlaskConical, Sparkles } from "lucide-react";
+
+import { CodeReceipt } from "@/components/explore/code-receipt";
+import { useExplore } from "@/components/explore/explore-context";
+import { Badge } from "@/components/ui/badge";
+import type { EditMap } from "@/lib/public-repos";
+import { cn } from "@/lib/utils";
+
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const dirName = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+
+function PathButton({ path, line }: { path: string; line?: number }) {
+  const { openFile } = useExplore();
+  return (
+    <button
+      type="button"
+      onClick={() => openFile(path, line)}
+      className="min-w-0 truncate text-left font-mono text-xs hover:underline"
+      title={path}
+    >
+      <span className="text-muted-foreground">{dirName(path)}</span>
+      <span className="text-foreground">{fileName(path)}</span>
+      {line !== undefined && (
+        <span className="text-muted-foreground">:{line}</span>
+      )}
+    </button>
+  );
+}
+
+/** plan_change's edit map as cards: where to change, the pattern, the tests. */
+export function EditMapView({ map }: { map: EditMap }) {
+  const first = map.files[0]?.symbols.find((s) => s.startLine !== null);
+  return (
+    <div className="flex flex-col gap-3">
+      {map.files.map((file, i) => (
+        <div
+          key={file.path}
+          className={cn(
+            "flex flex-col gap-3 rounded-xl border bg-card p-4",
+            i === 0 && "border-brand/40 bg-brand/[0.04]",
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold">
+              {i + 1}
+            </span>
+            <FileCode2
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <PathButton path={file.path} />
+            {i === 0 && (
+              <Badge variant="brand" className="ml-auto shrink-0">
+                Start here
+              </Badge>
+            )}
+          </div>
+          {file.symbols.length > 0 && (
+            <ul className="flex flex-col gap-2 pl-7">
+              {file.symbols.map((symbol) => (
+                <li key={symbol.name} className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                    <span className="font-mono font-medium">{symbol.name}</span>
+                    {symbol.startLine !== null && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        L{symbol.startLine}
+                        {symbol.endLine !== symbol.startLine &&
+                          `–${symbol.endLine}`}
+                      </span>
+                    )}
+                  </div>
+                  {symbol.callers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">
+                        called from
+                      </span>
+                      {symbol.callers.slice(0, 6).map((c) => (
+                        <span
+                          key={`${c.path}:${c.line}`}
+                          className="rounded-md border bg-background px-1.5 py-0.5"
+                        >
+                          <PathButton path={c.path} line={c.line} />
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {i === 0 && first?.startLine && (
+            <CodeReceipt
+              path={file.path}
+              start={first.startLine}
+              end={first.endLine ?? first.startLine}
+              maxLines={14}
+            />
+          )}
+        </div>
+      ))}
+
+      {map.pattern && (
+        <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+          <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <Sparkles aria-hidden className="size-3.5" />
+            Pattern to copy
+          </p>
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <span className="font-mono font-medium">{map.pattern.name}</span>
+            <PathButton path={map.pattern.path} line={map.pattern.startLine} />
+          </div>
+        </div>
+      )}
+
+      {map.tests.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+          <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <FlaskConical aria-hidden className="size-3.5" />
+            Tests that cover it
+          </p>
+          <div className="flex flex-col gap-1">
+            {map.tests.map((t) => (
+              <PathButton key={t} path={t} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {map.freshness && (
+        <p className="text-xs text-muted-foreground">{map.freshness}</p>
+      )}
+    </div>
+  );
+}
+
+/** `code` spans and **bold** inside a line. */
+function inline(text: string): ReactNode[] {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 1)
+      return (
+        <code
+          key={i}
+          className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 3)
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    return <Fragment key={i}>{part}</Fragment>;
+  });
+}
+
+/** The engine's markdown, readable: headings, lists and code words. */
+export function MarkdownText({ markdown }: { markdown: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (!list.length) return;
+    const items = list;
+    list = [];
+    blocks.push(
+      <ul key={blocks.length} className="flex flex-col gap-1 pl-4">
+        {items.map((item, i) => (
+          <li
+            key={i}
+            className="list-disc text-sm leading-relaxed marker:text-muted-foreground"
+          >
+            {inline(item)}
+          </li>
+        ))}
+      </ul>,
+    );
+  };
+
+  for (const raw of markdown.split("\n")) {
+    const line = raw.trim();
+    if (/^([-*]|\d+\.)\s+/.test(line)) {
+      list.push(line.replace(/^([-*]|\d+\.)\s+/, ""));
+      continue;
+    }
+    flush();
+    if (!line) continue;
+    if (line.startsWith("# "))
+      blocks.push(
+        <h3 key={blocks.length} className="text-base font-semibold">
+          {inline(line.slice(2))}
+        </h3>,
+      );
+    else if (line.startsWith("## "))
+      blocks.push(
+        <h4 key={blocks.length} className="pt-2 text-sm font-semibold">
+          {inline(line.slice(3))}
+        </h4>,
+      );
+    else
+      blocks.push(
+        <p
+          key={blocks.length}
+          className="text-sm leading-relaxed text-muted-foreground"
+        >
+          {inline(line)}
+        </p>,
+      );
+  }
+  flush();
+  return <div className="flex flex-col gap-2">{blocks}</div>;
+}

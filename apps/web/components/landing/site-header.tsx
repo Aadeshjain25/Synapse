@@ -17,6 +17,7 @@ const LINKS = [
 ];
 /** Separate pages, shown after the section links. */
 const PAGES = [
+  { href: "/github", label: "Explore a repo" },
   { href: "/pricing", label: "Pricing" },
   { href: "/docs", label: "Docs" },
 ];

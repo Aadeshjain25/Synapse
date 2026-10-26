@@ -283,6 +283,14 @@ export function Hero() {
               <Link href="#how">See how it works</Link>
             </Button>
           </div>
+          <Link
+            href="/github"
+            className="mt-4 inline-flex w-fit animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-1.5 text-sm text-zinc-300 underline-offset-4 hover:text-white hover:underline"
+            style={{ animationDelay: "1150ms" }}
+          >
+            Or try it on any public GitHub repo, no signup
+            <ArrowRight aria-hidden className="size-3.5" />
+          </Link>
           <p
             className="mt-5 animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-[13px] text-zinc-500"
             style={{ animationDelay: "1200ms" }}

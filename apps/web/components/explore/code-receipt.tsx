@@ -75,10 +75,14 @@ export function CodeReceipt({
   highlight?: boolean;
   className?: string;
 }) {
-  const { workspaceId, repositoryId, commitSha, githubBlob } = useExplore();
+  const { workspaceId, repositoryId, commitSha, githubBlob, loadSource } =
+    useExplore();
   const source = useQuery({
     queryKey: exploreKeys.source(repositoryId, commitSha ?? "", path),
-    queryFn: () => exploreApi.source(workspaceId, repositoryId, path),
+    queryFn: () =>
+      loadSource
+        ? loadSource(path)
+        : exploreApi.source(workspaceId, repositoryId, path),
     staleTime: Infinity,
     enabled: !!commitSha,
   });

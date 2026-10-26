@@ -2,6 +2,8 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
+import type { Source } from "@/lib/explore";
+
 export interface ExploreContextValue {
   workspaceId: string;
   repositoryId: string;
@@ -10,6 +12,8 @@ export interface ExploreContextValue {
   /** https://github.com/owner/repo/blob/<sha>, when known. */
   githubBlob: string | null;
   openFile: (path: string, line?: number) => void;
+  /** Where code comes from, when not the workspace API (public repo pages). */
+  loadSource?: (path: string) => Promise<Source>;
 }
 
 const ExploreContext = createContext<ExploreContextValue | null>(null);
