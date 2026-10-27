@@ -1,0 +1,75 @@
+# Answer accuracy: scans the pinned repos in apps/api/test/accuracy/golden.json,
+# asks every question and reports how often the right file comes first.
+# Runs when the engine changes, weekly, or by hand. Fails if the score drops
+# below MIN_TOP1 or cleanup calls a known-used file dead.
+name: Accuracy
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/src/modules/scans/**"
+      - "apps/api/src/modules/mcp/**"
+      - "apps/api/src/modules/public-repos/**"
+      - "apps/api/test/accuracy/**"
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    name: accuracy benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: synapse_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d synapse_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres@localhost:5432/synapse_test?schema=public
+      ACCURACY: "1"
+      # Optional repository secret: scores the AI-checked answers too.
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Lets the benchmark download this (private) repository's own tarball.
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generate a throwaway JWT secret
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "JWT_ACCESS_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply database migrations
+        run: pnpm db:deploy
+
+      - name: Accuracy benchmark
+        run: pnpm --filter api test:e2e -- accuracy
+
+      - name: Report
+        if: always()
+        run: cat apps/api/accuracy-report.md >> "$GITHUB_STEP_SUMMARY" || true

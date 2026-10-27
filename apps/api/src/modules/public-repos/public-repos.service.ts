@@ -23,8 +23,16 @@ import {
   GithubApiService,
   PUBLIC_INSTALLATION_ID,
 } from '../github/github-api.service';
+import { ExploreService } from '../explore/explore.service';
 import { McpToolsService, ToolInputError } from '../mcp/mcp-tools.service';
 import { ScansService } from '../scans/scans.service';
+import {
+  engineConfidence,
+  normalizeQuestion,
+  parseCandidates,
+  type CheckedPick,
+} from './answer-check';
+import { AnswerCheckService, type CheckStatus } from './answer-check.service';
 
 /** The workspace that owns every public repo page's repository and scans. */
 export const PUBLIC_WORKSPACE_SLUG = 'public-repos';
@@ -48,6 +56,19 @@ export interface PublicRepoState {
   error: string | null;
   scannedAt: string | null;
   commitSha: string | null;
+}
+
+export interface AskAnswer {
+  /** The engine's edit map (always there). */
+  markdown: string;
+  confidence: 'high' | 'medium' | 'low';
+  ai: {
+    /** checked = AI read the code; limit/off/error = engine-only answer. */
+    status: CheckStatus;
+    notSure: boolean;
+    summary: string;
+    picks: CheckedPick[];
+  };
 }
 
 export interface PublicRepoSummary {
@@ -75,7 +96,43 @@ export class PublicReposService {
     private readonly github: GithubApiService,
     private readonly scans: ScansService,
     private readonly tools: McpToolsService,
+    private readonly explore: ExploreService,
+    private readonly checker: AnswerCheckService,
   ) {}
+
+  /**
+   * "Where would I change X?": the engine's edit map, then (while today's free
+   * AI checks last) Gemini picks the snippets that really answer it. The
+   * response says which happened, so the page never passes a guess as fact.
+   */
+  async ask(owner: string, name: string, question: string): Promise<AskAnswer> {
+    const markdown = await this.tool(owner, name, 'plan_change', {
+      task: question,
+      detail: 'map',
+    });
+    const confidence = engineConfidence(markdown);
+    const candidates = parseCandidates(markdown);
+    const repo = await this.repo(owner, name);
+    const scan = await this.scans.latestSucceeded(repo.id);
+    const key = `${repo.id}:${scan?.commitSha ?? ''}:${normalizeQuestion(question)}`;
+    const { status, result } = await this.checker.check(
+      key,
+      question,
+      candidates,
+      async (path) =>
+        (await this.explore.source(repo.workspaceId, repo.id, path)).lines,
+    );
+    return {
+      markdown,
+      confidence,
+      ai: {
+        status,
+        notSure: result?.notSure ?? false,
+        summary: result?.summary ?? '',
+        picks: result?.picks ?? [],
+      },
+    };
+  }
 
   /** Open (and scan if needed) a public repository by its GitHub name. */
   async open(owner: string, name: string): Promise<PublicRepoState> {

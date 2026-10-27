@@ -8,11 +8,12 @@ import {
   PublicReposController,
   PublicReposListController,
 } from './public-repos.controller';
+import { AnswerCheckService } from './answer-check.service';
 import { PublicReposService } from './public-repos.service';
 
 @Module({
   imports: [ExploreModule, GithubApiModule, McpModule, ScansModule],
   controllers: [PublicReposListController, PublicReposController],
-  providers: [PublicReposService],
+  providers: [PublicReposService, AnswerCheckService],
 })
 export class PublicReposModule {}

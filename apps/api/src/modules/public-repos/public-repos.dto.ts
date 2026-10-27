@@ -41,6 +41,34 @@ export class AnswerDto {
   @ApiProperty({ description: 'The answer, as Markdown.' }) markdown!: string;
 }
 
+export class CheckedPickDto {
+  @ApiProperty() path!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) symbol!: string | null;
+  @ApiProperty() startLine!: number;
+  @ApiProperty() endLine!: number;
+  @ApiProperty() why!: string;
+}
+
+export class AiCheckDto {
+  @ApiProperty({
+    enum: ['checked', 'limit', 'busy', 'off', 'error'],
+    description:
+      'checked: an AI model read the code and picked these; otherwise the answer is engine-only (limit = today’s free checks are used up).',
+  })
+  status!: 'checked' | 'limit' | 'busy' | 'off' | 'error';
+  @ApiProperty() notSure!: boolean;
+  @ApiProperty() summary!: string;
+  @ApiProperty({ type: [CheckedPickDto] }) picks!: CheckedPickDto[];
+}
+
+export class AskAnswerDto {
+  @ApiProperty({ description: "The engine's edit map, as Markdown." })
+  markdown!: string;
+  @ApiProperty({ enum: ['high', 'medium', 'low'] })
+  confidence!: 'high' | 'medium' | 'low';
+  @ApiProperty({ type: AiCheckDto }) ai!: AiCheckDto;
+}
+
 export class AskQueryDto {
   @ApiProperty({ example: 'Where would I add rate limiting?' })
   @IsString()

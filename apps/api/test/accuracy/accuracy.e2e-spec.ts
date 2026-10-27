@@ -1,0 +1,184 @@
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { App } from 'supertest/types';
+
+import { PrismaService } from '../../src/core/database/prisma.service';
+import { GithubApiService } from '../../src/modules/github/github-api.service';
+import { PUBLIC_WORKSPACE_SLUG } from '../../src/modules/public-repos/public-repos.service';
+import { ScanRunnerService } from '../../src/modules/scans/scan-runner.service';
+import { createTestApp } from '../utils/create-test-app';
+import golden from './golden.json';
+
+/**
+ * Accuracy benchmark: scans the pinned repositories in golden.json and asks
+ * every question, scoring whether the right file comes first (and in the top
+ * 3), for the engine and, when GEMINI_API_KEY is set, the AI-checked answer.
+ * Also fails on cleanup false alarms for files listed in `notDead`.
+ *
+ * Off by default (downloads repositories). Run with:
+ *   ACCURACY=1 pnpm --filter api test:e2e -- accuracy
+ * Tarballs come from the GitHub API (GITHUB_TOKEN for private repos) (or ACCURACY_TARBALLS=<dir> with
+ * <owner>-<name>.tar.gz files). MIN_TOP1 sets the pass mark (default 0.5,
+ * today's engine-only baseline: raise it as the engine improves).
+ */
+const run = process.env.ACCURACY === '1' ? describe : describe.skip;
+const MIN_TOP1 = Number(process.env.MIN_TOP1 ?? 0.5);
+
+interface Golden {
+  repo: string;
+  commit: string;
+  questions: { q: string; expect: string[] }[];
+  notDead?: string[];
+}
+
+run('accuracy benchmark', () => {
+  jest.setTimeout(30 * 60_000);
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  const realFetch = global.fetch;
+  const rows: string[] = [];
+  const score = { engine1: 0, engine3: 0, ai1: 0, aiAsked: 0, total: 0 };
+  const falseAlarms: string[] = [];
+
+  async function tarball(repo: string, commit: string): Promise<string> {
+    const dir = process.env.ACCURACY_TARBALLS ?? '/tmp/synapse-accuracy';
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `${repo.replace('/', '-')}.tar.gz`);
+    if (existsSync(file)) return file;
+    // The API tarball URL works for public repos, and for private ones the
+    // token can read (CI passes its own token, which can read this repo).
+    const res = await realFetch(
+      `https://api.github.com/repos/${repo}/tarball/${commit}`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'synapse-accuracy',
+          ...(process.env.GITHUB_TOKEN
+            ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+            : {}),
+        },
+      },
+    );
+    if (!res.ok) throw new Error(`download ${repo}: HTTP ${res.status}`);
+    writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    return file;
+  }
+
+  beforeAll(async () => {
+    process.env.GITHUB_PUBLIC_TOKEN ||= 'accuracy';
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    await prisma.workspace.deleteMany({
+      where: { slug: PUBLIC_WORKSPACE_SLUG },
+    });
+  });
+
+  afterAll(async () => {
+    const pct = (n: number, d: number) =>
+      d ? `${Math.round((100 * n) / d)}%` : '–';
+    const summary = [
+      '| repo | question | engine #1 | engine top 3 | AI #1 |',
+      '|---|---|---|---|---|',
+      ...rows,
+      '',
+      `Engine: right file first ${pct(score.engine1, score.total)}, in top 3 ${pct(score.engine3, score.total)} (${score.total} questions)`,
+      score.aiAsked
+        ? `AI-checked: right file first ${pct(score.ai1, score.aiAsked)} (${score.aiAsked} checked)`
+        : 'AI-checked: not run (no GEMINI_API_KEY)',
+      `Cleanup false alarms: ${falseAlarms.length ? falseAlarms.join(', ') : 'none'}`,
+    ].join('\n');
+    console.log(summary);
+    writeFileSync('accuracy-report.md', summary);
+    await prisma.workspace.deleteMany({
+      where: { slug: PUBLIC_WORKSPACE_SLUG },
+    });
+    await app.close();
+  });
+
+  for (const g of golden.repos as Golden[]) {
+    it(`answers ${g.repo}`, async () => {
+      const file = await tarball(g.repo, g.commit);
+      const gh = app.get(GithubApiService);
+      const [owner = '', name = ''] = g.repo.split('/');
+      jest.spyOn(gh, 'getPublicRepo').mockResolvedValue({
+        id: Math.floor(Math.random() * 1e9),
+        name,
+        full_name: g.repo,
+        owner: { login: owner },
+        private: false,
+        default_branch: 'main',
+        description: null,
+        html_url: `https://github.com/${g.repo}`,
+        size: 1,
+      } as never);
+      jest.spyOn(gh, 'getBranchHeadSha').mockResolvedValue(g.commit);
+      jest.spyOn(gh, 'downloadTarball').mockImplementation(() =>
+        Promise.resolve({
+          stream: createReadStream(file) as Readable,
+          sizeHint: null,
+        } as never),
+      );
+      const http = () => request(app.getHttpServer());
+      const base = `/api/v1/public/github/${g.repo}`;
+      await http().post(base).expect(200);
+      const scan = await prisma.scan.findFirstOrThrow({
+        where: { repository: { fullName: g.repo } },
+        orderBy: { createdAt: 'desc' },
+      });
+      await app.get(ScanRunnerService).run(scan.id);
+      const done = await prisma.scan.findUniqueOrThrow({
+        where: { id: scan.id },
+      });
+      expect(done.status).toBe('SUCCEEDED');
+
+      for (const { q, expect: right } of g.questions) {
+        const res = await http().get(`${base}/ask`).query({ q });
+        const body = res.body as {
+          markdown: string;
+          ai: { status: string; picks: { path: string }[] };
+        };
+        const files = [...body.markdown.matchAll(/^\d+\.\s+(\S+)/gm)].map(
+          (m) => m[1],
+        );
+        const e1 = right.includes(files[0] ?? '');
+        const e3 = files.slice(0, 3).some((f) => right.includes(f ?? ''));
+        const aiTop =
+          body.ai.status === 'checked' ? body.ai.picks[0]?.path : undefined;
+        const a1 = aiTop !== undefined && right.includes(aiTop);
+        score.total += 1;
+        if (e1) score.engine1 += 1;
+        if (e3) score.engine3 += 1;
+        if (body.ai.status === 'checked') {
+          score.aiAsked += 1;
+          if (a1) score.ai1 += 1;
+        }
+        rows.push(
+          `| ${g.repo} | ${q} | ${e1 ? '✓' : `✗ ${files[0] ?? '(none)'}`} | ${e3 ? '✓' : '✗'} | ${body.ai.status === 'checked' ? (a1 ? '✓' : `✗ ${aiTop ?? 'not sure'}`) : '–'} |`,
+        );
+      }
+
+      const findings = await prisma.finding.findMany({
+        where: { scanId: scan.id, type: 'DEAD_CODE' },
+        include: { file: { select: { path: true } } },
+      });
+      for (const f of findings)
+        if (f.file && g.notDead?.includes(f.file.path))
+          falseAlarms.push(`${g.repo}:${f.file.path}`);
+    });
+  }
+
+  it('meets the bar', () => {
+    expect(falseAlarms).toEqual([]);
+    expect(score.engine1 / Math.max(1, score.total)).toBeGreaterThanOrEqual(
+      MIN_TOP1,
+    );
+  });
+});

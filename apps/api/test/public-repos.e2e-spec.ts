@@ -126,6 +126,11 @@ describe('Public repo pages (e2e)', () => {
       'e2e-org/open-lib',
     );
     await http().get(url('e2e-org/open-lib', '/ask?q=x')).expect(400);
+    // No GEMINI_API_KEY in tests: an engine-only answer that says so.
+    const ask = await http()
+      .get(url('e2e-org/open-lib', '/ask?q=Where is routing handled'))
+      .expect(200);
+    expect(ask.body).toMatchObject({ ai: { status: 'off', picks: [] } });
 
     const recent = await http().get('/api/v1/public/github/recent').expect(200);
     expect(recent.body).toEqual([
