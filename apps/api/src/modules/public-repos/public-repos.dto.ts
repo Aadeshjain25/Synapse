@@ -51,11 +51,11 @@ export class CheckedPickDto {
 
 export class AiCheckDto {
   @ApiProperty({
-    enum: ['checked', 'limit', 'off', 'error'],
+    enum: ['checked', 'limit', 'busy', 'off', 'error'],
     description:
       'checked: an AI model read the code and picked these; otherwise the answer is engine-only (limit = today’s free checks are used up).',
   })
-  status!: 'checked' | 'limit' | 'off' | 'error';
+  status!: 'checked' | 'limit' | 'busy' | 'off' | 'error';
   @ApiProperty() notSure!: boolean;
   @ApiProperty() summary!: string;
   @ApiProperty({ type: [CheckedPickDto] }) picks!: CheckedPickDto[];

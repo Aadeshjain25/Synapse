@@ -73,6 +73,7 @@ export const validationSchema = Joi.object({
   GITHUB_PUBLIC_TOKEN: Joi.string().allow('').optional(),
   GEMINI_API_KEY: Joi.string().allow('').optional(),
   GEMINI_MODEL: Joi.string().allow('').optional(),
+  AI_CHECKS_PER_MINUTE: Joi.number().integer().min(1).optional(),
   AI_CHECKS_PER_DAY: Joi.number().integer().min(0).optional(),
   SEED_DEMO_PASSWORD: Joi.string().allow('').optional(),
 

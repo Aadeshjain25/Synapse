@@ -10,7 +10,8 @@ import {
   type CheckResult,
 } from './answer-check';
 
-export type CheckStatus = 'checked' | 'limit' | 'off' | 'error';
+/** busy = the free per-minute limit is hit; try again in a minute. */
+export type CheckStatus = 'checked' | 'limit' | 'busy' | 'off' | 'error';
 
 /** Answers kept in memory (repo + commit + question). */
 const CACHE_SIZE = 1000;
@@ -30,6 +31,10 @@ export class AnswerCheckService {
   private readonly cache = new Map<string, CheckResult>();
   private day = '';
   private used = 0;
+  /** Start times of checks in the last minute (free tier: a few per minute). */
+  private recent: number[] = [];
+  /** After a 429, wait until this time before asking Google again. */
+  private coolUntil = 0;
 
   constructor(private readonly config: ConfigService) {}
 
@@ -52,15 +57,21 @@ export class AnswerCheckService {
   }
 
   /** Whether a check can run today (and counts it if so). */
-  private take(): boolean {
-    const today = new Date().toISOString().slice(0, 10);
+  /** Whether a check can run now: 'ok' (and counts it), 'busy' or 'limit'. */
+  private take(): 'ok' | 'busy' | 'limit' {
+    const now = Date.now();
+    const today = new Date(now).toISOString().slice(0, 10);
     if (today !== this.day) {
       this.day = today;
       this.used = 0;
     }
-    if (this.used >= this.ai.checksPerDay) return false;
+    if (this.used >= this.ai.checksPerDay) return 'limit';
+    if (now < this.coolUntil) return 'busy';
+    this.recent = this.recent.filter((t) => now - t < 60_000);
+    if (this.recent.length >= this.ai.checksPerMinute) return 'busy';
+    this.recent.push(now);
     this.used += 1;
-    return true;
+    return 'ok';
   }
 
   async check(
@@ -73,7 +84,8 @@ export class AnswerCheckService {
     if (hit) return { status: 'checked', result: hit };
     if (!this.enabled) return { status: 'off' };
     if (!candidates.length) return { status: 'error' };
-    if (!this.take()) return { status: 'limit' };
+    const slot = this.take();
+    if (slot !== 'ok') return { status: slot };
 
     try {
       const sources = new Map<string, string[]>();
@@ -105,12 +117,10 @@ export class AnswerCheckService {
         },
       );
       if (res.status === 429) {
-        // Google's own quota ran out first: stop for the rest of the day.
-        this.used = this.ai.checksPerDay;
-        this.logger.warn(
-          'Gemini quota reached (429); engine-only until tomorrow',
-        );
-        return { status: 'limit' };
+        // Google's own limit (per minute, or the day's quota): pause a minute.
+        this.coolUntil = Date.now() + 65_000;
+        this.logger.warn('Gemini rate limit (429); engine-only for a minute');
+        return { status: 'busy' };
       }
       if (!res.ok) {
         this.logger.warn(`Gemini check failed: HTTP ${res.status}`);

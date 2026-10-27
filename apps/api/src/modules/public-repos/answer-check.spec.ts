@@ -121,6 +121,7 @@ describe('AnswerCheckService', () => {
         geminiApiKey: 'k',
         geminiModel: 'gemini-test',
         checksPerDay: 2,
+        checksPerMinute: 10,
         ...ai,
       }),
     } as unknown as ConfigService);
@@ -173,19 +174,29 @@ describe('AnswerCheckService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("treats Google's 429 as today's limit and errors as engine-only", async () => {
+  it('pauses a minute on Google 429 and keeps to the per-minute budget', async () => {
     fetchMock.mockImplementationOnce(() => reply('', 429));
     const svc = make({ checksPerDay: 50 });
     expect(
       (await svc.check('a', 'q', parseCandidates(MAP), source)).status,
-    ).toBe('limit');
+    ).toBe('busy');
     expect(
       (await svc.check('b', 'q', parseCandidates(MAP), source)).status,
-    ).toBe('limit');
+    ).toBe('busy');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockImplementation(() => reply(good));
+    const perMinute = make({ checksPerDay: 50, checksPerMinute: 1 });
+    expect(
+      (await perMinute.check('c', 'q', parseCandidates(MAP), source)).status,
+    ).toBe('checked');
+    expect(
+      (await perMinute.check('d', 'q', parseCandidates(MAP), source)).status,
+    ).toBe('busy');
 
     fetchMock.mockImplementationOnce(() => reply('not json'));
     expect(
-      (await make({}).check('c', 'q', parseCandidates(MAP), source)).status,
+      (await make({}).check('e', 'q', parseCandidates(MAP), source)).status,
     ).toBe('error');
   });
 });

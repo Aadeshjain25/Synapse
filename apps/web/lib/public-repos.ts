@@ -27,7 +27,7 @@ export interface AskAnswer {
   confidence: "high" | "medium" | "low";
   ai: {
     /** checked: an AI model read the code; otherwise engine-only. */
-    status: "checked" | "limit" | "off" | "error";
+    status: "checked" | "limit" | "busy" | "off" | "error";
     notSure: boolean;
     summary: string;
     picks: {

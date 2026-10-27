@@ -7,6 +7,8 @@ export interface AiConfig {
   geminiModel: string;
   /** AI checks per day (UTC), kept under the key's free quota. */
   checksPerDay: number;
+  /** AI checks per minute (free tiers allow only a few). */
+  checksPerMinute: number;
 }
 
 export default (): { ai: AiConfig } => ({
@@ -16,6 +18,10 @@ export default (): { ai: AiConfig } => ({
     checksPerDay: Math.max(
       0,
       Number(process.env.AI_CHECKS_PER_DAY ?? 200) || 0,
+    ),
+    checksPerMinute: Math.max(
+      1,
+      Number(process.env.AI_CHECKS_PER_MINUTE ?? 4) || 4,
     ),
   },
 });
