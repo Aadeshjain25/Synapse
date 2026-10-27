@@ -270,7 +270,11 @@ function findDeadCode(
   return cap(findings);
 }
 
-/** Conventional entry points plus files package.json publishes (main/exports/bin). */
+/** A source file named in an npm script command (not in dist/ or build/). */
+const SCRIPT_FILE =
+  /(?:^|[\s='"])((?!dist\/|build\/)[\w./-]+\.(?:[cm]?[jt]sx?|py))(?=$|[\s'"])/g;
+
+/** Conventional entry points plus files package.json publishes (main/exports/bin) or runs (scripts). */
 function entryFiles({ files, configs, resolver }: CleanupInput): Set<string> {
   const idByPath = new Map(files.map((f) => [f.path, f.id]));
   const entries = new Set<string>();
@@ -288,6 +292,12 @@ function entryFiles({ files, configs, resolver }: CleanupInput): Set<string> {
       collect(json.module, candidates);
       collect(json.bin, candidates);
       collect(json.exports, candidates);
+      // Files run by npm scripts ("worker": "tsx src/temporal/worker.ts").
+      if (json.scripts && typeof json.scripts === 'object')
+        for (const command of Object.values(json.scripts))
+          if (typeof command === 'string')
+            for (const m of command.matchAll(SCRIPT_FILE))
+              candidates.push(`./${m[1].replace(/^\.\//, '')}`);
     } catch {
       continue;
     }

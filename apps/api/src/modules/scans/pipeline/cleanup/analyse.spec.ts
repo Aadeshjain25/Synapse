@@ -100,6 +100,24 @@ describe('analyseCleanup: dead code', () => {
     expect(r.findings).toEqual([]);
   });
 
+  it('treats files npm scripts run as entry points', () => {
+    const r = scan(
+      {
+        'backend/src/temporal/worker.ts':
+          'export async function run() {}\nrun();',
+        'backend/src/server.ts':
+          "app.get('/health', (_req, res) => res.json({}));",
+      },
+      new Map([
+        [
+          'backend/package.json',
+          '{ "scripts": { "worker": "tsx src/temporal/worker.ts", "start": "node dist/server.js" } }',
+        ],
+      ]),
+    );
+    expect(r.findings).toEqual([]);
+  });
+
   it('flags a never-called private method but only LOW for public ones', () => {
     const r = scan({
       'src/main.ts': "import { Svc } from './svc';\nnew Svc().run();",

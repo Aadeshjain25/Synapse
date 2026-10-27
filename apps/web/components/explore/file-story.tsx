@@ -65,14 +65,22 @@ const Empty = ({ children }: { children: ReactNode }) => (
 
 function Decisions({ story }: { story: Story }) {
   const { file } = story;
+  // Public repo pages have no Sync history button.
+  const publicPage = !!useExplore().loadSource;
   if (story.decisions.length === 0) {
     const words = story.pullRequests.filter((pr) => pr.excerpt).slice(0, 3);
     if (words.length === 0)
       return (
         <Empty>
           No recorded reasons for this file yet. They come from pull request
-          descriptions, review discussions and reverts. Use{" "}
-          <span className="text-foreground">Sync history</span> to pull them in.
+          descriptions, review discussions and reverts.
+          {!publicPage && (
+            <>
+              {" "}
+              Use <span className="text-foreground">Sync history</span> to pull
+              them in.
+            </>
+          )}
         </Empty>
       );
     return (

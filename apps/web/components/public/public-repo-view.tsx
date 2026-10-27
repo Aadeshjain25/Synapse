@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
@@ -23,11 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
-import {
-  FINDING_LABEL,
-  languageName,
-  type FindingType,
-} from "@/lib/explore";
+import { FINDING_LABEL, languageName, type FindingType } from "@/lib/explore";
 import { buildFileTree } from "@/lib/file-tree";
 import { relativeTime } from "@/lib/format";
 import {
@@ -49,6 +46,24 @@ const TABS: [Tab, string][] = [
   ["cleanup", "Cleanup"],
   ["files", "Files"],
 ];
+
+/** The last ready state per repo, so a reload or Back shows it at once. */
+const STORE_KEY = (full: string) => `synapse:public:${full.toLowerCase()}`;
+function readState(full: string): PublicRepoState | null {
+  try {
+    const raw = sessionStorage.getItem(STORE_KEY(full));
+    return raw ? (JSON.parse(raw) as PublicRepoState) : null;
+  } catch {
+    return null;
+  }
+}
+function writeState(full: string, state: PublicRepoState): void {
+  try {
+    sessionStorage.setItem(STORE_KEY(full), JSON.stringify(state));
+  } catch {
+    // Private mode or storage full: the page still works, just refetches.
+  }
+}
 
 /* ------------------------------------------------------------------------ */
 /* Scanning                                                                  */
@@ -74,7 +89,7 @@ function Scanning({ state }: { state: PublicRepoState | undefined }) {
       ? 0
       : Math.min(STEPS.length - 1, Math.floor(elapsed / 9));
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-5 rounded-2xl border bg-card p-6">
+    <div className="mx-auto flex w-full max-w-md animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-5 rounded-2xl border bg-card p-6 shadow-[0_0_80px_-30px_rgba(139,92,246,0.55)]">
       <div className="flex flex-col gap-1">
         <p className="flex items-center gap-2 font-medium">
           <Loader2 aria-hidden className="size-4 animate-spin text-brand" />
@@ -422,37 +437,61 @@ export function PublicRepoView({
   name: string;
 }) {
   const full = `${owner}/${name}`;
-  const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("ask");
-  const [selected, setSelected] = useState<string | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const tab: Tab = TABS.some(([t]) => t === params.get("tab"))
+    ? (params.get("tab") as Tab)
+    : "ask";
+  const selected = params.get("file");
+  // Tab and file live in the URL: refresh, share and Back keep your place.
+  const go = (next: { tab?: Tab; file?: string | null }) => {
+    const q = new URLSearchParams(params.toString());
+    const t = next.tab ?? tab;
+    if (t === "ask") q.delete("tab");
+    else q.set("tab", t);
+    if (next.file !== undefined) {
+      if (next.file) q.set("file", next.file);
+      else q.delete("file");
+    }
+    const query = q.toString();
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
+  };
 
-  // Opening scans the repository when it's new or a day old; once per visit.
-  const open = useMutation({
-    mutationFn: () => publicApi.open(owner, name),
-    onSuccess: (state) =>
-      queryClient.setQueryData(publicKeys.status(full), state),
+  // Opening scans the repository only when it's new or a day old. Cached for
+  // the visit (and the tab, across reloads), so Back never starts it again.
+  const [remembered, setRemembered] = useState<PublicRepoState | null>(null);
+  useEffect(() => setRemembered(readState(full)), [full]);
+  const open = useQuery({
+    queryKey: publicKeys.repo(full),
+    queryFn: () => publicApi.open(owner, name),
+    staleTime: 30 * 60_000,
+    gcTime: 60 * 60_000,
+    retry: false,
+    refetchOnMount: false,
+    placeholderData: remembered ?? undefined,
   });
-  const opened = useRef(false);
-  useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    open.mutate();
-  }, [open]);
-
   const status = useQuery({
     queryKey: publicKeys.status(full),
     queryFn: () => publicApi.status(owner, name),
-    enabled: open.isSuccess,
+    enabled:
+      !!open.data && !open.isPlaceholderData && open.data.status !== "ready",
+    gcTime: 60 * 60_000,
     refetchInterval: (q) => {
       const s = q.state.data?.status;
-      return s === "queued" || s === "running" ? 3000 : false;
+      return s === "ready" || s === "failed" ? false : 3000;
     },
   });
-  const state = status.data ?? open.data;
+  const state =
+    status.data && status.dataUpdatedAt >= open.dataUpdatedAt
+      ? status.data
+      : open.data;
+  useEffect(() => {
+    if (state?.status === "ready") writeState(full, state);
+  }, [full, state]);
 
   const openFile = (path: string) => {
-    setSelected(path);
-    setTab("files");
+    go({ tab: "files", file: path });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -473,7 +512,7 @@ export function PublicRepoView({
       }}
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-28 pb-32 sm:px-6">
-        <header className="flex flex-col gap-3">
+        <header className="flex animate-[fade-up_.6s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3">
           <Link
             href="/github"
             className="w-fit text-xs text-muted-foreground hover:text-foreground"
@@ -509,7 +548,7 @@ export function PublicRepoView({
           </div>
         </header>
 
-        {open.isError ? (
+        {open.isError && !state ? (
           <div className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border bg-card p-8 text-center">
             <AlertCircle aria-hidden className="size-6 text-destructive" />
             <p className="text-sm">{errorMessage(open.error)}</p>
@@ -517,7 +556,12 @@ export function PublicRepoView({
               <Link href="/github">Try another repository</Link>
             </Button>
           </div>
-        ) : !state || (!ready && state.status !== "failed") ? (
+        ) : !state ? (
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-9 w-72" />
+            <Skeleton className="h-40 w-full" />
+          </div>
+        ) : !ready && state.status !== "failed" ? (
           <Scanning state={state} />
         ) : state.status === "failed" && !ready ? (
           <div className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border bg-card p-8 text-center">
@@ -528,16 +572,19 @@ export function PublicRepoView({
           </div>
         ) : (
           <>
-            <div className="flex gap-1 border-b" role="tablist">
+            <div
+              className="flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] gap-1 border-b"
+              role="tablist"
+            >
               {TABS.map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
                   role="tab"
                   aria-selected={tab === value}
-                  onClick={() => setTab(value)}
+                  onClick={() => go({ tab: value })}
                   className={cn(
-                    "-mb-px border-b-2 px-3 py-2 text-sm transition-colors",
+                    "-mb-px border-b-2 px-3 py-2 text-sm transition-[color,border-color] duration-300",
                     tab === value
                       ? "border-brand font-medium text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground",
@@ -547,17 +594,22 @@ export function PublicRepoView({
                 </button>
               ))}
             </div>
-            {tab === "ask" && <AskTab owner={owner} name={name} />}
-            {tab === "overview" && <OverviewTab owner={owner} name={name} />}
-            {tab === "cleanup" && <CleanupTab owner={owner} name={name} />}
-            {tab === "files" && (
-              <FilesTab
-                owner={owner}
-                name={name}
-                selected={selected}
-                onSelect={setSelected}
-              />
-            )}
+            <div
+              key={tab}
+              className="animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both]"
+            >
+              {tab === "ask" && <AskTab owner={owner} name={name} />}
+              {tab === "overview" && <OverviewTab owner={owner} name={name} />}
+              {tab === "cleanup" && <CleanupTab owner={owner} name={name} />}
+              {tab === "files" && (
+                <FilesTab
+                  owner={owner}
+                  name={name}
+                  selected={selected}
+                  onSelect={(file) => go({ file })}
+                />
+              )}
+            </div>
           </>
         )}
       </div>

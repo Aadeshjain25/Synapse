@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { LandingBackdrop } from "@/components/landing/backdrop";
@@ -27,10 +28,12 @@ export default async function PublicRepoPage({ params }: { params: Params }) {
       <SiteHeader />
       <main className="relative isolate min-h-dvh">
         <LandingBackdrop />
-        <PublicRepoView
-          owner={decodeURIComponent(owner)}
-          name={decodeURIComponent(name)}
-        />
+        <Suspense>
+          <PublicRepoView
+            owner={decodeURIComponent(owner)}
+            name={decodeURIComponent(name)}
+          />
+        </Suspense>
       </main>
     </>
   );

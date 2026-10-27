@@ -90,6 +90,20 @@ function bodyOf(node: ts.Node): ts.Node | undefined {
   return undefined;
 }
 
+/** Router methods that register a route or middleware. */
+const ROUTE_METHODS = new Set([
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
+  'del',
+  'all',
+  'options',
+  'head',
+  'use',
+]);
+
 class FileParser {
   private readonly analysis: FileAnalysis = {
     symbols: [],
@@ -137,6 +151,7 @@ class FileParser {
     }
     if (ts.isVariableStatement(node)) return this.variableStatement(node);
     if (ts.isExpressionStatement(node) && this.commonJsExport(node)) return;
+    if (ts.isExpressionStatement(node) && this.routeRegistration(node)) return;
     // Anything else (calls, if-blocks, namespaces…) is module-level code.
     this.collect(node, null);
   }
@@ -368,6 +383,60 @@ class FileParser {
     }
   }
 
+  /**
+   * `app.post("/api/search", handler)`, `router.get(...)`, `app.use("/x",
+   * router)`, `app.use(cors())`: Express, Fastify, Hono and Koa-router style
+   * routes and middleware at module level. Each becomes a symbol named for
+   * its route ("POST /api/search"), so search, callers and briefs see the
+   * code that would otherwise be anonymous module-level code. Marked with a
+   * "route" decorator: the framework calls them, so they're never dead code.
+   */
+  private routeRegistration(node: ts.ExpressionStatement): boolean {
+    const call = node.expression;
+    if (!ts.isCallExpression(call)) return false;
+    const callee = call.expression;
+    if (!ts.isPropertyAccessExpression(callee)) return false;
+    const method = callee.name.text.toLowerCase();
+    if (!ROUTE_METHODS.has(method)) return false;
+    const target = callee.expression;
+    if (!ts.isIdentifier(target) && !ts.isPropertyAccessExpression(target))
+      return false;
+    const [first, ...rest] = call.arguments;
+    if (!first) return false;
+    const path =
+      ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)
+        ? first.text
+        : null;
+    let name: string;
+    if (path !== null && path.startsWith('/')) {
+      if (!rest.length) return false;
+      name = `${method === 'use' ? 'USE' : method.toUpperCase()} ${path}`;
+    } else if (method === 'use') {
+      // Middleware: app.use(cors()), app.use(express.json()).
+      const what = ts.isCallExpression(first) ? first.expression : first;
+      const label = what.getText(this.sf).replace(/\s+/g, '');
+      if (!/^[\w$.]{1,60}$/.test(label)) return false;
+      name = `USE ${label}`;
+    } else {
+      return false;
+    }
+    const index = this.add(node, name, CodeSymbolKind.FUNCTION, {
+      exported: false,
+    });
+    const symbol = this.analysis.symbols[index];
+    if (symbol) {
+      symbol.decorators = ['route'];
+      symbol.words = [
+        method === 'use' && path === null ? 'middleware' : 'route endpoint',
+        symbol.words,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    this.collect(call, index);
+    return true;
+  }
+
   /** module.exports = …, exports.name = … */
   private commonJsExport(node: ts.ExpressionStatement): boolean {
     const expr = node.expression;
@@ -426,7 +495,23 @@ class FileParser {
   private collect(node: ts.Node, from: number | null): void {
     // Locals and parameters with a known class type: `const s = new Foo()`, `(s: Foo) =>`.
     const localTypes = new Map<string, string>();
+    let readsEnv = false;
     const visit = (n: ts.Node): void => {
+      // process.env / import.meta.env: this code reads configuration.
+      if (
+        !readsEnv &&
+        from !== null &&
+        ts.isPropertyAccessExpression(n) &&
+        n.name.text === 'env' &&
+        /^(process|import\.meta)$/.test(n.expression.getText(this.sf))
+      ) {
+        readsEnv = true;
+        const symbol = this.analysis.symbols[from];
+        if (symbol)
+          symbol.words = [symbol.words, 'config environment settings']
+            .filter(Boolean)
+            .join(' ');
+      }
       if (
         (ts.isVariableDeclaration(n) || ts.isParameter(n)) &&
         ts.isIdentifier(n.name)
