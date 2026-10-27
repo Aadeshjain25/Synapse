@@ -194,6 +194,8 @@ const SYNONYMS_RAW: Record<string, string[]> = {
   job: ['queue', 'worker', 'cron'],
   test: ['spec'],
   configurable: ['config'],
+  configuration: ['config', 'environment', 'setting'],
+  config: ['environment', 'setting'],
   configure: ['config'],
   setting: ['config'],
   env: ['config'],
@@ -212,6 +214,7 @@ const SETTING_WORDS = stemmed([
   'config',
   'configurable',
   'configure',
+  'configuration',
   'setting',
   'env',
   'environment',
@@ -246,10 +249,14 @@ export function isSettingTask(task: string): boolean {
  */
 export function taskWords(task: string): string[] {
   return tokenize(
-    task.replace(
-      /\b(?:and\s+)?(?:add|write|include|with)\s+(?:an?\s+|some\s+)?(?:unit\s+|e2e\s+|integration\s+)?tests?(?:\s+for\s+(?:it|this|that))?/gi,
-      ' ',
-    ),
+    task
+      // "rate limiting" lives in a throttle or a middleware when the code
+      // doesn't say rate limit itself.
+      .replace(/\brate[\s-]?limit\w*/gi, '$& throttle middleware')
+      .replace(
+        /\b(?:and\s+)?(?:add|write|include|with)\s+(?:an?\s+|some\s+)?(?:unit\s+|e2e\s+|integration\s+)?tests?(?:\s+for\s+(?:it|this|that))?/gi,
+        ' ',
+      ),
   );
 }
 
@@ -385,6 +392,8 @@ export const ENTRY_WORDS = stemmed([
   'screen',
   'handler',
 ]);
+/** "POST /api/search": a route registered in module-level code (parse-file). */
+const ROUTE_SYMBOL = /^(GET|POST|PUT|PATCH|DELETE|DEL|ALL|OPTIONS|HEAD|USE) \//;
 export const ENTRY_FILE =
   /(controller|routes?|router|handlers?|resolvers?|webhooks?|page)\.[cm]?[jt]sx?$|(^|\/)(routes|pages)\/|(^|\/)app\/api\/|(^|\/)(views|urls|routers?|endpoints)\.py$/i;
 
@@ -876,9 +885,15 @@ export function buildPlan(input: PlanInput): Plan {
   // "Add X to the Y endpoint": start where the request comes in, even if a
   // helper file matches more words.
   if (keywords.some((k) => ENTRY_WORDS.has(k))) {
-    const at = files.findIndex(
-      (f) => ENTRY_FILE.test(f.path) && f.symbols.length > 0,
+    // Route files by name, or files registering routes (an Express server.ts).
+    const routesIn = new Set(
+      input.symbols
+        .filter((s) => ROUTE_SYMBOL.test(s.name))
+        .map((s) => pathById.get(s.fileId)),
     );
+    const isEntry = (f: PlannedFile) =>
+      (ENTRY_FILE.test(f.path) || routesIn.has(f.path)) && f.symbols.length > 0;
+    const at = files.findIndex(isEntry);
     // Otherwise an entry file that reaches the best match within two imports
     // (controller → service → helper).
     const top = files[0]?.path;
@@ -890,13 +905,7 @@ export function buildPlan(input: PlanInput): Plan {
         ? files.splice(at, 1)[0]
         : ranked
             .slice(0, limit * 2)
-            .find(
-              (f) =>
-                ENTRY_FILE.test(f.path) &&
-                f.symbols.length > 0 &&
-                near.has(f.path) &&
-                !files.includes(f),
-            );
+            .find((f) => isEntry(f) && near.has(f.path) && !files.includes(f));
     if (entry) {
       entry.entry = true;
       files.unshift(entry);

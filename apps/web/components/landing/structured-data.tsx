@@ -14,7 +14,7 @@ export function StructuredData() {
         name: "Synapse",
         alternateName: ["Ask Synapse", "Synapse MCP"],
         url: SITE.url,
-        logo: `${SITE.url}/icon.svg`,
+        logo: `${SITE.url}/logo.png`,
         email: SITE.supportEmail,
         sameAs: SITE.sameAs,
       },

@@ -200,6 +200,48 @@ describe('parseFile', () => {
     });
   });
 
+  it('turns module-level routes and middleware into symbols', () => {
+    const analysis = parseFile(
+      'server.ts',
+      [
+        "import cors from 'cors';",
+        "import users from './users';",
+        'const app = express();',
+        'app.use(cors());',
+        "app.use('/users', users);",
+        "app.post('/api/search', async (req, res) => {",
+        '  const client = await getClient(process.env.QUEUE);',
+        "  res.status(400).json({ error: 'city is required' });",
+        '});',
+        "app.get('/health', () => ok());",
+        'app.listen(3000);',
+      ].join('\n'),
+    );
+    const routes = analysis.symbols.filter((s) =>
+      s.decorators.includes('route'),
+    );
+    expect(routes.map((s) => [s.name, s.startLine, s.endLine])).toEqual([
+      ['USE cors', 4, 4],
+      ['USE /users', 5, 5],
+      ['POST /api/search', 6, 9],
+      ['GET /health', 10, 10],
+    ]);
+    const post = routes[2];
+    expect(post?.words).toContain('route');
+    expect(post?.words).toContain('city');
+    expect(post?.words).toContain('config');
+    // The router passed to app.use is used by that route, not by nobody.
+    const index = analysis.symbols.indexOf(routes[1]);
+    expect(
+      analysis.references.some(
+        (r) =>
+          r.from === index &&
+          r.target.type === 'name' &&
+          r.target.name === 'users',
+      ),
+    ).toBe(true);
+  });
+
   it('reports syntax errors without throwing', () => {
     expect(parseFile('a.ts', 'function (').hadErrors).toBe(true);
   });

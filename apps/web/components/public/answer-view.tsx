@@ -38,9 +38,11 @@ export function EditMapView({ map }: { map: EditMap }) {
       {map.files.map((file, i) => (
         <div
           key={file.path}
+          style={{ animationDelay: `${i * 70}ms` }}
           className={cn(
-            "flex flex-col gap-3 rounded-xl border bg-card p-4",
-            i === 0 && "border-brand/40 bg-brand/[0.04]",
+            "flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3 rounded-xl border bg-card p-4 transition-colors duration-300 hover:border-white/[0.14]",
+            i === 0 &&
+              "border-brand/40 bg-brand/[0.04] shadow-[0_0_50px_-24px_rgba(139,92,246,0.6)] hover:border-brand/60",
           )}
         >
           <div className="flex items-center gap-2">
@@ -103,7 +105,7 @@ export function EditMapView({ map }: { map: EditMap }) {
       ))}
 
       {map.pattern && (
-        <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+        <div className="flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-2 rounded-xl border bg-card p-4 [animation-delay:250ms]">
           <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
             <Sparkles aria-hidden className="size-3.5" />
             Pattern to copy
@@ -116,7 +118,7 @@ export function EditMapView({ map }: { map: EditMap }) {
       )}
 
       {map.tests.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+        <div className="flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-2 rounded-xl border bg-card p-4 [animation-delay:250ms]">
           <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
             <FlaskConical aria-hidden className="size-3.5" />
             Tests that cover it
