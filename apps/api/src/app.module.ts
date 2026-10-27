@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import appConfig from './config/app.config';
 import authConfig from './config/auth.config';
+import aiConfig from './config/ai.config';
 import githubConfig from './config/github.config';
 import notifyConfig from './config/notify.config';
 import razorpayConfig from './config/razorpay.config';
@@ -46,6 +47,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
         jobsConfig,
         razorpayConfig,
         notifyConfig,
+        aiConfig,
       ],
       validationSchema,
       validationOptions,

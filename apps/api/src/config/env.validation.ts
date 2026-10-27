@@ -71,6 +71,9 @@ export const validationSchema = Joi.object({
   GITHUB_WEBHOOK_SECRET: Joi.string().min(20).allow('').optional(),
   GITHUB_WEBHOOK_PROXY_URL: Joi.string().uri().allow('').optional(),
   GITHUB_PUBLIC_TOKEN: Joi.string().allow('').optional(),
+  GEMINI_API_KEY: Joi.string().allow('').optional(),
+  GEMINI_MODEL: Joi.string().allow('').optional(),
+  AI_CHECKS_PER_DAY: Joi.number().integer().min(0).optional(),
   SEED_DEMO_PASSWORD: Joi.string().allow('').optional(),
 
   // Background jobs (Phase 2). Default: on, except NODE_ENV=test.

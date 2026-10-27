@@ -37,7 +37,12 @@ import {
 } from "@/lib/public-repos";
 import { cn } from "@/lib/utils";
 
-import { EditMapView, MarkdownText } from "./answer-view";
+import {
+  AnswerNotice,
+  CheckedAnswerView,
+  EditMapView,
+  MarkdownText,
+} from "./answer-view";
 
 type Tab = "ask" | "overview" | "cleanup" | "files";
 const TABS: [Tab, string][] = [
@@ -201,21 +206,51 @@ function AskTab({ owner, name }: { owner: string; name: string }) {
       {!question ? (
         <p className="text-sm text-muted-foreground">
           Ask where something lives or where a change goes. Synapse answers from
-          the code graph: the files and lines, who calls them, the pattern to
-          copy and the tests. No AI guessing.
+          the code graph, then AI reads that code to confirm the exact place.
+          Every answer says whether it was checked.
         </p>
       ) : answer.isPending ? (
         <div className="flex flex-col gap-3">
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 aria-hidden className="size-3.5 animate-spin" />
+            Finding the code, then reading it to check…
+          </p>
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
       ) : answer.isError ? (
         <p className="text-sm text-destructive">{errorMessage(answer.error)}</p>
-      ) : map ? (
-        <EditMapView map={map} />
+      ) : answer.data.ai.status === "checked" && !answer.data.ai.notSure ? (
+        <div className="flex flex-col gap-4">
+          <CheckedAnswerView ai={answer.data.ai} />
+          {map && (
+            <details className="group rounded-xl border bg-card/50 p-4">
+              <summary className="cursor-pointer text-sm text-muted-foreground select-none">
+                All files the code graph found
+              </summary>
+              <div className="mt-3">
+                <EditMapView map={map} lead={null} />
+              </div>
+            </details>
+          )}
+        </div>
       ) : (
-        <div className="rounded-xl border bg-card p-4">
-          <MarkdownText markdown={forPeople(answer.data.markdown)} />
+        <div className="flex flex-col gap-3">
+          <AnswerNotice answer={answer.data} />
+          {map ? (
+            <EditMapView
+              map={map}
+              lead={
+                answer.data.confidence === "high" && !answer.data.ai.notSure
+                  ? "Best match"
+                  : null
+              }
+            />
+          ) : (
+            <div className="rounded-xl border bg-card p-4">
+              <MarkdownText markdown={forPeople(answer.data.markdown)} />
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -292,6 +327,8 @@ function Stat({ label, value }: { label: string; value: number | undefined }) {
 function CleanupTab({ owner, name }: { owner: string; name: string }) {
   const full = `${owner}/${name}`;
   const [type, setType] = useState<FindingType | undefined>();
+  // Only sure findings by default: a wrong "unused" loses trust fastest.
+  const [showAll, setShowAll] = useState(false);
   const findings = useQuery({
     queryKey: publicKeys.part(full, "findings"),
     queryFn: () => publicApi.findings(owner, name),
@@ -301,7 +338,9 @@ function CleanupTab({ owner, name }: { owner: string; name: string }) {
     return (
       <p className="text-sm text-destructive">{errorMessage(findings.error)}</p>
     );
-  const all = findings.data;
+  const sure = findings.data.filter((f) => f.confidence === "HIGH");
+  const unsure = findings.data.length - sure.length;
+  const all = showAll ? findings.data : sure;
   const shown = all.filter((f) => !type || f.type === type).slice(0, 100);
   return (
     <div className="flex flex-col gap-4">
@@ -326,9 +365,27 @@ function CleanupTab({ owner, name }: { owner: string; name: string }) {
           </button>
         ))}
       </div>
+      {unsure > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
+          <span className="text-muted-foreground">
+            {showAll
+              ? `Including ${unsure} possible finding${unsure === 1 ? "" : "s"}: code may be used in ways Synapse can't see (reflection, config, other repos).`
+              : `Showing only findings Synapse is sure about. ${unsure} more ${unsure === 1 ? "is" : "are"} possible but unconfirmed.`}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll ? "Only sure ones" : "Show possible ones"}
+          </Button>
+        </div>
+      )}
       {shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nothing to clean up here. Tidy codebase.
+          {showAll || unsure === 0
+            ? "Nothing to clean up here. Tidy codebase."
+            : "No findings Synapse is sure about."}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">

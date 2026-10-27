@@ -21,6 +21,25 @@ export interface PublicRepoState {
   commitSha: string | null;
 }
 
+export interface AskAnswer {
+  /** The engine's edit map. */
+  markdown: string;
+  confidence: "high" | "medium" | "low";
+  ai: {
+    /** checked: an AI model read the code; otherwise engine-only. */
+    status: "checked" | "limit" | "off" | "error";
+    notSure: boolean;
+    summary: string;
+    picks: {
+      path: string;
+      symbol: string | null;
+      startLine: number;
+      endLine: number;
+      why: string;
+    }[];
+  };
+}
+
 export interface PublicRepoSummary {
   owner: string;
   name: string;
@@ -95,9 +114,7 @@ export const publicApi = {
   map: (o: string, n: string) =>
     api.get<{ markdown: string }>(`${base(o, n)}/map`),
   ask: (o: string, n: string, question: string) =>
-    api.get<{ markdown: string }>(
-      `${base(o, n)}/ask?q=${encodeURIComponent(question)}`,
-    ),
+    api.get<AskAnswer>(`${base(o, n)}/ask?q=${encodeURIComponent(question)}`),
 };
 
 export const publicKeys = {

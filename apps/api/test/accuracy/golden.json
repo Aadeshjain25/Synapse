@@ -1,0 +1,100 @@
+{
+  "about": "Questions with answers checked by reading the code at the pinned commit. `expect`: any of these files is a right answer (first listed = best). `notDead`: files cleanup must never call unused. Add repos and questions freely; keep commits pinned so answers stay true.",
+  "repos": [
+    {
+      "repo": "Aadeshjain25/hotel-rate-comparator",
+      "commit": "4868c97d87456478b52bb867bd8ba707da044a0c",
+      "questions": [
+        {
+          "q": "Where is routing handled?",
+          "expect": [
+            "backend/src/server.ts",
+            "backend/src/routes/supplierA.routes.ts",
+            "backend/src/routes/supplierB.routes.ts"
+          ]
+        },
+        {
+          "q": "Where would I add rate limiting?",
+          "expect": ["backend/src/server.ts"]
+        },
+        {
+          "q": "Where is the hotel search API endpoint?",
+          "expect": ["backend/src/server.ts"]
+        },
+        {
+          "q": "Where are environment variables read?",
+          "expect": [
+            "backend/src/temporal/client.ts",
+            "backend/src/temporal/worker.ts",
+            "backend/src/server.ts",
+            "backend/src/activities/hotel.activities.ts"
+          ]
+        },
+        {
+          "q": "How is a hotel search cancelled?",
+          "expect": ["backend/src/server.ts"]
+        },
+        {
+          "q": "Where are supplier results merged?",
+          "expect": [
+            "backend/src/workflows/hotelSearch.logic.ts",
+            "backend/src/workflows/hotelSearch.workflow.ts"
+          ]
+        },
+        {
+          "q": "Where is the Temporal worker started?",
+          "expect": ["backend/src/temporal/worker.ts"]
+        }
+      ],
+      "notDead": ["backend/src/temporal/worker.ts", "backend/src/server.ts"]
+    },
+    {
+      "repo": "Aadeshjain25/Synapse",
+      "commit": "3ab77d72f136e8ee72a8bd8bd16e54f00576e0bb",
+      "questions": [
+        {
+          "q": "Where is rate limiting configured?",
+          "expect": [
+            "apps/api/src/app.module.ts",
+            "apps/api/src/modules/auth/auth.controller.ts"
+          ]
+        },
+        {
+          "q": "Where are Razorpay payment signatures verified?",
+          "expect": [
+            "apps/api/src/modules/billing/signature.ts",
+            "apps/api/src/modules/billing/billing.service.ts"
+          ]
+        },
+        {
+          "q": "Where are GitHub webhook signatures verified?",
+          "expect": ["apps/api/src/modules/github/github-webhooks.service.ts"]
+        },
+        {
+          "q": "Where is refresh token reuse detected?",
+          "expect": ["apps/api/src/modules/auth/auth.service.ts"]
+        },
+        {
+          "q": "Where does the PR bot post its comment?",
+          "expect": ["apps/api/src/modules/pr-bot/pr-review.service.ts"]
+        },
+        {
+          "q": "Where is dead code detected?",
+          "expect": ["apps/api/src/modules/scans/pipeline/cleanup/analyse.ts"]
+        },
+        {
+          "q": "Where are emails sent?",
+          "expect": [
+            "apps/api/src/modules/notifications/email.service.ts",
+            "apps/api/src/modules/notifications/notifications.service.ts"
+          ]
+        },
+        {
+          "q": "Where is the landing page hero?",
+          "expect": ["apps/web/components/landing/hero.tsx"]
+        }
+      ],
+      "notDead": ["apps/api/src/main.ts", "apps/web/app/page.tsx"]
+    }
+  ]
+}

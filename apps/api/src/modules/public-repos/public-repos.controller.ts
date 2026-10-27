@@ -20,6 +20,7 @@ import {
 import { ExploreService } from '../explore/explore.service';
 import {
   AnswerDto,
+  AskAnswerDto,
   AskQueryDto,
   PublicRepoStateDto,
   PublicRepoSummaryDto,
@@ -160,20 +161,15 @@ export class PublicReposController {
   @Throttle({ default: { limit: 30, ttl: 10 * 60_000 } })
   @ApiOperation({
     summary:
-      '"Where would I change X?": files, lines, callers and tests (plan_change)',
+      '"Where would I change X?": the engine\'s edit map, checked by AI against the code while today\'s free checks last',
   })
-  @ApiOkResponse({ type: AnswerDto })
-  async ask(
+  @ApiOkResponse({ type: AskAnswerDto })
+  ask(
     @Param('owner') owner: string,
     @Param('name') name: string,
     @Query() query: AskQueryDto,
-  ): Promise<AnswerDto> {
-    return {
-      markdown: await this.repos.tool(owner, name, 'plan_change', {
-        task: query.q,
-        detail: 'map',
-      }),
-    };
+  ): Promise<AskAnswerDto> {
+    return this.repos.ask(owner, name, query.q);
   }
 
   @Get('find')

@@ -1,12 +1,19 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { FileCode2, FlaskConical, Sparkles } from "lucide-react";
+import {
+  CircleHelp,
+  FileCode2,
+  FlaskConical,
+  Info,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 
 import { CodeReceipt } from "@/components/explore/code-receipt";
 import { useExplore } from "@/components/explore/explore-context";
 import { Badge } from "@/components/ui/badge";
-import type { EditMap } from "@/lib/public-repos";
+import type { AskAnswer, EditMap } from "@/lib/public-repos";
 import { cn } from "@/lib/utils";
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -31,7 +38,14 @@ function PathButton({ path, line }: { path: string; line?: number }) {
 }
 
 /** plan_change's edit map as cards: where to change, the pattern, the tests. */
-export function EditMapView({ map }: { map: EditMap }) {
+export function EditMapView({
+  map,
+  lead = "Start here",
+}: {
+  map: EditMap;
+  /** Badge on the first file; null when the engine isn't sure. */
+  lead?: string | null;
+}) {
   const first = map.files[0]?.symbols.find((s) => s.startLine !== null);
   return (
     <div className="flex flex-col gap-3">
@@ -42,6 +56,7 @@ export function EditMapView({ map }: { map: EditMap }) {
           className={cn(
             "flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3 rounded-xl border bg-card p-4 transition-colors duration-300 hover:border-white/[0.14]",
             i === 0 &&
+              !!lead &&
               "border-brand/40 bg-brand/[0.04] shadow-[0_0_50px_-24px_rgba(139,92,246,0.6)] hover:border-brand/60",
           )}
         >
@@ -54,9 +69,9 @@ export function EditMapView({ map }: { map: EditMap }) {
               className="size-4 shrink-0 text-muted-foreground"
             />
             <PathButton path={file.path} />
-            {i === 0 && (
+            {i === 0 && lead && (
               <Badge variant="brand" className="ml-auto shrink-0">
-                Start here
+                {lead}
               </Badge>
             )}
           </div>
@@ -210,4 +225,115 @@ export function MarkdownText({ markdown }: { markdown: string }) {
   }
   flush();
   return <div className="flex flex-col gap-2">{blocks}</div>;
+}
+
+/** Picks an AI model made after reading the code, each with its lines. */
+export function CheckedAnswerView({ ai }: { ai: AskAnswer["ai"] }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-2 rounded-xl border border-success/30 bg-success/[0.05] p-4">
+        <p className="flex items-center gap-2 text-xs font-medium text-success">
+          <ShieldCheck aria-hidden className="size-4" />
+          Checked by AI against the code
+        </p>
+        {ai.summary && <p className="text-sm leading-relaxed">{ai.summary}</p>}
+      </div>
+      {ai.picks.map((pick, i) => (
+        <div
+          key={`${pick.path}:${pick.startLine}`}
+          style={{ animationDelay: `${(i + 1) * 80}ms` }}
+          className={cn(
+            "flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3 rounded-xl border bg-card p-4",
+            i === 0 &&
+              "border-brand/40 bg-brand/[0.04] shadow-[0_0_50px_-24px_rgba(139,92,246,0.6)]",
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold">
+              {i + 1}
+            </span>
+            <FileCode2
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <PathButton path={pick.path} line={pick.startLine} />
+            {i === 0 && (
+              <Badge variant="brand" className="ml-auto shrink-0">
+                Start here
+              </Badge>
+            )}
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-2 pl-7 text-sm">
+            {pick.symbol && (
+              <span className="font-mono font-medium">{pick.symbol}</span>
+            )}
+            <span className="font-mono text-xs text-muted-foreground">
+              L{pick.startLine}
+              {pick.endLine !== pick.startLine && `–${pick.endLine}`}
+            </span>
+            {pick.why && (
+              <span className="text-xs text-muted-foreground">
+                · {pick.why}
+              </span>
+            )}
+          </div>
+          <CodeReceipt
+            path={pick.path}
+            start={pick.startLine}
+            end={pick.endLine}
+            maxLines={14}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What kind of answer this is, said plainly above it. */
+export function AnswerNotice({ answer }: { answer: AskAnswer }) {
+  const { ai, confidence } = answer;
+  const why =
+    ai.status === "limit"
+      ? "Today’s free AI checks are used up, so this answer is from Synapse’s code graph only. AI checks reset tomorrow."
+      : ai.status === "checked"
+        ? "AI read the closest code and found no clear answer to this question."
+        : "This answer is from Synapse’s code graph only, not checked by AI.";
+  const unsure =
+    (ai.status === "checked" && ai.notSure) || confidence === "low";
+  return (
+    <div
+      className={cn(
+        "flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] gap-3 rounded-xl border p-4 text-sm",
+        unsure
+          ? "border-warning/30 bg-warning/[0.05]"
+          : "border-white/[0.08] bg-card",
+      )}
+    >
+      {unsure ? (
+        <CircleHelp
+          aria-hidden
+          className="mt-0.5 size-4 shrink-0 text-warning"
+        />
+      ) : (
+        <Info
+          aria-hidden
+          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+        />
+      )}
+      <div className="flex flex-col gap-1">
+        <p className="font-medium">
+          {unsure
+            ? "Not sure: closest matches below, unverified"
+            : confidence === "high"
+              ? "Engine answer: please check the code"
+              : "Best match: check the code before relying on it"}
+        </p>
+        <p className="text-muted-foreground">
+          {why}
+          {unsure &&
+            " Try the words this repo uses (a function or folder name) for a sharper answer."}
+        </p>
+      </div>
+    </div>
+  );
 }
