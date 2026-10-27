@@ -43,6 +43,8 @@ jobs:
       ACCURACY: "1"
       # Optional repository secret: scores the AI-checked answers too.
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Lets the benchmark download this (private) repository's own tarball.
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 

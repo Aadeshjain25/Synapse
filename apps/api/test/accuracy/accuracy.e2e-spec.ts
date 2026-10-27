@@ -25,7 +25,7 @@ import golden from './golden.json';
  *
  * Off by default (downloads repositories). Run with:
  *   ACCURACY=1 pnpm --filter api test:e2e -- accuracy
- * Tarballs come from codeload.github.com (or ACCURACY_TARBALLS=<dir> with
+ * Tarballs come from the GitHub API (GITHUB_TOKEN for private repos) (or ACCURACY_TARBALLS=<dir> with
  * <owner>-<name>.tar.gz files). MIN_TOP1 sets the pass mark (default 0.5,
  * today's engine-only baseline: raise it as the engine improves).
  */
@@ -53,11 +53,19 @@ run('accuracy benchmark', () => {
     mkdirSync(dir, { recursive: true });
     const file = join(dir, `${repo.replace('/', '-')}.tar.gz`);
     if (existsSync(file)) return file;
+    // The API tarball URL works for public repos, and for private ones the
+    // token can read (CI passes its own token, which can read this repo).
     const res = await realFetch(
-      `https://codeload.github.com/${repo}/tar.gz/${commit}`,
-      process.env.GITHUB_TOKEN
-        ? { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } }
-        : {},
+      `https://api.github.com/repos/${repo}/tarball/${commit}`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'synapse-accuracy',
+          ...(process.env.GITHUB_TOKEN
+            ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+            : {}),
+        },
+      },
     );
     if (!res.ok) throw new Error(`download ${repo}: HTTP ${res.status}`);
     writeFileSync(file, Buffer.from(await res.arrayBuffer()));
