@@ -2,6 +2,31 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-10-27
+
+- Public repo pages: Back and reload keep your place; routes, middleware and config found in answers; favicon for Google (#82)
+- Public repo pages at `/github`: paste any public repo, no signup (#81)
+- API for public repos: scan and explore any public GitHub repo with a read-only token (#80)
+- Python cleanup: fewer false positives found on real repos (#79)
+- SEO: titles, structured data, `/guides` pages and sitemap (#78)
+- Cleanup findings fixes, batched commit sync (#77)
+- Python support: code graph, briefs and cleanup for `.py` files (#76)
+
+## 2026-10-26
+
+- Signed-in users skip the login page; GitHub button resets after Back (#75)
+- Freshness: say when a branch is behind or has diverged from main (#74)
+- Security policy (SECURITY.md) (#73)
+- Dependency updates (#72)
+
+## 2026-10-25
+
+- Changelog for 23 Oct (#71)
+
+## 2026-10-24
+
+- README: architecture with background jobs and MCP clients (#70)
+
 ## 2026-10-23
 
 - README: current status, MCP clients, supported languages (#68)
