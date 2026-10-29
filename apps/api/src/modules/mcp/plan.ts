@@ -487,6 +487,8 @@ export function fullTextRank(
           ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.len) / avg)));
         hits.push(t);
       }
+      // Example apps say the same words as the real code: rank them lower.
+      if (DEMO_PATH.test(d.path)) score *= 0.3;
       return { path: d.path, score, hits };
     })
     .filter((d) => d.score > 0 && !isTestPath(d.path))
@@ -891,8 +893,13 @@ export function buildPlan(input: PlanInput): Plan {
         .filter((s) => ROUTE_SYMBOL.test(s.name))
         .map((s) => pathById.get(s.fileId)),
     );
+    // Never an example app or a test: those register routes too, but the
+    // change goes in the library's own code.
     const isEntry = (f: PlannedFile) =>
-      (ENTRY_FILE.test(f.path) || routesIn.has(f.path)) && f.symbols.length > 0;
+      (ENTRY_FILE.test(f.path) || routesIn.has(f.path)) &&
+      f.symbols.length > 0 &&
+      !DEMO_PATH.test(f.path) &&
+      !isTestPath(f.path);
     const at = files.findIndex(isEntry);
     // Otherwise an entry file that reaches the best match within two imports
     // (controller → service → helper).

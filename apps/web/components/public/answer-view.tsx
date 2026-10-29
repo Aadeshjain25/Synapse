@@ -299,7 +299,9 @@ export function AnswerNotice({ answer }: { answer: AskAnswer }) {
         ? "Lots of questions right now, so this answer is from Synapse’s code graph only. Ask again in a minute for an AI-checked answer."
         : ai.status === "checked"
           ? "AI read the closest code and found no clear answer to this question."
-          : "This answer is from Synapse’s code graph only, not checked by AI.";
+          : ai.status === "off"
+            ? "AI checks aren’t switched on yet, so this answer is from Synapse’s code graph only."
+            : "The AI check didn’t work this time, so this answer is from Synapse’s code graph only. Ask again to retry.";
   const unsure =
     (ai.status === "checked" && ai.notSure) || confidence === "low";
   return (
@@ -335,6 +337,52 @@ export function AnswerNotice({ answer }: { answer: AskAnswer }) {
           {unsure &&
             " Try the words this repo uses (a function or folder name) for a sharper answer."}
         </p>
+      </div>
+    </div>
+  );
+}
+
+/** A plain-words overview an AI model wrote from the repo map. */
+export function OverviewSummary({ summary }: { summary: string }) {
+  return (
+    <div className="flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-2 rounded-xl border border-success/30 bg-success/[0.05] p-4">
+      <p className="flex items-center gap-2 text-xs font-medium text-success">
+        <ShieldCheck aria-hidden className="size-4" />
+        Summarised by AI from the code map below
+      </p>
+      <p className="text-sm leading-relaxed">{summary}</p>
+    </div>
+  );
+}
+
+/** Nothing in the code matched: say so plainly and offer better questions. */
+export function NoMatch({ onAsk }: { onAsk: (q: string) => void }) {
+  return (
+    <div className="flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3 rounded-xl border border-warning/30 bg-warning/[0.05] p-4 text-sm">
+      <p className="flex items-center gap-2 font-medium">
+        <CircleHelp aria-hidden className="size-4 text-warning" />
+        No code clearly matches this question
+      </p>
+      <p className="text-muted-foreground">
+        Ask about a place in the code, using words this repo uses: a feature, a
+        function or a folder name. For the big picture, ask for its
+        architecture.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {[
+          "Give me its architecture",
+          "Where is routing handled?",
+          "Where are errors handled?",
+        ].map((q) => (
+          <button
+            key={q}
+            type="button"
+            onClick={() => onAsk(q)}
+            className="rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-brand/40 hover:text-foreground"
+          >
+            {q}
+          </button>
+        ))}
       </div>
     </div>
   );

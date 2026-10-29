@@ -62,6 +62,12 @@ export class AiCheckDto {
 }
 
 export class AskAnswerDto {
+  @ApiProperty({
+    enum: ['change', 'overview'],
+    description:
+      'change: where to work (edit map); overview: the whole repository (repo map).',
+  })
+  kind!: 'change' | 'overview';
   @ApiProperty({ description: "The engine's edit map, as Markdown." })
   markdown!: string;
   @ApiProperty({ enum: ['high', 'medium', 'low'] })

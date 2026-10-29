@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AiConfig } from '../../config/ai.config';
 import {
   buildPrompt,
+  buildSummaryPrompt,
   buildSnippets,
   validateCheck,
   type Candidate,
@@ -37,6 +38,16 @@ export class AnswerCheckService {
   private coolUntil = 0;
 
   constructor(private readonly config: ConfigService) {}
+
+  /** One line in the logs at startup: whether AI checks are on, and how. */
+  onModuleInit(): void {
+    const ai = this.ai;
+    this.logger.log(
+      this.enabled
+        ? `AI checks on: ${ai.geminiModel}${ai.fallbackModel ? ` (fallback ${ai.fallbackModel})` : ''}, ${ai.checksPerDay}/day, ${ai.checksPerMinute}/min`
+        : `AI checks off: ${ai.geminiApiKey ? 'AI_CHECKS_PER_DAY is 0' : 'GEMINI_API_KEY is not set'}`,
+    );
+  }
 
   private get ai(): AiConfig {
     return this.config.getOrThrow<AiConfig>('ai');
@@ -119,44 +130,11 @@ export class AnswerCheckService {
       const snippets = buildSnippets(candidates.slice(0, CHECK_FILES), sources);
       if (!snippets.length) return { status: 'error' };
 
-      // The main model first; when it's overloaded (503) or rate-limited
-      // (429), the fallback model (Flash-Lite: more free requests) instead.
-      const prompt = buildPrompt(question, snippets);
-      let res: Response | null = null;
-      let limited = false;
-      for (const model of [this.ai.geminiModel, this.ai.fallbackModel]) {
-        if (!model) continue;
-        res = await this.callGemini(model, prompt);
-        if (res.ok) break;
-        if (res.status === 429) limited = true;
-        if (res.status !== 429 && res.status < 500) break;
-        this.logger.warn(
-          `Gemini ${model}: HTTP ${res.status}, trying fallback`,
-        );
-      }
-      if (!res?.ok) {
-        if (limited) {
-          // Google's own limit (per minute, or the day's quota): pause a minute.
-          this.coolUntil = Date.now() + 65_000;
-          return { status: 'busy' };
-        }
-        if (res && res.status >= 500) return { status: 'busy' };
-        this.logger.warn(`Gemini check failed: HTTP ${res?.status ?? '?'}`);
-        return { status: 'error' };
-      }
-      const body = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      const text = body.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-      const raw: unknown = JSON.parse(
-        text.replace(/^```(?:json)?\s*|\s*```$/g, ''),
-      );
+      const reply = await this.generate(buildPrompt(question, snippets));
+      if (reply.status !== 'ok') return { status: reply.status };
+      const raw: unknown = JSON.parse(reply.text);
       const result = validateCheck(raw, snippets);
-      this.cache.set(key, result);
-      if (this.cache.size > CACHE_SIZE) {
-        const oldest = this.cache.keys().next().value;
-        if (oldest !== undefined) this.cache.delete(oldest);
-      }
+      this.remember(key, result);
       return { status: 'checked', result };
     } catch (error) {
       this.logger.warn(
@@ -164,5 +142,84 @@ export class AnswerCheckService {
       );
       return { status: 'error' };
     }
+  }
+
+  /**
+   * A plain-words overview written from the engine's repo map ("give me its
+   * architecture"): the model sees only the map, so it can only restate it.
+   */
+  async summarize(
+    key: string,
+    question: string,
+    map: string,
+  ): Promise<{ status: CheckStatus; result?: CheckResult }> {
+    const hit = this.cached(key);
+    if (hit) return { status: 'checked', result: hit };
+    if (!this.enabled) return { status: 'off' };
+    const slot = this.take();
+    if (slot !== 'ok') return { status: slot };
+    try {
+      const reply = await this.generate(buildSummaryPrompt(question, map));
+      if (reply.status !== 'ok') return { status: reply.status };
+      const raw = JSON.parse(reply.text) as { summary?: unknown };
+      const summary =
+        typeof raw.summary === 'string'
+          ? raw.summary.trim().slice(0, 1200)
+          : '';
+      if (!summary) return { status: 'error' };
+      const result: CheckResult = { notSure: false, summary, picks: [] };
+      this.remember(key, result);
+      return { status: 'checked', result };
+    } catch (error) {
+      this.logger.warn(
+        `Gemini summary failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return { status: 'error' };
+    }
+  }
+
+  private remember(key: string, result: CheckResult): void {
+    this.cache.set(key, result);
+    if (this.cache.size > CACHE_SIZE) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
+    }
+  }
+
+  /**
+   * One JSON answer from Gemini: the main model first; when it's overloaded
+   * (503) or rate-limited (429), the fallback model instead.
+   */
+  private async generate(
+    prompt: string,
+  ): Promise<{ status: 'ok'; text: string } | { status: CheckStatus }> {
+    let res: Response | null = null;
+    let limited = false;
+    for (const model of [this.ai.geminiModel, this.ai.fallbackModel]) {
+      if (!model) continue;
+      res = await this.callGemini(model, prompt);
+      if (res.ok) break;
+      if (res.status === 429) limited = true;
+      if (res.status !== 429 && res.status < 500) break;
+      this.logger.warn(`Gemini ${model}: HTTP ${res.status}, trying fallback`);
+    }
+    if (!res?.ok) {
+      if (limited) {
+        // Google's own limit (per minute, or the day's quota): pause a minute.
+        this.coolUntil = Date.now() + 65_000;
+        return { status: 'busy' };
+      }
+      if (res && res.status >= 500) return { status: 'busy' };
+      this.logger.warn(`Gemini failed: HTTP ${res?.status ?? '?'}`);
+      return { status: 'error' };
+    }
+    const body = (await res.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const text = body.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    return {
+      status: 'ok',
+      text: text.replace(/^```(?:json)?\s*|\s*```$/g, ''),
+    };
   }
 }

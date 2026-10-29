@@ -196,3 +196,29 @@ export const normalizeQuestion = (q: string) =>
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/[?.!]+$/, '');
+
+/**
+ * Questions about the whole repository ("give me its architecture", "how is
+ * it structured", "what does this project do"): answered from the repo map,
+ * not by looking for one place to change.
+ */
+export function isOverviewQuestion(q: string): boolean {
+  return /\b(architecture|overview|structure[sd]?|organi[sz]ed|organi[sz]ation|high[- ]level|big picture|tour|walk me through|explain (the |this )?(repo|repository|codebase|project|code)|what does (this|the|it) (repo|repository|project|codebase|app)?\s*do|how does (this|the) (repo|repository|project|codebase|app) work|tech stack|summar(y|i[sz]e))\b/i.test(
+    q,
+  );
+}
+
+export function buildSummaryPrompt(question: string, map: string): string {
+  return [
+    'A developer new to this repository asked:',
+    `"${question}"`,
+    '',
+    'Answer from the code map below ONLY: it lists the main areas, entry points, routes, most used code, tests and stack.',
+    'Write 4 to 7 short plain sentences: what the project is, how it is laid out, where things start, and what to read first.',
+    'Use the exact folder and file names from the map. Never add files, numbers or facts the map does not state.',
+    '',
+    'Reply with JSON only: {"summary": "..."}',
+    '',
+    map,
+  ].join('\n');
+}

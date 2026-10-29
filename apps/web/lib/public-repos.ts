@@ -22,7 +22,9 @@ export interface PublicRepoState {
 }
 
 export interface AskAnswer {
-  /** The engine's edit map. */
+  /** change: where to work (edit map); overview: the whole repo (repo map). */
+  kind: "change" | "overview";
+  /** The engine's answer. */
   markdown: string;
   confidence: "high" | "medium" | "low";
   ai: {
@@ -60,6 +62,7 @@ export const POPULAR_REPOS = [
 
 /** Questions the Ask tab suggests: the kind the engine answers well. */
 export const EXAMPLE_QUESTIONS = [
+  "Give me its architecture",
   "Where is routing handled?",
   "Where would I add rate limiting?",
   "Where are errors handled?",
@@ -151,7 +154,7 @@ export interface EditMap {
 
 /** Lines written for AI agents, not for people reading the page. */
 const AGENT_LINE =
-  /^(Open only|Make the change|Next:|Other Synapse tools|Trust it|Don't grep)/;
+  /^(Open only|Make the change|Next:|Other Synapse tools|Trust it|Don't grep|Weak match|No files clearly match|.+ at [0-9a-f]{7,} · confidence:)/;
 
 /** The answer without the instructions meant for coding agents. */
 export function forPeople(markdown: string): string {
