@@ -25,6 +25,12 @@ describe('HealthController', () => {
     controller = module.get(HealthController);
   });
 
+  it('answers liveness without checking the database', () => {
+    healthService.check.mockClear();
+    expect(controller.live()).toMatchObject({ status: 'ok' });
+    expect(healthService.check).not.toHaveBeenCalled();
+  });
+
   it('returns the report when healthy', async () => {
     healthService.check.mockResolvedValue(report('ok'));
 

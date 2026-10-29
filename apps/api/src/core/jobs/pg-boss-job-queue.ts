@@ -23,6 +23,8 @@ export class PgBossJobQueue
   private readonly boss: PgBoss;
   private started = false;
   private readonly createdQueues = new Set<string>();
+  /** Worker ids per queue, to wake a worker the moment a job is queued. */
+  private readonly workers = new Map<string, string>();
 
   constructor(
     connectionString: string,
@@ -35,6 +37,9 @@ export class PgBossJobQueue
       // No cron jobs yet: skip the scheduler's clock checks.
       schedule: false,
       deleteAfterDays: 7,
+      // Housekeeping (expire/archive/delete) touches the database: rarely,
+      // so a quiet database can scale to zero between runs.
+      maintenanceIntervalSeconds: config.maintenanceIntervalSeconds,
     });
     this.boss.on('error', (error) =>
       this.logger.error(`Queue error: ${error.message}`),
@@ -71,10 +76,15 @@ export class PgBossJobQueue
   ): Promise<string | null> {
     if (!this.started) return null;
     await this.ensureQueue(name);
-    return this.boss.send(name, data, {
+    const id = await this.boss.send(name, data, {
       singletonKey: options.singletonKey,
       startAfter: options.startAfterSeconds,
     });
+    // Jobs are queued by this same process, so wake the worker now instead
+    // of polling the database every few seconds (which keeps a serverless
+    // database awake around the clock). Delayed jobs get a timer.
+    if (id) this.wake(name, (options.startAfterSeconds ?? 0) * 1000);
+    return id;
   }
 
   async process<N extends JobName>(
@@ -84,14 +94,26 @@ export class PgBossJobQueue
   ): Promise<void> {
     if (!this.started) return;
     await this.ensureQueue(name, options);
-    await this.boss.work<JobPayloads[N]>(
+    const workerId = await this.boss.work<JobPayloads[N]>(
       name,
       { batchSize: 1, pollingIntervalSeconds: this.config.pollIntervalSeconds },
       async ([job]) => {
         if (job) await handler(job.data);
       },
     );
+    this.workers.set(name, workerId);
     this.logger.log(`Worker registered: ${name}`);
+  }
+
+  /** Ask a queue's worker to fetch now (or after `delayMs`), skipping its poll wait. */
+  private wake(name: string, delayMs = 0): void {
+    const id = this.workers.get(name);
+    if (!id) return;
+    const notify = () => {
+      if (this.started) this.boss.notifyWorker(id);
+    };
+    if (delayMs > 0) setTimeout(notify, delayMs + 1000).unref();
+    else notify();
   }
 
   private async ensureQueue(

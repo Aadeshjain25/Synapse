@@ -26,4 +26,11 @@ describe('Health (e2e)', () => {
     expect(body.status).toBe('ok');
     expect(body.checks.database).toBe('up');
   });
+
+  it('GET /api/v1/health/live → 200 without a database check', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/health/live')
+      .expect(200);
+    expect(response.body).toMatchObject({ status: 'ok' });
+  });
 });

@@ -80,7 +80,12 @@ export const validationSchema = Joi.object({
 
   // Background jobs (Phase 2). Default: on, except NODE_ENV=test.
   JOBS_ENABLED: Joi.string().valid('true', 'false').optional(),
-  JOBS_POLL_SECONDS: Joi.number().integer().min(1).max(300).default(15),
+  JOBS_POLL_SECONDS: Joi.number().integer().min(1).max(3600).default(1800),
+  JOBS_MAINTENANCE_SECONDS: Joi.number()
+    .integer()
+    .min(60)
+    .max(23 * 60 * 60)
+    .default(6 * 60 * 60),
   JOBS_MAX_CONNECTIONS: Joi.number().integer().min(1).max(10).default(3),
 
   REDIS_URL: Joi.string()
