@@ -94,5 +94,11 @@ describe("forPeople", () => {
     expect(text).not.toContain("Open only");
     expect(text).not.toContain("Make the change");
     expect(text).toContain("## Tests");
+    expect(text).not.toContain("confidence: high");
+    expect(
+      forPeople(
+        "Weak match: check these files\nNo files clearly match this task.\nSynapse scan abc of main",
+      ),
+    ).toBe("Synapse scan abc of main");
   });
 });

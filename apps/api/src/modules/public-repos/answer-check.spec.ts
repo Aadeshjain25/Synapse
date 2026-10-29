@@ -4,6 +4,7 @@ import {
   buildPrompt,
   buildSnippets,
   engineConfidence,
+  isOverviewQuestion,
   parseCandidates,
   validateCheck,
 } from './answer-check';
@@ -103,6 +104,23 @@ describe('answer check helpers', () => {
     ]);
   });
 
+  it('tells repo-wide questions from where-to-change ones', () => {
+    for (const q of [
+      'Give me its architecture',
+      'How is the codebase structured?',
+      'What does this project do?',
+      'Walk me through the repo',
+      'High-level overview please',
+    ])
+      expect(isOverviewQuestion(q)).toBe(true);
+    for (const q of [
+      'Where is routing handled?',
+      'Where would I add rate limiting?',
+      'Where are errors handled?',
+    ])
+      expect(isOverviewQuestion(q)).toBe(false);
+  });
+
   it('is not sure when nothing real is left', () => {
     expect(validateCheck({ picks: [{ snippet: 42 }] }, [])).toEqual({
       notSure: true,
@@ -193,6 +211,33 @@ describe('AnswerCheckService', () => {
     expect(
       (await make({}).check('y', 'q', parseCandidates(MAP), source)).status,
     ).toBe('busy');
+  });
+
+  it('sums up the repo map, from the map only', async () => {
+    fetchMock.mockImplementation(() =>
+      reply(JSON.stringify({ summary: 'An Express app; start in server.ts.' })),
+    );
+    const r = await make({}).summarize(
+      's',
+      'architecture?',
+      '# Map of acme/app',
+    );
+    expect(r).toEqual({
+      status: 'checked',
+      result: {
+        notSure: false,
+        summary: 'An Express app; start in server.ts.',
+        picks: [],
+      },
+    });
+    const sent = JSON.parse(
+      String(
+        (fetchMock.mock.calls as unknown[][])[0]?.[1] &&
+          ((fetchMock.mock.calls as unknown[][])[0]?.[1] as { body: string })
+            .body,
+      ),
+    ) as { contents: { parts: { text: string }[] }[] };
+    expect(sent.contents[0]?.parts[0]?.text).toContain('# Map of acme/app');
   });
 
   it('pauses a minute on Google 429 and keeps to the per-minute budget', async () => {

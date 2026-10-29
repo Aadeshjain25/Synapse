@@ -28,6 +28,7 @@ import { McpToolsService, ToolInputError } from '../mcp/mcp-tools.service';
 import { ScansService } from '../scans/scans.service';
 import {
   engineConfidence,
+  isOverviewQuestion,
   normalizeQuestion,
   parseCandidates,
   type CheckedPick,
@@ -59,7 +60,9 @@ export interface PublicRepoState {
 }
 
 export interface AskAnswer {
-  /** The engine's edit map (always there). */
+  /** change: where to work (edit map); overview: the whole repo (repo map). */
+  kind: 'change' | 'overview';
+  /** The engine's answer as Markdown (always there). */
   markdown: string;
   confidence: 'high' | 'medium' | 'low';
   ai: {
@@ -106,6 +109,8 @@ export class PublicReposService {
    * response says which happened, so the page never passes a guess as fact.
    */
   async ask(owner: string, name: string, question: string): Promise<AskAnswer> {
+    if (isOverviewQuestion(question))
+      return this.overview(owner, name, question);
     const markdown = await this.tool(owner, name, 'plan_change', {
       task: question,
       detail: 'map',
@@ -123,6 +128,7 @@ export class PublicReposService {
         (await this.explore.source(repo.workspaceId, repo.id, path)).lines,
     );
     return {
+      kind: 'change',
       markdown,
       confidence,
       ai: {
@@ -130,6 +136,33 @@ export class PublicReposService {
         notSure: result?.notSure ?? false,
         summary: result?.summary ?? '',
         picks: result?.picks ?? [],
+      },
+    };
+  }
+
+  /** "Give me its architecture": the repo map, summed up by AI when it can. */
+  private async overview(
+    owner: string,
+    name: string,
+    question: string,
+  ): Promise<AskAnswer> {
+    const markdown = await this.tool(owner, name, 'repo_map', {});
+    const repo = await this.repo(owner, name);
+    const scan = await this.scans.latestSucceeded(repo.id);
+    const { status, result } = await this.checker.summarize(
+      `${repo.id}:${scan?.commitSha ?? ''}:overview`,
+      question,
+      markdown,
+    );
+    return {
+      kind: 'overview',
+      markdown,
+      confidence: 'high',
+      ai: {
+        status,
+        notSure: false,
+        summary: result?.summary ?? '',
+        picks: [],
       },
     };
   }
