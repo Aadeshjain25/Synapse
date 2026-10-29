@@ -14,6 +14,12 @@ import {
 /** busy = the free per-minute limit is hit; try again in a minute. */
 export type CheckStatus = 'checked' | 'limit' | 'busy' | 'off' | 'error';
 
+/** Least thinking each model family allows (Gemini 3: a level; 2.5: a budget). */
+export const thinkingFor = (model: string): Record<string, unknown> =>
+  /gemini-2\./.test(model)
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: /lite/.test(model) ? 'minimal' : 'low' };
+
 /** Answers kept in memory (repo + commit + question). */
 const CACHE_SIZE = 1000;
 /** Files whose code the model sees. */
@@ -86,7 +92,11 @@ export class AnswerCheckService {
     return 'ok';
   }
 
-  private callGemini(model: string, prompt: string): Promise<Response> {
+  private callGemini(
+    model: string,
+    prompt: string,
+    thinking = true,
+  ): Promise<Response> {
     return fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
@@ -100,6 +110,9 @@ export class AnswerCheckService {
           generationConfig: {
             temperature: 0,
             responseMimeType: 'application/json',
+            // Picking from given snippets needs little thinking, and thinking
+            // is what made free models time out.
+            ...(thinking ? { thinkingConfig: thinkingFor(model) } : {}),
           },
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -200,6 +213,9 @@ export class AnswerCheckService {
       if (!model) continue;
       try {
         res = await this.callGemini(model, prompt);
+        // A model that doesn't take the thinking setting: once more without.
+        if (res.status === 400)
+          res = await this.callGemini(model, prompt, false);
       } catch (error) {
         // Timed out or the network failed: try the fallback model.
         this.logger.warn(

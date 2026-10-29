@@ -391,9 +391,13 @@ export class GithubApiService {
         throw new GithubApiError(429, `GitHub rate limit on ${path}`);
       }
       const text = await response.text();
-      this.logger.warn(
-        `GitHub ${method} ${path} → ${response.status}: ${text.slice(0, 200)}`,
-      );
+      // A file that isn't there (404 on /contents/…) is a normal answer for
+      // callers that probe for optional files (package.json per folder).
+      const missingFile =
+        response.status === 404 && path.includes('/contents/');
+      const line = `GitHub ${method} ${path} → ${response.status}: ${text.slice(0, 200)}`;
+      if (missingFile) this.logger.debug(line);
+      else this.logger.warn(line);
       throw new GithubApiError(
         response.status,
         `GitHub API ${response.status} on ${path}`,

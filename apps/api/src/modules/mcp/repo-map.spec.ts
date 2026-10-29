@@ -143,3 +143,36 @@ describe('buildRepoMap for Python', () => {
     expect(map).toContain('Python (4 files)');
   });
 });
+
+describe('buildRepoMap with example apps', () => {
+  it('describes the library, with examples as one line', () => {
+    const files = [
+      file('index.js', 9),
+      file('lib/application.js', 600),
+      file('lib/express.js', 80),
+      file('examples/auth/index.js', 111),
+      file('examples/mvc/index.js', 90),
+      file('examples/mvc/controllers/user.js', 40),
+    ];
+    const text = buildRepoMap({
+      name: 'expressjs/express',
+      commit: null,
+      files,
+      symbols: [
+        {
+          fileId: 'examples/mvc/index.js',
+          qualifiedName: 'app',
+          kind: 'VARIABLE',
+          usedBy: 12,
+          exported: true,
+        },
+      ],
+    }).join('\n');
+    expect(text).toContain('- lib/  2 files, 680 loc');
+    expect(text).toContain(
+      '- examples/  2 example apps, 3 files, 241 loc (how to use it, not the code itself)',
+    );
+    expect(text).not.toMatch(/Entry files: .*examples/);
+    expect(text).not.toContain('Most used code');
+  });
+});
