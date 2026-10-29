@@ -103,3 +103,8 @@ export const LIFECYCLE_METHODS = new Set([
   'perform_update',
   'run',
 ]);
+
+/** Example apps, demos and benchmarks: code to read, rarely the code to change. */
+const DEMO_PATH =
+  /(^|\/)(integration|samples?|examples?|demos?|playground|benchmarks?)\//;
+export const isDemoPath = (path: string): boolean => DEMO_PATH.test(path);

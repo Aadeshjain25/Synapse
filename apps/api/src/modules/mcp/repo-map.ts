@@ -1,4 +1,4 @@
-import { isTestPath } from '../scans/pipeline/cleanup/paths';
+import { isDemoPath, isTestPath } from '../scans/pipeline/cleanup/paths';
 
 /**
  * A one-screen map of a repository from its code graph: the main areas,
@@ -108,7 +108,16 @@ export function buildRepoMap(input: {
   symbols: MapSymbol[];
 }): string[] {
   const { files, symbols } = input;
-  const code = files.filter((f) => !isTestPath(f.path));
+  const allCode = files.filter((f) => !isTestPath(f.path));
+  // Example apps describe how to USE the project, not the project itself: one
+  // summary line, kept out of areas, entry files and most used code (unless
+  // the repo is nothing but examples).
+  const examples = allCode.filter((f) => isDemoPath(f.path));
+  const code =
+    examples.length < allCode.length
+      ? allCode.filter((f) => !isDemoPath(f.path))
+      : allCode;
+  const inCode = new Set(code.map((f) => f.path));
   const tests = files.filter((f) => isTestPath(f.path));
   const loc = files.reduce((s, f) => s + f.loc, 0);
   const pathById = new Map(files.map((f) => [f.id, f.path]));
@@ -171,6 +180,26 @@ export function buildRepoMap(input: {
       `- ${a.path}/  ${fileCount(a.files)}, ${n(a.loc)} loc${named ? ` · ${top.length ? '' : 'files: '}${named}` : ''}`,
     );
   }
+  if (code !== allCode && examples.length) {
+    const roots = new Map<string, Set<string>>();
+    for (const f of examples) {
+      const m =
+        /^(.*?(?:integration|samples?|examples?|demos?|playground|benchmarks?))\/([^/]+)/.exec(
+          f.path,
+        );
+      if (!m?.[1]) continue;
+      const apps = roots.get(m[1]) ?? new Set<string>();
+      if (m[2] && f.path.split('/').length > m[1].split('/').length + 1)
+        apps.add(m[2]);
+      roots.set(m[1], apps);
+    }
+    for (const [root, apps] of roots) {
+      const inRoot = examples.filter((f) => f.path.startsWith(`${root}/`));
+      out.push(
+        `- ${root}/  ${apps.size ? `${n(apps.size)} example app${apps.size === 1 ? '' : 's'}, ` : ''}${fileCount(inRoot.length)}, ${n(inRoot.reduce((s2, f) => s2 + f.loc, 0))} loc (how to use it, not the code itself)`,
+      );
+    }
+  }
   if (hidden.length) {
     const shown = hidden.slice(0, MAX_HIDDEN_LISTED).map((a) => `${a.path}/`);
     out.push(
@@ -213,7 +242,7 @@ export function buildRepoMap(input: {
   const core = symbols
     .filter((s) => {
       const p = pathById.get(s.fileId);
-      return p && !isTestPath(p) && s.usedBy >= 3 && s.exported !== false;
+      return p && inCode.has(p) && s.usedBy >= 3 && s.exported !== false;
     })
     .sort((a, b) => b.usedBy - a.usedBy)
     .slice(0, 10);

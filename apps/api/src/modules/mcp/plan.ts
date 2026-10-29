@@ -1,5 +1,5 @@
 import { areaOf } from '../pr-bot/pr-analysis';
-import { isTestPath } from '../scans/pipeline/cleanup/paths';
+import { isDemoPath, isTestPath } from '../scans/pipeline/cleanup/paths';
 
 /**
  * Deterministic planning for `plan_change`: which files and functions a task
@@ -329,10 +329,6 @@ export function settingsHome<
   return undefined;
 }
 
-/** Example apps and integration fixtures: code to read, rarely the code to change. */
-const DEMO_PATH =
-  /(^|\/)(integration|samples?|examples?|demo|playground|benchmarks?)\//;
-
 /** Below this rarity a word is "common" (found in many files). */
 const GENERIC_BELOW = 0.5;
 /** How rare a word must be for a file named after it to count as "the" file. */
@@ -488,7 +484,7 @@ export function fullTextRank(
         hits.push(t);
       }
       // Example apps say the same words as the real code: rank them lower.
-      if (DEMO_PATH.test(d.path)) score *= 0.3;
+      if (isDemoPath(d.path)) score *= 0.3;
       return { path: d.path, score, hits };
     })
     .filter((d) => d.score > 0 && !isTestPath(d.path))
@@ -697,7 +693,7 @@ export function buildPlan(input: PlanInput): Plan {
         else relevant.push({ sym, hits: 10 });
       }
     }
-    if (isTestPath(file.path) || DEMO_PATH.test(file.path)) score *= 0.3;
+    if (isTestPath(file.path) || isDemoPath(file.path)) score *= 0.3;
     if (score <= 0) continue;
 
     // Need two of the task's words, or one strong signal, unless pointed at.
@@ -898,7 +894,7 @@ export function buildPlan(input: PlanInput): Plan {
     const isEntry = (f: PlannedFile) =>
       (ENTRY_FILE.test(f.path) || routesIn.has(f.path)) &&
       f.symbols.length > 0 &&
-      !DEMO_PATH.test(f.path) &&
+      !isDemoPath(f.path) &&
       !isTestPath(f.path);
     const at = files.findIndex(isEntry);
     // Otherwise an entry file that reaches the best match within two imports

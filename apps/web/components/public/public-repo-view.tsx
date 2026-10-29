@@ -577,7 +577,7 @@ export function PublicRepoView({
         loadSource: (path) => publicApi.source(owner, name, path),
       }}
     >
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-28 pb-32 sm:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-10 pb-32 sm:px-6 sm:pt-12">
         <header className="flex animate-[fade-up_.6s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-3">
           <Link
             href="/github"

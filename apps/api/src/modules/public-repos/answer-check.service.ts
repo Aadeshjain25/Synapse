@@ -14,11 +14,18 @@ import {
 /** busy = the free per-minute limit is hit; try again in a minute. */
 export type CheckStatus = 'checked' | 'limit' | 'busy' | 'off' | 'error';
 
+/** Least thinking each model family allows (Gemini 3: a level; 2.5: a budget). */
+export const thinkingFor = (model: string): Record<string, unknown> =>
+  /gemini-2\./.test(model)
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: /lite/.test(model) ? 'minimal' : 'low' };
+
 /** Answers kept in memory (repo + commit + question). */
 const CACHE_SIZE = 1000;
 /** Files whose code the model sees. */
 const CHECK_FILES = 6;
-const TIMEOUT_MS = 25_000;
+/** Per model: a slow model gives way to the fallback instead of failing. */
+const TIMEOUT_MS = 20_000;
 
 /**
  * The AI check behind public repo answers: Gemini reads the engine's
@@ -85,7 +92,11 @@ export class AnswerCheckService {
     return 'ok';
   }
 
-  private callGemini(model: string, prompt: string): Promise<Response> {
+  private callGemini(
+    model: string,
+    prompt: string,
+    thinking = true,
+  ): Promise<Response> {
     return fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
@@ -99,6 +110,9 @@ export class AnswerCheckService {
           generationConfig: {
             temperature: 0,
             responseMimeType: 'application/json',
+            // Picking from given snippets needs little thinking, and thinking
+            // is what made free models time out.
+            ...(thinking ? { thinkingConfig: thinkingFor(model) } : {}),
           },
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -197,7 +211,19 @@ export class AnswerCheckService {
     let limited = false;
     for (const model of [this.ai.geminiModel, this.ai.fallbackModel]) {
       if (!model) continue;
-      res = await this.callGemini(model, prompt);
+      try {
+        res = await this.callGemini(model, prompt);
+        // A model that doesn't take the thinking setting: once more without.
+        if (res.status === 400)
+          res = await this.callGemini(model, prompt, false);
+      } catch (error) {
+        // Timed out or the network failed: try the fallback model.
+        this.logger.warn(
+          `Gemini ${model}: ${error instanceof Error ? error.message : String(error)}, trying fallback`,
+        );
+        res = null;
+        continue;
+      }
       if (res.ok) break;
       if (res.status === 429) limited = true;
       if (res.status !== 429 && res.status < 500) break;
@@ -209,7 +235,8 @@ export class AnswerCheckService {
         this.coolUntil = Date.now() + 65_000;
         return { status: 'busy' };
       }
-      if (res && res.status >= 500) return { status: 'busy' };
+      // Overloaded or too slow (no response at all): ask again in a minute.
+      if (!res || res.status >= 500) return { status: 'busy' };
       this.logger.warn(`Gemini failed: HTTP ${res?.status ?? '?'}`);
       return { status: 'error' };
     }

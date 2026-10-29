@@ -8,7 +8,7 @@ import {
   parseCandidates,
   validateCheck,
 } from './answer-check';
-import { AnswerCheckService } from './answer-check.service';
+import { AnswerCheckService, thinkingFor } from './answer-check.service';
 
 const MAP = `# Edit map: Where is routing handled?
 acme/app at abc1234 · confidence: high
@@ -65,6 +65,9 @@ describe('answer check helpers', () => {
     expect(buildPrompt('Where is routing handled?', snippets)).toContain(
       '### Snippet 3: backend/src/routes/users.ts (router)',
     );
+    expect(
+      buildPrompt('q', [{ ...snippets[0], path: 'examples/error/index.js' }]),
+    ).toContain('examples/error/index.js (POST /api/search) [example app]');
   });
 
   it('keeps only picks that point at real snippets and lines', () => {
@@ -238,6 +241,38 @@ describe('AnswerCheckService', () => {
       ),
     ) as { contents: { parts: { text: string }[] }[] };
     expect(sent.contents[0]?.parts[0]?.text).toContain('# Map of acme/app');
+  });
+
+  it('asks for little thinking, and retries without it if refused', async () => {
+    expect(thinkingFor('gemini-2.5-flash')).toEqual({ thinkingBudget: 0 });
+    expect(thinkingFor('gemini-3.1-flash-lite')).toEqual({
+      thinkingLevel: 'minimal',
+    });
+    fetchMock
+      .mockImplementationOnce(() => reply('', 400))
+      .mockImplementationOnce(() => reply(good));
+    const r = await make({}).check('th', 'q', parseCandidates(MAP), source);
+    expect(r.status).toBe('checked');
+    const bodies = (fetchMock.mock.calls as [string, { body: string }][]).map(
+      (c) => JSON.parse(c[1].body) as { generationConfig: object },
+    );
+    expect(bodies[0]?.generationConfig).toHaveProperty('thinkingConfig');
+    expect(bodies[1]?.generationConfig).not.toHaveProperty('thinkingConfig');
+  });
+
+  it('falls back when the first model times out', async () => {
+    fetchMock
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('The operation was aborted due to timeout')),
+      )
+      .mockImplementationOnce(() => reply(good));
+    const r = await make({ fallbackModel: 'lite' }).check(
+      't',
+      'q',
+      parseCandidates(MAP),
+      source,
+    );
+    expect(r.status).toBe('checked');
   });
 
   it('pauses a minute on Google 429 and keeps to the per-minute budget', async () => {

@@ -1,3 +1,5 @@
+import { isDemoPath, isTestPath } from '../scans/pipeline/cleanup/paths';
+
 /**
  * Checking an engine answer with an AI model, without letting it invent
  * anything: the model only sees real code snippets the engine found, and
@@ -75,7 +77,7 @@ const SNIPPET_LINES = 60;
 /** Lines shown from a file the engine named without a symbol. */
 const FILE_HEAD_LINES = 40;
 /** Total characters of code sent (keeps prompts small and quick). */
-const MAX_CHARS = 24_000;
+const MAX_CHARS = 16_000;
 
 /** Numbered code snippets for the candidates, within a size budget. */
 export function buildSnippets(
@@ -136,6 +138,7 @@ export function buildPrompt(question: string, snippets: Snippet[]): string {
     'Rules:',
     '- Use ONLY these snippets. Never mention files, functions or lines that are not shown.',
     '- Prefer the most specific place (the function or route itself) over types, tests or unrelated helpers.',
+    "- Snippets marked [example app] or [test] show how the project is USED. Prefer the project's own code; pick an example only when the question is about examples or nothing else answers it, and then say it is an example.",
     '- If none of the snippets answers the question, set "notSure" to true and return no picks.',
     '- At most 3 picks, best first. Line numbers must be within the snippet shown.',
     '',
@@ -144,7 +147,7 @@ export function buildPrompt(question: string, snippets: Snippet[]): string {
     '',
     ...snippets.map(
       (s) =>
-        `### Snippet ${s.id}: ${s.path}${s.symbol ? ` (${s.symbol})` : ''}\n${s.code}`,
+        `### Snippet ${s.id}: ${s.path}${s.symbol ? ` (${s.symbol})` : ''}${isDemoPath(s.path) ? ' [example app]' : isTestPath(s.path) ? ' [test]' : ''}\n${s.code}`,
     ),
   ].join('\n');
 }
