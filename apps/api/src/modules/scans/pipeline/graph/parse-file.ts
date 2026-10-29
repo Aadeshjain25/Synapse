@@ -152,6 +152,7 @@ class FileParser {
     if (ts.isVariableStatement(node)) return this.variableStatement(node);
     if (ts.isExpressionStatement(node) && this.commonJsExport(node)) return;
     if (ts.isExpressionStatement(node) && this.routeRegistration(node)) return;
+    if (ts.isExpressionStatement(node) && this.propertyFunction(node)) return;
     // Anything else (calls, if-blocks, namespaces…) is module-level code.
     this.collect(node, null);
   }
@@ -434,6 +435,33 @@ class FileParser {
         .join(' ');
     }
     this.collect(call, index);
+    return true;
+  }
+
+  /**
+   * `app.use = function use(fn) {…}`, `Foo.prototype.bar = function () {…}`:
+   * classic JavaScript methods (Express, many Node libraries). Without this
+   * they are anonymous module-level code and the library's own API is
+   * invisible to search, callers and briefs.
+   */
+  private propertyFunction(node: ts.ExpressionStatement): boolean {
+    const expr = node.expression;
+    if (
+      !ts.isBinaryExpression(expr) ||
+      expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+      !isFunctionLike(expr.right)
+    )
+      return false;
+    const m = /^([A-Za-z_$][\w$]*)(?:\.prototype)?\.([A-Za-z_$][\w$]*)$/.exec(
+      expr.left.getText(this.sf),
+    );
+    if (!m?.[1] || !m[2] || m[1] === 'module' || m[1] === 'exports')
+      return false;
+    const index = this.add(expr, m[2], CodeSymbolKind.METHOD, {
+      className: m[1],
+      exported: false,
+    });
+    this.collect(expr.right, index);
     return true;
   }
 

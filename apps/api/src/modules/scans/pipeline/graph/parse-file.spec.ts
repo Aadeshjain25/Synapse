@@ -242,6 +242,33 @@ describe('parseFile', () => {
     ).toBe(true);
   });
 
+  it('reads methods assigned to objects and prototypes', () => {
+    const analysis = parseFile(
+      'lib/application.js',
+      [
+        'var app = exports = module.exports = {};',
+        'app.use = function use(fn) {',
+        '  // mount middleware',
+        '  return this.router.use(fn);',
+        '};',
+        'Router.prototype.handle = function handle(req, res) {',
+        '  return next();',
+        '};',
+      ].join('\n'),
+    );
+    expect(
+      analysis.symbols
+        .filter((s) => s.kind === CodeSymbolKind.METHOD)
+        .map((s) => [s.qualifiedName, s.startLine, s.endLine]),
+    ).toEqual([
+      ['app.use', 2, 5],
+      ['Router.handle', 6, 8],
+    ]);
+    expect(analysis.symbols.find((s) => s.name === 'use')?.words).toContain(
+      'middleware',
+    );
+  });
+
   it('reports syntax errors without throwing', () => {
     expect(parseFile('a.ts', 'function (').hadErrors).toBe(true);
   });

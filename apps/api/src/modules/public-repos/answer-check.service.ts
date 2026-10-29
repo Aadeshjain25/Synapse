@@ -39,6 +39,16 @@ export class AnswerCheckService {
 
   constructor(private readonly config: ConfigService) {}
 
+  /** One line in the logs at startup: whether AI checks are on, and how. */
+  onModuleInit(): void {
+    const ai = this.ai;
+    this.logger.log(
+      this.enabled
+        ? `AI checks on: ${ai.geminiModel}${ai.fallbackModel ? ` (fallback ${ai.fallbackModel})` : ''}, ${ai.checksPerDay}/day, ${ai.checksPerMinute}/min`
+        : `AI checks off: ${ai.geminiApiKey ? 'AI_CHECKS_PER_DAY is 0' : 'GEMINI_API_KEY is not set'}`,
+    );
+  }
+
   private get ai(): AiConfig {
     return this.config.getOrThrow<AiConfig>('ai');
   }

@@ -701,3 +701,52 @@ describe('Python tests', () => {
     ).toEqual(['a/test_x.py', 'b/test_y.py']);
   });
 });
+
+describe('buildPlan with example apps', () => {
+  it("starts in the library's code, not in an example app's routes", () => {
+    const exFiles = [
+      { id: 'a', path: 'lib/application.js' },
+      { id: 'b', path: 'lib/router/index.js' },
+      { id: 'c', path: 'examples/mvc/index.js' },
+      { id: 'd', path: 'examples/static-files/index.js' },
+    ];
+    const exSymbols = [
+      {
+        ...sym('a1', 'a', 'app.use', 4, 'FUNCTION'),
+        words: 'middleware mount',
+      },
+      {
+        ...sym('b1', 'b', 'Router', 6, 'FUNCTION'),
+        words: 'route handler middleware',
+      },
+      {
+        ...sym('c1', 'c', 'USE express.static', 0, 'FUNCTION'),
+        name: 'USE express.static',
+        words: 'middleware',
+      },
+      {
+        ...sym('c2', 'c', 'GET /users', 0, 'FUNCTION'),
+        name: 'GET /users',
+        words: 'route endpoint',
+      },
+      {
+        ...sym('d1', 'd', 'USE /static', 0, 'FUNCTION'),
+        name: 'USE /static',
+        words: 'route endpoint middleware',
+      },
+    ];
+    const plan = buildPlan({
+      task: 'Where is routing handled?',
+      hints: [],
+      files: exFiles,
+      symbols: exSymbols,
+      decisions: [],
+      importers: new Map(),
+      deadCode: new Map(),
+    });
+    expect(plan.files[0]?.path.startsWith('lib/')).toBe(true);
+    expect(plan.files.find((f) => f.entry)?.path ?? '').not.toMatch(
+      /^examples\//,
+    );
+  });
+});

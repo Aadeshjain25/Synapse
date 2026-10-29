@@ -299,7 +299,9 @@ export function AnswerNotice({ answer }: { answer: AskAnswer }) {
         ? "Lots of questions right now, so this answer is from Synapse’s code graph only. Ask again in a minute for an AI-checked answer."
         : ai.status === "checked"
           ? "AI read the closest code and found no clear answer to this question."
-          : "This answer is from Synapse’s code graph only, not checked by AI.";
+          : ai.status === "off"
+            ? "AI checks aren’t switched on yet, so this answer is from Synapse’s code graph only."
+            : "The AI check didn’t work this time, so this answer is from Synapse’s code graph only. Ask again to retry.";
   const unsure =
     (ai.status === "checked" && ai.notSure) || confidence === "low";
   return (
