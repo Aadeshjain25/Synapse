@@ -240,6 +240,21 @@ describe('AnswerCheckService', () => {
     expect(sent.contents[0]?.parts[0]?.text).toContain('# Map of acme/app');
   });
 
+  it('falls back when the first model times out', async () => {
+    fetchMock
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('The operation was aborted due to timeout')),
+      )
+      .mockImplementationOnce(() => reply(good));
+    const r = await make({ fallbackModel: 'lite' }).check(
+      't',
+      'q',
+      parseCandidates(MAP),
+      source,
+    );
+    expect(r.status).toBe('checked');
+  });
+
   it('pauses a minute on Google 429 and keeps to the per-minute budget', async () => {
     fetchMock.mockImplementationOnce(() => reply('', 429));
     const svc = make({ checksPerDay: 50 });

@@ -75,7 +75,7 @@ const SNIPPET_LINES = 60;
 /** Lines shown from a file the engine named without a symbol. */
 const FILE_HEAD_LINES = 40;
 /** Total characters of code sent (keeps prompts small and quick). */
-const MAX_CHARS = 24_000;
+const MAX_CHARS = 16_000;
 
 /** Numbered code snippets for the candidates, within a size budget. */
 export function buildSnippets(

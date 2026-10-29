@@ -18,7 +18,8 @@ export type CheckStatus = 'checked' | 'limit' | 'busy' | 'off' | 'error';
 const CACHE_SIZE = 1000;
 /** Files whose code the model sees. */
 const CHECK_FILES = 6;
-const TIMEOUT_MS = 25_000;
+/** Per model: a slow model gives way to the fallback instead of failing. */
+const TIMEOUT_MS = 20_000;
 
 /**
  * The AI check behind public repo answers: Gemini reads the engine's
@@ -197,7 +198,16 @@ export class AnswerCheckService {
     let limited = false;
     for (const model of [this.ai.geminiModel, this.ai.fallbackModel]) {
       if (!model) continue;
-      res = await this.callGemini(model, prompt);
+      try {
+        res = await this.callGemini(model, prompt);
+      } catch (error) {
+        // Timed out or the network failed: try the fallback model.
+        this.logger.warn(
+          `Gemini ${model}: ${error instanceof Error ? error.message : String(error)}, trying fallback`,
+        );
+        res = null;
+        continue;
+      }
       if (res.ok) break;
       if (res.status === 429) limited = true;
       if (res.status !== 429 && res.status < 500) break;
@@ -209,7 +219,8 @@ export class AnswerCheckService {
         this.coolUntil = Date.now() + 65_000;
         return { status: 'busy' };
       }
-      if (res && res.status >= 500) return { status: 'busy' };
+      // Overloaded or too slow (no response at all): ask again in a minute.
+      if (!res || res.status >= 500) return { status: 'busy' };
       this.logger.warn(`Gemini failed: HTTP ${res?.status ?? '?'}`);
       return { status: 'error' };
     }
