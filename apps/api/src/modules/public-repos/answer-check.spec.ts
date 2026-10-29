@@ -120,6 +120,7 @@ describe('AnswerCheckService', () => {
       getOrThrow: () => ({
         geminiApiKey: 'k',
         geminiModel: 'gemini-test',
+        fallbackModel: '',
         checksPerDay: 2,
         checksPerMinute: 10,
         ...ai,
@@ -172,6 +173,26 @@ describe('AnswerCheckService', () => {
     const third = await svc.check('c', 'q', parseCandidates(MAP), source);
     expect(third.status).toBe('limit');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to the second model when the first is overloaded', async () => {
+    fetchMock
+      .mockImplementationOnce(() => reply('', 503))
+      .mockImplementationOnce(() => reply(good));
+    const r = await make({ fallbackModel: 'lite' }).check(
+      'x',
+      'q',
+      parseCandidates(MAP),
+      source,
+    );
+    expect(r.status).toBe('checked');
+    const calls = fetchMock.mock.calls as unknown[][];
+    expect(String(calls[1]?.[0])).toContain('/models/lite:');
+
+    fetchMock.mockImplementation(() => reply('', 503));
+    expect(
+      (await make({}).check('y', 'q', parseCandidates(MAP), source)).status,
+    ).toBe('busy');
   });
 
   it('pauses a minute on Google 429 and keeps to the per-minute budget', async () => {
