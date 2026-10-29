@@ -13,7 +13,7 @@ services:
     # Free instances have no pre-deploy step, so migrations run right before boot.
     # `prisma migrate deploy` only applies pending migrations and is safe to repeat.
     startCommand: pnpm db:deploy && node apps/api/dist/main.js
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /api/v1/health/live
     autoDeploy: true
     envVars:
       - key: NODE_ENV
