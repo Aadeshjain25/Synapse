@@ -74,6 +74,27 @@ export class AnswerCheckService {
     return 'ok';
   }
 
+  private callGemini(model: string, prompt: string): Promise<Response> {
+    return fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': this.ai.geminiApiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+  }
+
   async check(
     key: string,
     question: string,
@@ -98,32 +119,29 @@ export class AnswerCheckService {
       const snippets = buildSnippets(candidates.slice(0, CHECK_FILES), sources);
       if (!snippets.length) return { status: 'error' };
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.ai.geminiModel)}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': this.ai.geminiApiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: buildPrompt(question, snippets) }] }],
-            generationConfig: {
-              temperature: 0,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        },
-      );
-      if (res.status === 429) {
-        // Google's own limit (per minute, or the day's quota): pause a minute.
-        this.coolUntil = Date.now() + 65_000;
-        this.logger.warn('Gemini rate limit (429); engine-only for a minute');
-        return { status: 'busy' };
+      // The main model first; when it's overloaded (503) or rate-limited
+      // (429), the fallback model (Flash-Lite: more free requests) instead.
+      const prompt = buildPrompt(question, snippets);
+      let res: Response | null = null;
+      let limited = false;
+      for (const model of [this.ai.geminiModel, this.ai.fallbackModel]) {
+        if (!model) continue;
+        res = await this.callGemini(model, prompt);
+        if (res.ok) break;
+        if (res.status === 429) limited = true;
+        if (res.status !== 429 && res.status < 500) break;
+        this.logger.warn(
+          `Gemini ${model}: HTTP ${res.status}, trying fallback`,
+        );
       }
-      if (!res.ok) {
-        this.logger.warn(`Gemini check failed: HTTP ${res.status}`);
+      if (!res?.ok) {
+        if (limited) {
+          // Google's own limit (per minute, or the day's quota): pause a minute.
+          this.coolUntil = Date.now() + 65_000;
+          return { status: 'busy' };
+        }
+        if (res && res.status >= 500) return { status: 'busy' };
+        this.logger.warn(`Gemini check failed: HTTP ${res?.status ?? '?'}`);
         return { status: 'error' };
       }
       const body = (await res.json()) as {
