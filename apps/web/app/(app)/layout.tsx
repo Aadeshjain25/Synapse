@@ -20,6 +20,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       // Keep the query string too, e.g. /invite?token=… must survive sign-in.
       const next = `${pathname}${window.location.search}`;
       router.replace(`/login?next=${encodeURIComponent(next)}`);
+    } else if (me && me.emailVerified === false) {
+      // A new password account confirms its email before using the app.
+      const next = `${pathname}${window.location.search}`;
+      router.replace(`/verify-email?next=${encodeURIComponent(next)}`);
     }
   }, [isPending, me, pathname, router]);
 
@@ -37,7 +41,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isPending || !me) return <FullScreenLoader />;
+  if (isPending || !me || me.emailVerified === false)
+    return <FullScreenLoader />;
 
   return (
     <>

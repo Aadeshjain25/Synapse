@@ -54,6 +54,19 @@ export interface Ctx {
 }
 
 export const emails = {
+  emailCode(c: Ctx, code: string): Email {
+    return make(
+      `${code} is your Synapse code`,
+      [
+        `Your Synapse sign-up code is ${code}.`,
+        'Type it on the page you signed up on. It works for 15 minutes.',
+        "If you didn't sign up for Synapse, ignore this email.",
+      ],
+      null,
+      c,
+    );
+  },
+
   welcome(c: Ctx, name: string | null, workspaceId: string): Email {
     return make(
       'Welcome to Synapse',

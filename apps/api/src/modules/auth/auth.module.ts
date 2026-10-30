@@ -3,7 +3,9 @@ import { JwtModule } from '@nestjs/jwt';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { EmailVerificationService } from './email-verification.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { VerifiedEmailGuard } from './guards/verified-email.guard';
 import { PasswordService } from './password.service';
 import { SignupPolicyService } from './signup-policy.service';
 import { TokenService } from './token.service';
@@ -18,7 +20,9 @@ import { TokenService } from './token.service';
     TokenService,
     SignupPolicyService,
     JwtAuthGuard,
+    EmailVerificationService,
+    VerifiedEmailGuard,
   ],
-  exports: [AuthService, TokenService, JwtAuthGuard],
+  exports: [AuthService, TokenService, JwtAuthGuard, VerifiedEmailGuard],
 })
 export class AuthModule {}

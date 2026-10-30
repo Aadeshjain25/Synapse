@@ -30,6 +30,7 @@ import { WorkspaceRole } from '@prisma/client';
 
 import { CurrentMembership } from '../workspaces/decorators/current-membership.decorator';
 import { RequireRole } from '../workspaces/decorators/require-role.decorator';
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { WorkspaceAccessGuard } from '../workspaces/guards/workspace-access.guard';
 import { CreateRepositoryDto } from './dto/create-repository.dto';
 import { ListRepositoriesQueryDto } from './dto/list-repositories-query.dto';
@@ -51,6 +52,7 @@ export class RepositoriesController {
   constructor(private readonly repositoriesService: RepositoriesService) {}
 
   @Post()
+  @UseGuards(VerifiedEmailGuard)
   @RequireRole(WorkspaceRole.ADMIN)
   @ApiOperation({ summary: 'Connect a repository (ADMIN+)' })
   @ApiCreatedResponse({ type: RepositoryEntity })

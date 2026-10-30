@@ -153,6 +153,10 @@ model User {
   /// Argon2id hash. NULL for users who only sign in with GitHub.
   passwordHash    String?   @map("password_hash")
   emailVerifiedAt DateTime? @map("email_verified_at")
+  /// SHA-256 of the 6-digit sign-up code; cleared once used.
+  emailCodeHash      String?   @map("email_code_hash")
+  emailCodeExpiresAt DateTime? @map("email_code_expires_at")
+  emailCodeAttempts  Int       @default(0) @map("email_code_attempts")
   lastLoginAt     DateTime? @map("last_login_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")

@@ -48,7 +48,7 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
         n: 1,
         dir: GITHUB,
         file: "github-workspace.controller.ts",
-        lines: "L108–109",
+        lines: "L109–110",
       },
       { n: 2, dir: WORKSPACES, file: "workspace-roles.ts", lines: "L16–25" },
       {

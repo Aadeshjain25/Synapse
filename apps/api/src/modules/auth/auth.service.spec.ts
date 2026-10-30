@@ -23,6 +23,9 @@ const user: User = {
   avatarUrl: null,
   passwordHash: '$argon2id$hash',
   emailVerifiedAt: null,
+  emailCodeHash: null,
+  emailCodeExpiresAt: null,
+  emailCodeAttempts: 0,
   lastLoginAt: null,
   createdAt: NOW,
   updatedAt: NOW,
@@ -372,6 +375,7 @@ describe('AuthService', () => {
         email: user.email,
         name: user.name,
         avatarUrl: null,
+        emailVerified: false,
         memberships: [
           {
             workspaceId: 'w-1',

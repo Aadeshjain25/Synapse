@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { Membership } from '@prisma/client';
 import { WorkspaceRole } from '@prisma/client';
 
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { WorkspaceAccessGuard } from '../workspaces/guards/workspace-access.guard';
 import { RepositoriesController } from './repositories.controller';
 import { RepositoriesService } from './repositories.service';
@@ -33,6 +34,8 @@ describe('RepositoriesController', () => {
       ],
     })
       .overrideGuard(WorkspaceAccessGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(VerifiedEmailGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

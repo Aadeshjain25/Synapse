@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -123,5 +123,58 @@ describe('Auth (e2e)', () => {
       .post('/api/v1/auth/signup')
       .send({ email: 'not-an-email', password: 'short' })
       .expect(400);
+  });
+
+  it('a password sign-up must type its emailed code before connecting a repo', async () => {
+    const other = `e2e-code-${randomUUID()}@synapse.test`;
+    const res = await http()
+      .post('/api/v1/auth/signup')
+      .send({ email: other, password })
+      .expect(201);
+    const token = (res.body as { accessToken: string }).accessToken;
+    const auth = { Authorization: `Bearer ${token}` };
+    const me = await http().get('/api/v1/auth/me').set(auth).expect(200);
+    expect((me.body as { emailVerified: boolean }).emailVerified).toBe(false);
+    const ws = (me.body as { memberships: { workspaceId: string }[] })
+      .memberships[0].workspaceId;
+
+    const blocked = await http()
+      .post(`/api/v1/workspaces/${ws}/repositories`)
+      .set(auth)
+      .send({ fullName: 'acme/api', provider: 'GITHUB' })
+      .expect(403);
+    expect(JSON.stringify(blocked.body)).toContain('email_not_verified');
+
+    // The code itself is only ever emailed; put a known one in place.
+    await prisma.user.update({
+      where: { email: other },
+      data: {
+        emailCodeHash: createHash('sha256').update('424242').digest('hex'),
+        emailCodeExpiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    await http()
+      .post('/api/v1/auth/verify-email')
+      .set(auth)
+      .send({ code: '000000' })
+      .expect(400);
+    await http()
+      .post('/api/v1/auth/verify-email')
+      .set(auth)
+      .send({ code: '424 242' })
+      .expect(204);
+    const after = await http().get('/api/v1/auth/me').set(auth).expect(200);
+    expect((after.body as { emailVerified: boolean }).emailVerified).toBe(true);
+
+    await prisma.workspace.delete({ where: { id: ws } });
+    await prisma.user.delete({ where: { email: other } });
+  });
+
+  it('refuses throwaway inboxes', async () => {
+    const res = await http()
+      .post('/api/v1/auth/signup')
+      .send({ email: `x-${randomUUID()}@mailinator.com`, password })
+      .expect(400);
+    expect(JSON.stringify(res.body)).toContain('disposable_email');
   });
 });

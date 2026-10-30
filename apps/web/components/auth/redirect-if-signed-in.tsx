@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useMe } from "@/hooks/use-me";
+import { afterSignIn } from "@/lib/auth";
 import { safeNextPath } from "@/lib/redirect";
 
 /**
@@ -16,7 +17,7 @@ export function RedirectIfSignedIn() {
   const params = useSearchParams();
   const { data: me } = useMe();
   useEffect(() => {
-    if (me) router.replace(safeNextPath(params.get("next")));
+    if (me) router.replace(afterSignIn(me, safeNextPath(params.get("next"))));
   }, [me, params, router]);
   return null;
 }

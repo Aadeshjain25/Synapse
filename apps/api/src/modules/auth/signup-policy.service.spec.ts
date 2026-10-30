@@ -32,6 +32,12 @@ describe('SignupPolicyService', () => {
     expect(prisma.workspaceInvitation.findFirst).not.toHaveBeenCalled();
   });
 
+  it('rejects throwaway inboxes even when signups are open', async () => {
+    await expect(
+      make({ signupsOpen: true }).assertAllowed('x@Mailinator.com'),
+    ).rejects.toThrow('disposable_email');
+  });
+
   it('allows an allow-listed email, case-insensitively', async () => {
     await expect(
       make({ signupAllowlist: ['founder@synapse.dev'] }).assertAllowed(

@@ -14,7 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
-import { authApi, INVITE_ONLY_MESSAGE } from "@/lib/auth";
+import {
+  authApi,
+  DISPOSABLE_EMAIL_MESSAGE,
+  INVITE_ONLY_MESSAGE,
+} from "@/lib/auth";
 import { safeNextPath } from "@/lib/redirect";
 import { ME_QUERY_KEY } from "@/hooks/use-me";
 
@@ -43,27 +47,34 @@ export function SignupForm() {
     setError(null);
     setInviteOnly(false);
     try {
-      await authApi.signup({
+      const res = await authApi.signup({
         email,
         password,
         name: name.trim() || undefined,
       });
       await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
       startNavigationProgress();
-      router.replace(safeNextPath(next));
+      // New password accounts confirm their email with a 6-digit code first.
+      router.replace(
+        res.user.emailVerified === false
+          ? `/verify-email?next=${encodeURIComponent(safeNextPath(next))}`
+          : safeNextPath(next),
+      );
     } catch (e) {
       const blocked = e instanceof ApiError && e.status === 403;
       setInviteOnly(blocked);
       setError(
         blocked
           ? INVITE_ONLY_MESSAGE
-          : e instanceof ApiError && e.status === 409
-            ? "An account with this email already exists. Sign in instead."
-            : e instanceof ApiError && e.status === 429
-              ? "Too many attempts. Wait a minute and try again."
-              : e instanceof ApiError
-                ? e.message
-                : "Something went wrong. Please try again.",
+          : e instanceof ApiError && e.message === "disposable_email"
+            ? DISPOSABLE_EMAIL_MESSAGE
+            : e instanceof ApiError && e.status === 409
+              ? "An account with this email already exists. Sign in instead."
+              : e instanceof ApiError && e.status === 429
+                ? "Too many attempts. Wait a minute and try again."
+                : e instanceof ApiError
+                  ? e.message
+                  : "Something went wrong. Please try again.",
       );
       setPending(false);
     }

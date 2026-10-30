@@ -32,7 +32,12 @@ import { AuthService, IssuedSession } from './auth.service';
 import type { AuthenticatedUser, ClientInfo } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
-import { AuthResponseDto, MeResponseDto } from './dto/auth-response.dto';
+import {
+  AuthResponseDto,
+  MeResponseDto,
+  VerifyEmailDto,
+} from './dto/auth-response.dto';
+import { EmailVerificationService } from './email-verification.service';
 import { LoginDto, SignupDto } from './dto/signup.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -46,6 +51,7 @@ export class AuthController {
 
   constructor(
     private readonly auth: AuthService,
+    private readonly verification: EmailVerificationService,
     configService: ConfigService,
     @Optional() private readonly notify?: NotificationsService,
   ) {
@@ -67,7 +73,10 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
     const issued = await this.auth.signup(dto, this.client(req));
-    void this.notify?.welcome(issued.user.id);
+    // The welcome email waits until the code is typed (see verifyEmail).
+    await this.verification
+      .send(issued.user.id, { force: true })
+      .catch(() => undefined);
     return this.respond(res, issued);
   }
 
@@ -142,6 +151,31 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.deleteAccount(user.id);
     clearAuthCookies(res, this.config.cookieSecure);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('verify-email')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Confirm your email with the 6-digit emailed code' })
+  @ApiNoContentResponse()
+  async verifyEmail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: VerifyEmailDto,
+  ): Promise<void> {
+    const wasVerified = (await this.auth.me(user.id)).emailVerified;
+    await this.verification.verify(user.id, dto.code);
+    if (!wasVerified) void this.notify?.welcome(user.id);
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Post('verify-email/resend')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Email a new sign-up code' })
+  @ApiNoContentResponse()
+  async resendEmailCode(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    await this.verification.send(user.id);
   }
 
   @Get('me')
