@@ -107,3 +107,13 @@ export const LIFECYCLE_METHODS = new Set([
 const DEMO_PATH =
   /(^|\/)(integration|samples?|examples?|demos?|playground|benchmarks?)\//;
 export const isDemoPath = (path: string): boolean => DEMO_PATH.test(path);
+
+/**
+ * Files that only declare types (types.ts, *.d.ts, types/ folders): they
+ * mention every concept by name but do none of the work.
+ */
+export function isTypesPath(path: string): boolean {
+  return /\.d\.[cm]?ts$|(^|\/)types?\.[cm]?ts$|(^|\/)types\/[^/]+\.[cm]?ts$/.test(
+    path,
+  );
+}

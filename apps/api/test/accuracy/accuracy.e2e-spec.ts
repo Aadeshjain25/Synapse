@@ -140,7 +140,12 @@ run('accuracy benchmark', () => {
       expect(done.status).toBe('SUCCEEDED');
 
       for (const { q, expect: right } of g.questions) {
-        const res = await http().get(`${base}/ask`).query({ q });
+        // Public endpoints are rate limited per minute: wait it out.
+        let res = await http().get(`${base}/ask`).query({ q });
+        while (res.status === 429) {
+          await new Promise((r) => setTimeout(r, 15_000));
+          res = await http().get(`${base}/ask`).query({ q });
+        }
         const body = res.body as {
           markdown: string;
           ai: { status: string; picks: { path: string }[] };

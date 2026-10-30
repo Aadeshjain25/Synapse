@@ -1,5 +1,9 @@
 import { areaOf } from '../pr-bot/pr-analysis';
-import { isDemoPath, isTestPath } from '../scans/pipeline/cleanup/paths';
+import {
+  isDemoPath,
+  isTestPath,
+  isTypesPath,
+} from '../scans/pipeline/cleanup/paths';
 
 /**
  * Deterministic planning for `plan_change`: which files and functions a task
@@ -485,6 +489,8 @@ export function fullTextRank(
       }
       // Example apps say the same words as the real code: rank them lower.
       if (isDemoPath(d.path)) score *= 0.3;
+      // Type declarations name everything but do nothing: below the code.
+      if (isTypesPath(d.path)) score *= 0.5;
       return { path: d.path, score, hits };
     })
     .filter((d) => d.score > 0 && !isTestPath(d.path))
@@ -694,6 +700,7 @@ export function buildPlan(input: PlanInput): Plan {
       }
     }
     if (isTestPath(file.path) || isDemoPath(file.path)) score *= 0.3;
+    if (isTypesPath(file.path)) score *= 0.5;
     if (score <= 0) continue;
 
     // Need two of the task's words, or one strong signal, unless pointed at.
