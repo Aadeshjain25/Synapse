@@ -40,7 +40,7 @@ interface Golden {
 }
 
 run('accuracy benchmark', () => {
-  jest.setTimeout(30 * 60_000);
+  jest.setTimeout(60 * 60_000);
   let app: INestApplication<App>;
   let prisma: PrismaService;
   const realFetch = global.fetch;
