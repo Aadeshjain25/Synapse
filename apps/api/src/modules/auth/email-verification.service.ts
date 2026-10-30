@@ -33,10 +33,17 @@ export class EmailVerificationService {
     @Optional() private readonly notify?: NotificationsService,
   ) {}
 
-  /** Make and email a new code (replacing any old one). */
-  async send(userId: string, opts: { force?: boolean } = {}): Promise<void> {
+  /**
+   * Make and email a new code (replacing any old one). `verify` is for a new
+   * sign-up; `reset` is for a forgotten password and works for any account.
+   */
+  async send(
+    userId: string,
+    opts: { force?: boolean; purpose?: 'verify' | 'reset' } = {},
+  ): Promise<void> {
+    const purpose = opts.purpose ?? 'verify';
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.emailVerifiedAt) return;
+    if (!user || (purpose === 'verify' && user.emailVerifiedAt)) return;
     const now = Date.now();
     const sentAt = user.emailCodeExpiresAt
       ? user.emailCodeExpiresAt.getTime() - CODE_TTL_MS
@@ -56,16 +63,32 @@ export class EmailVerificationService {
         emailCodeAttempts: 0,
       },
     });
-    const sent = await this.notify?.emailCode(user.email, code);
+    const sent =
+      purpose === 'reset'
+        ? await this.notify?.resetCode(user.email, code)
+        : await this.notify?.emailCode(user.email, code);
     if (!sent) this.logger.warn(`Sign-up code for ${userId} was not emailed`);
   }
 
   /** Check a typed code; on success the email is verified. */
   async verify(userId: string, raw: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (user?.emailVerifiedAt) return;
+    await this.consume(userId, raw);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { emailVerifiedAt: new Date() },
+    });
+  }
+
+  /**
+   * Check a typed code and use it up. Throws code_invalid (wrong, counted)
+   * or code_expired (old, used up, or too many wrong tries).
+   */
+  async consume(userId: string, raw: string): Promise<void> {
     const code = raw.replace(/\s+/g, '');
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new BadRequestException('code_invalid');
-    if (user.emailVerifiedAt) return;
     if (
       !user.emailCodeHash ||
       !user.emailCodeExpiresAt ||
@@ -90,7 +113,6 @@ export class EmailVerificationService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        emailVerifiedAt: new Date(),
         emailCodeHash: null,
         emailCodeExpiresAt: null,
         emailCodeAttempts: 0,

@@ -54,6 +54,19 @@ export interface Ctx {
 }
 
 export const emails = {
+  resetCode(c: Ctx, code: string): Email {
+    return make(
+      `${code} is your Synapse password reset code`,
+      [
+        `Your code to reset your Synapse password is ${code}.`,
+        'Type it on the reset page with your new password. It works for 15 minutes.',
+        "If you didn't ask to reset your password, ignore this email: your password stays the same.",
+      ],
+      null,
+      c,
+    );
+  },
+
   emailCode(c: Ctx, code: string): Email {
     return make(
       `${code} is your Synapse code`,

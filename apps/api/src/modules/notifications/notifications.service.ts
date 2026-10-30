@@ -54,6 +54,11 @@ export class NotificationsService
     this.timers.forEach((t) => clearTimeout(t));
   }
 
+  /** The 6-digit password reset code. Returns whether the email went out. */
+  resetCode(to: string, code: string): Promise<boolean> {
+    return this.email.send(to, emails.resetCode(this.ctx, code));
+  }
+
   /** The 6-digit sign-up code. Returns whether the email went out. */
   emailCode(to: string, code: string): Promise<boolean> {
     return this.email.send(to, emails.emailCode(this.ctx, code));

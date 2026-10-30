@@ -221,6 +221,30 @@ export class AuthService {
     };
   }
 
+  /**
+   * Set a new password (after a reset code): every existing session is
+   * signed out, and the email counts as verified since the code reached it.
+   */
+  async setPassword(userId: string, password: string): Promise<User> {
+    const passwordHash = await this.passwords.hash(password);
+    const now = new Date();
+    const [user] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash, lastLoginAt: now },
+      }),
+      this.prisma.user.updateMany({
+        where: { id: userId, emailVerifiedAt: null },
+        data: { emailVerifiedAt: now },
+      }),
+      this.prisma.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+    ]);
+    return { ...user, emailVerifiedAt: user.emailVerifiedAt ?? now };
+  }
+
   /** Start a new session (new token family) for an already-authenticated user — used by GitHub login. */
   startSessionFor(user: User, client: ClientInfo): Promise<IssuedSession> {
     return this.startSession(user, randomUUID(), client);

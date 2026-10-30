@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
+  Length,
   IsOptional,
   IsString,
   MaxLength,
@@ -45,6 +46,27 @@ export class LoginDto {
   @ApiProperty({ example: '<password printed by pnpm db:seed>' })
   @IsString()
   @MinLength(1)
+  @MaxLength(128)
+  password!: string;
+}
+
+export class ForgotPasswordDto {
+  @ApiProperty({ example: 'you@example.com' })
+  @Transform(normaliseEmail)
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+}
+
+export class ResetPasswordDto extends ForgotPasswordDto {
+  @ApiProperty({ example: '123456', description: 'The 6-digit emailed code' })
+  @IsString()
+  @Length(6, 12)
+  code!: string;
+
+  @ApiProperty({ example: '<at least 10 characters>', minLength: 10 })
+  @IsString()
+  @MinLength(10)
   @MaxLength(128)
   password!: string;
 }
