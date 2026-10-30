@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -38,7 +39,13 @@ import {
   VerifyEmailDto,
 } from './dto/auth-response.dto';
 import { EmailVerificationService } from './email-verification.service';
-import { LoginDto, SignupDto } from './dto/signup.dto';
+import {
+  ForgotPasswordDto,
+  LoginDto,
+  ResetPasswordDto,
+  SignupDto,
+} from './dto/signup.dto';
+import { PrismaService } from '../../core/database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 /** 5 attempts per minute per IP on credential endpoints (brute-force protection). */
@@ -52,6 +59,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly verification: EmailVerificationService,
+    private readonly prisma: PrismaService,
     configService: ConfigService,
     @Optional() private readonly notify?: NotificationsService,
   ) {
@@ -151,6 +159,54 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.deleteAccount(user.id);
     clearAuthCookies(res, this.config.cookieSecure);
+  }
+
+  @Public()
+  @Throttle(CREDENTIAL_LIMIT)
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Email a password reset code. Always 204, so it never reveals whether an account exists.',
+  })
+  @ApiNoContentResponse()
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      select: { id: true },
+    });
+    if (!user) return;
+    // A second request within a minute keeps the first code: still 204.
+    await this.verification
+      .send(user.id, { purpose: 'reset' })
+      .catch(() => undefined);
+  }
+
+  @Public()
+  @Throttle(CREDENTIAL_LIMIT)
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Set a new password with the emailed code; signs out every other session and signs you in',
+  })
+  @ApiOkResponse({ type: AuthResponseDto })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      select: { id: true },
+    });
+    if (!user) throw new BadRequestException('code_invalid');
+    await this.verification.consume(user.id, dto.code);
+    const updated = await this.auth.setPassword(user.id, dto.password);
+    return this.respond(
+      res,
+      await this.auth.startSessionFor(updated, this.client(req)),
+    );
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
