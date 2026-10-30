@@ -7,6 +7,8 @@ export interface PublicUser {
   email: string;
   name: string | null;
   avatarUrl: string | null;
+  /** False until a password sign-up types its emailed code. */
+  emailVerified?: boolean;
 }
 
 export interface Membership {
@@ -33,10 +35,25 @@ export const authApi = {
     api.post<AuthResponse>("/auth/signup", input),
   logout: () => api.post<void>("/auth/logout"),
   deleteAccount: () => api.delete<void>("/auth/me"),
+  verifyEmail: (code: string) => api.post<void>("/auth/verify-email", { code }),
+  resendEmailCode: () => api.post<void>("/auth/verify-email/resend"),
 };
 
 /** Browser URL that starts "Sign in with GitHub" (the API redirects to GitHub). */
 export const GITHUB_LOGIN_URL = "/api/v1/auth/github/login";
+
+export const DISPOSABLE_EMAIL_MESSAGE =
+  "Please use a real email address. Temporary inboxes can't be used for Synapse.";
+
+/** Where a signed-in user goes: the code page first if their email isn't verified. */
+export function afterSignIn(
+  me: { emailVerified?: boolean },
+  next: string,
+): string {
+  return me.emailVerified === false
+    ? `/verify-email?next=${encodeURIComponent(next)}`
+    : next;
+}
 
 export const INVITE_ONLY_MESSAGE =
   "Synapse is invite-only right now. Join the waitlist and we'll let you in, or use the email your invitation was sent to.";

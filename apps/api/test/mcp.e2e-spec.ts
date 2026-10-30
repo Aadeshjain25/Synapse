@@ -18,6 +18,7 @@ import type {
 import type { WorkspaceDto } from '../src/modules/workspaces/dto/workspace.dto';
 import { createTestApp } from './utils/create-test-app';
 import { scanMiniRepo } from './utils/mini-repo';
+import { verifyAllEmails } from './utils/verify-emails';
 
 interface RpcResult {
   jsonrpc: string;
@@ -124,6 +125,7 @@ describe('MCP server (e2e)', () => {
         .post('/api/v1/auth/signup')
         .send({ email, password: 'e2e-password-123', name: who })
         .expect(201);
+      await verifyAllEmails(app);
       const jwt = (res.body as AuthResponseDto).accessToken;
       const list = await http()
         .get('/api/v1/workspaces')

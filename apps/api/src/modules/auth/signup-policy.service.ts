@@ -1,8 +1,16 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { AuthConfig } from '../../config/auth.config';
 import { PrismaService } from '../../core/database/prisma.service';
+import { isDisposableEmail } from './disposable-domains';
+
+/** Error code the web app maps to "Please use a real email". */
+export const DISPOSABLE_EMAIL = 'disposable_email';
 
 /** Error code the web app maps to "Synapse is invite-only right now". */
 export const INVITE_ONLY = 'invite_only';
@@ -29,6 +37,10 @@ export class SignupPolicyService {
   }
 
   async assertAllowed(rawEmail: string): Promise<void> {
+    // Throwaway inboxes never get an account, open sign-ups or not.
+    if (isDisposableEmail(rawEmail)) {
+      throw new BadRequestException(DISPOSABLE_EMAIL);
+    }
     if (this.open) return;
 
     const email = rawEmail.trim().toLowerCase();

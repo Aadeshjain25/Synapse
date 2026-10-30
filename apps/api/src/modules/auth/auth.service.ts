@@ -314,6 +314,7 @@ export class AuthService {
       email: user.email,
       name: user.name,
       avatarUrl: user.avatarUrl,
+      emailVerified: !!user.emailVerifiedAt,
     };
   }
 }

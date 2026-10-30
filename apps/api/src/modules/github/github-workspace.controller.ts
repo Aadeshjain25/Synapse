@@ -26,6 +26,7 @@ import type { Response } from 'express';
 import { RepositoryEntity } from '../repositories/entities/repository.entity';
 import { CurrentMembership } from '../workspaces/decorators/current-membership.decorator';
 import { RequireRole } from '../workspaces/decorators/require-role.decorator';
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { WorkspaceAccessGuard } from '../workspaces/guards/workspace-access.guard';
 import {
   AvailableRepositoryDto,
@@ -107,6 +108,7 @@ export class GithubWorkspaceController {
 
   @Post('repositories')
   @RequireRole(WorkspaceRole.ADMIN)
+  @UseGuards(VerifiedEmailGuard)
   @ApiOperation({
     summary:
       'Connect repositories from an installation and queue a first scan (ADMIN+)',

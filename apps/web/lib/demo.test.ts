@@ -33,12 +33,12 @@ describe("demo citations", () => {
     ["apps/api/src/modules/auth/token.service.ts", 57, "hashToken("],
     [
       "apps/api/src/modules/github/github-workspace.controller.ts",
-      108,
+      109,
       "@Post('repositories')",
     ],
     [
       "apps/api/src/modules/github/github-workspace.controller.ts",
-      109,
+      110,
       "@RequireRole(WorkspaceRole.ADMIN)",
     ],
     ["apps/api/src/modules/workspaces/workspace-roles.ts", 16, "| Action"],

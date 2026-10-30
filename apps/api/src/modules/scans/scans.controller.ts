@@ -19,6 +19,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Membership } from '@prisma/client';
 
 import { CurrentMembership } from '../workspaces/decorators/current-membership.decorator';
+import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import { WorkspaceAccessGuard } from '../workspaces/guards/workspace-access.guard';
 import { WORKSPACE_ID_PARAM } from '../workspaces/workspace-roles';
 import { ScanDto } from './dto/scan.dto';
@@ -36,6 +37,7 @@ export class ScansController {
   constructor(private readonly scans: ScansService) {}
 
   @Post()
+  @UseGuards(VerifiedEmailGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Scan now (MEMBER+). Returns the pending scan if one exists.',

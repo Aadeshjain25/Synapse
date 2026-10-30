@@ -1,3 +1,4 @@
+import { IsString, Length } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WorkspaceRole } from '@prisma/client';
 
@@ -7,6 +8,10 @@ export class PublicUserDto {
   @ApiPropertyOptional({ nullable: true, type: String }) name!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String })
   avatarUrl!: string | null;
+  @ApiProperty({
+    description: 'False until a password sign-up types its emailed code.',
+  })
+  emailVerified!: boolean;
 }
 
 export class AuthResponseDto {
@@ -35,4 +40,11 @@ export class MembershipSummaryDto {
 export class MeResponseDto extends PublicUserDto {
   @ApiProperty({ type: MembershipSummaryDto, isArray: true })
   memberships!: MembershipSummaryDto[];
+}
+
+export class VerifyEmailDto {
+  @ApiProperty({ example: '123456', description: 'The 6-digit emailed code' })
+  @IsString()
+  @Length(6, 12)
+  code!: string;
 }
