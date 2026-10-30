@@ -35,6 +35,7 @@ import {
   publicKeys,
   type PublicRepoState,
 } from "@/lib/public-repos";
+import { rememberRepo } from "@/lib/recent-repos";
 import { cn } from "@/lib/utils";
 
 import {
@@ -553,7 +554,14 @@ export function PublicRepoView({
       ? status.data
       : open.data;
   useEffect(() => {
-    if (state?.status === "ready") writeState(full, state);
+    if (state?.status === "ready") {
+      writeState(full, state);
+      rememberRepo({
+        owner: state.owner,
+        name: state.name,
+        description: state.description,
+      });
+    }
   }, [full, state]);
 
   const openFile = (path: string) => {

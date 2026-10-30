@@ -101,7 +101,6 @@ const base = (owner: string, name: string) =>
 const q = (path: string) => `?path=${encodeURIComponent(path)}`;
 
 export const publicApi = {
-  recent: () => api.get<PublicRepoSummary[]>("/public/github/recent"),
   open: (o: string, n: string) => api.post<PublicRepoState>(base(o, n)),
   status: (o: string, n: string) => api.get<PublicRepoState>(base(o, n)),
   overview: (o: string, n: string) =>
@@ -121,7 +120,6 @@ export const publicApi = {
 };
 
 export const publicKeys = {
-  recent: ["public", "recent"] as const,
   repo: (full: string) => ["public", full.toLowerCase()] as const,
   status: (full: string) => ["public", full.toLowerCase(), "status"] as const,
   part: (full: string, part: string, arg = "") =>
