@@ -10,7 +10,10 @@ import { createTestApp } from './utils/create-test-app';
 describe('Password reset (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
-  const password = 'e2e-password-123';
+  // Throwaway values made per run, so no password-like text sits in the repo.
+  const password = `old-${randomUUID()}`;
+  const newPassword = `new-${randomUUID()}`;
+  const otherPassword = `other-${randomUUID()}`;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -51,11 +54,11 @@ describe('Password reset (e2e)', () => {
     });
     await http()
       .post('/api/v1/auth/reset-password')
-      .send({ email: who, code: '111111', password: 'brand-new-pass-1' })
+      .send({ email: who, code: '111111', password: newPassword })
       .expect(400);
     const done = await http()
       .post('/api/v1/auth/reset-password')
-      .send({ email: who, code: '135790', password: 'brand-new-pass-1' })
+      .send({ email: who, code: '135790', password: newPassword })
       .expect(200);
     expect(
       (done.body as { user: { emailVerified: boolean } }).user.emailVerified,
@@ -64,7 +67,7 @@ describe('Password reset (e2e)', () => {
     // The code is used up, the old password is gone, the new one works.
     await http()
       .post('/api/v1/auth/reset-password')
-      .send({ email: who, code: '135790', password: 'another-pass-12' })
+      .send({ email: who, code: '135790', password: otherPassword })
       .expect(400);
     await http()
       .post('/api/v1/auth/login')
@@ -72,7 +75,7 @@ describe('Password reset (e2e)', () => {
       .expect(401);
     await http()
       .post('/api/v1/auth/login')
-      .send({ email: who, password: 'brand-new-pass-1' })
+      .send({ email: who, password: newPassword })
       .expect(200);
     const sessions = await prisma.session.findMany({
       where: { user: { email: who }, revokedAt: null },
