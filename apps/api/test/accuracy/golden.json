@@ -15,11 +15,15 @@
         },
         {
           "q": "Where would I add rate limiting?",
-          "expect": ["backend/src/server.ts"]
+          "expect": [
+            "backend/src/server.ts"
+          ]
         },
         {
           "q": "Where is the hotel search API endpoint?",
-          "expect": ["backend/src/server.ts"]
+          "expect": [
+            "backend/src/server.ts"
+          ]
         },
         {
           "q": "Where are environment variables read?",
@@ -32,7 +36,9 @@
         },
         {
           "q": "How is a hotel search cancelled?",
-          "expect": ["backend/src/server.ts"]
+          "expect": [
+            "backend/src/server.ts"
+          ]
         },
         {
           "q": "Where are supplier results merged?",
@@ -43,10 +49,15 @@
         },
         {
           "q": "Where is the Temporal worker started?",
-          "expect": ["backend/src/temporal/worker.ts"]
+          "expect": [
+            "backend/src/temporal/worker.ts"
+          ]
         }
       ],
-      "notDead": ["backend/src/temporal/worker.ts", "backend/src/server.ts"]
+      "notDead": [
+        "backend/src/temporal/worker.ts",
+        "backend/src/server.ts"
+      ]
     },
     {
       "repo": "Aadeshjain25/Synapse",
@@ -68,19 +79,27 @@
         },
         {
           "q": "Where are GitHub webhook signatures verified?",
-          "expect": ["apps/api/src/modules/github/github-webhooks.service.ts"]
+          "expect": [
+            "apps/api/src/modules/github/github-webhooks.service.ts"
+          ]
         },
         {
           "q": "Where is refresh token reuse detected?",
-          "expect": ["apps/api/src/modules/auth/auth.service.ts"]
+          "expect": [
+            "apps/api/src/modules/auth/auth.service.ts"
+          ]
         },
         {
           "q": "Where does the PR bot post its comment?",
-          "expect": ["apps/api/src/modules/pr-bot/pr-review.service.ts"]
+          "expect": [
+            "apps/api/src/modules/pr-bot/pr-review.service.ts"
+          ]
         },
         {
           "q": "Where is dead code detected?",
-          "expect": ["apps/api/src/modules/scans/pipeline/cleanup/analyse.ts"]
+          "expect": [
+            "apps/api/src/modules/scans/pipeline/cleanup/analyse.ts"
+          ]
         },
         {
           "q": "Where are emails sent?",
@@ -91,10 +110,339 @@
         },
         {
           "q": "Where is the landing page hero?",
-          "expect": ["apps/web/components/landing/hero.tsx"]
+          "expect": [
+            "apps/web/components/landing/hero.tsx"
+          ]
         }
       ],
-      "notDead": ["apps/api/src/main.ts", "apps/web/app/page.tsx"]
+      "notDead": [
+        "apps/api/src/main.ts",
+        "apps/web/app/page.tsx"
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "commit": "5ca49b0720755c585c9a9835f0a479ceea36fb52",
+      "questions": [
+        {
+          "q": "How are middleware handlers chained together?",
+          "expect": [
+            "src/compose.ts"
+          ]
+        },
+        {
+          "q": "Where is CORS handled?",
+          "expect": [
+            "src/middleware/cors/index.ts"
+          ]
+        },
+        {
+          "q": "Where are JWT tokens verified?",
+          "expect": [
+            "src/utils/jwt/jwt.ts",
+            "src/middleware/jwt/jwt.ts"
+          ]
+        },
+        {
+          "q": "Where is the request body size limited?",
+          "expect": [
+            "src/middleware/body-limit/index.ts"
+          ]
+        },
+        {
+          "q": "Where are cookies parsed?",
+          "expect": [
+            "src/utils/cookie.ts",
+            "src/helper/cookie/index.ts"
+          ]
+        },
+        {
+          "q": "How does the regex router match routes?",
+          "expect": [
+            "src/router/reg-exp-router/router.ts",
+            "src/router/reg-exp-router/matcher.ts"
+          ]
+        },
+        {
+          "q": "Where is the 404 not found response created?",
+          "expect": [
+            "src/hono-base.ts",
+            "src/context.ts"
+          ]
+        },
+        {
+          "q": "Where are thrown errors turned into responses?",
+          "expect": [
+            "src/hono-base.ts",
+            "src/http-exception.ts"
+          ]
+        },
+        {
+          "q": "Where is CSRF protection?",
+          "expect": [
+            "src/middleware/csrf/index.ts"
+          ]
+        },
+        {
+          "q": "Where are server-sent events streamed?",
+          "expect": [
+            "src/helper/streaming/sse.ts"
+          ]
+        },
+        {
+          "q": "Where is basic auth checked?",
+          "expect": [
+            "src/middleware/basic-auth/index.ts",
+            "src/utils/basic-auth.ts"
+          ]
+        },
+        {
+          "q": "Where are static files served?",
+          "expect": [
+            "src/middleware/serve-static/index.ts"
+          ]
+        },
+        {
+          "q": "Where are responses compressed?",
+          "expect": [
+            "src/middleware/compress/index.ts"
+          ]
+        },
+        {
+          "q": "Where is the typed RPC client?",
+          "expect": [
+            "src/client/client.ts"
+          ]
+        },
+        {
+          "q": "Where are query parameters parsed?",
+          "expect": [
+            "src/utils/url.ts",
+            "src/request.ts"
+          ]
+        },
+        {
+          "q": "Where is a request timeout enforced?",
+          "expect": [
+            "src/middleware/timeout/index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "commit": "v5.12.7",
+      "questions": [
+        {
+          "q": "Where are routes registered?",
+          "expect": [
+            "lib/route.js",
+            "fastify.js"
+          ]
+        },
+        {
+          "q": "Where are lifecycle hooks like onRequest run?",
+          "expect": [
+            "lib/hooks.js"
+          ]
+        },
+        {
+          "q": "Where is the request body parsed by content type?",
+          "expect": [
+            "lib/content-type-parser.js"
+          ]
+        },
+        {
+          "q": "Where is the 404 handler?",
+          "expect": [
+            "lib/four-oh-four.js"
+          ]
+        },
+        {
+          "q": "Where is the reply serialized and sent?",
+          "expect": [
+            "lib/reply.js"
+          ]
+        },
+        {
+          "q": "Where are request schemas validated?",
+          "expect": [
+            "lib/validation.js"
+          ]
+        },
+        {
+          "q": "Where are error responses built?",
+          "expect": [
+            "lib/error-handler.js"
+          ]
+        },
+        {
+          "q": "Where are decorators added?",
+          "expect": [
+            "lib/decorate.js"
+          ]
+        },
+        {
+          "q": "Where does the server start listening?",
+          "expect": [
+            "lib/server.js",
+            "fastify.js"
+          ]
+        },
+        {
+          "q": "Where is the logger created?",
+          "expect": [
+            "lib/logger-factory.js",
+            "lib/logger-pino.js"
+          ]
+        },
+        {
+          "q": "Where are request ids generated?",
+          "expect": [
+            "lib/req-id-gen-factory.js"
+          ]
+        },
+        {
+          "q": "Where are HEAD routes added automatically?",
+          "expect": [
+            "lib/head-route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "commit": "3.1.3",
+      "questions": [
+        {
+          "q": "Where are sessions stored in cookies?",
+          "expect": [
+            "src/flask/sessions.py"
+          ]
+        },
+        {
+          "q": "Where is config loaded from files and environment variables?",
+          "expect": [
+            "src/flask/config.py"
+          ]
+        },
+        {
+          "q": "Where are blueprints registered?",
+          "expect": [
+            "src/flask/sansio/blueprints.py",
+            "src/flask/sansio/app.py",
+            "src/flask/blueprints.py"
+          ]
+        },
+        {
+          "q": "Where is the flask command line?",
+          "expect": [
+            "src/flask/cli.py"
+          ]
+        },
+        {
+          "q": "Where are templates rendered?",
+          "expect": [
+            "src/flask/templating.py"
+          ]
+        },
+        {
+          "q": "Where is the request context pushed?",
+          "expect": [
+            "src/flask/ctx.py"
+          ]
+        },
+        {
+          "q": "Where does the route decorator add URL rules?",
+          "expect": [
+            "src/flask/sansio/scaffold.py",
+            "src/flask/sansio/app.py"
+          ]
+        },
+        {
+          "q": "Where are JSON responses serialized?",
+          "expect": [
+            "src/flask/json/provider.py",
+            "src/flask/json/__init__.py"
+          ]
+        },
+        {
+          "q": "Where are class-based views?",
+          "expect": [
+            "src/flask/views.py"
+          ]
+        },
+        {
+          "q": "Where is the test client?",
+          "expect": [
+            "src/flask/testing.py"
+          ]
+        },
+        {
+          "q": "Where are exceptions turned into error responses?",
+          "expect": [
+            "src/flask/app.py",
+            "src/flask/sansio/app.py"
+          ]
+        },
+        {
+          "q": "Where is url_for implemented?",
+          "expect": [
+            "src/flask/app.py",
+            "src/flask/helpers.py"
+          ]
+        },
+        {
+          "q": "Where are signals defined?",
+          "expect": [
+            "src/flask/signals.py"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "commit": "v5.3.0",
+      "questions": [
+        {
+          "q": "Where is res.json implemented?",
+          "expect": [
+            "lib/response.js"
+          ]
+        },
+        {
+          "q": "Where is the app created?",
+          "expect": [
+            "lib/express.js"
+          ]
+        },
+        {
+          "q": "Where are views rendered?",
+          "expect": [
+            "lib/view.js",
+            "lib/application.js",
+            "lib/response.js"
+          ]
+        },
+        {
+          "q": "Where is the client IP read with trust proxy?",
+          "expect": [
+            "lib/request.js"
+          ]
+        },
+        {
+          "q": "Where does app.listen start the server?",
+          "expect": [
+            "lib/application.js"
+          ]
+        },
+        {
+          "q": "Where are cookies set on the response?",
+          "expect": [
+            "lib/response.js"
+          ]
+        }
+      ]
     }
   ]
 }
