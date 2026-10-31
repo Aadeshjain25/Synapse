@@ -56,7 +56,7 @@ export default function DocsPage() {
     <LegalPage
       eyebrow="DOCS"
       title="Set up Synapse"
-      updated="19 October 2026"
+      updated="1 November 2026"
       intro={
         <>
           Synapse is your team&apos;s memory of the codebase: a code graph plus
@@ -176,6 +176,42 @@ export default function DocsPage() {
           comment: risk, what the change can break, the decisions behind the
           lines being changed, and the tests to run. It updates the same comment
           on every push. Turn it off per repository in Synapse.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Explore any public repository">
+        <p>
+          No account needed: open{" "}
+          <Link href="/github">asksynapse.in/github</Link> and paste a GitHub
+          link, or change <code>github.com</code> to{" "}
+          <code>asksynapse.in/github</code> in any repository&apos;s address.
+          Synapse maps it in a minute or two (repositories up to 150
+          MB), then you get four tabs:
+        </p>
+        <ul>
+          <li>
+            <strong>Ask:</strong> “where is X handled?” in plain words. You get
+            the files and lines, checked by AI against the code when available
+            and labelled when not. Questions like “give me its architecture” get
+            an overview.
+          </li>
+          <li>
+            <strong>Overview:</strong> the main areas, entry points and most
+            used code.
+          </li>
+          <li>
+            <strong>Cleanup:</strong> code nothing uses, duplicate functions and
+            calls inside loops.
+          </li>
+          <li>
+            <strong>Files:</strong> every file, with its pull requests and the
+            decisions behind it.
+          </li>
+        </ul>
+        <p>
+          Public pages show code that is already public. For private
+          repositories, connect GitHub in a workspace. How accurate the answers
+          are: see <Link href="/benchmarks">benchmarks</Link>.
         </p>
       </LegalSection>
 
