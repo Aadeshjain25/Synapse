@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -33,10 +34,12 @@ import {
   AnswerDto,
   AskAnswerDto,
   AskQueryDto,
+  FeedbackDto,
   PublicRepoStateDto,
   PublicRepoSummaryDto,
   WhyQueryDto,
 } from './public-repos.dto';
+import { PublicEventsService } from './public-events.service';
 import { PublicReposService } from './public-repos.service';
 
 const HOUR = 60 * 60_000;
@@ -70,6 +73,7 @@ export class PublicReposController {
     private readonly repos: PublicReposService,
     private readonly explore: ExploreService,
     private readonly tokens: TokenService,
+    private readonly events: PublicEventsService,
   ) {}
 
   /**
@@ -100,11 +104,14 @@ export class PublicReposController {
   })
   @ApiOkResponse({ type: PublicRepoStateDto })
   @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
-  open(
+  async open(
     @Param('owner') owner: string,
     @Param('name') name: string,
+    @Req() req: Request,
   ): Promise<PublicRepoStateDto> {
-    return this.repos.open(owner, name);
+    const state = await this.repos.open(owner, name);
+    void this.events.opened(state.fullName, req);
+    return state;
   }
 
   @Get()
@@ -202,7 +209,41 @@ export class PublicReposController {
     @Query() query: AskQueryDto,
     @Req() req: Request,
   ): Promise<AskAnswerDto> {
-    return this.repos.ask(owner, name, query.q, await this.viewer(req));
+    const answer = await this.repos.ask(
+      owner,
+      name,
+      query.q,
+      await this.viewer(req),
+    );
+    const eventId = await this.events.asked(
+      `${owner}/${name}`.toLowerCase(),
+      query.q,
+      {
+        aiStatus: answer.ai.status,
+        topFile:
+          answer.ai.picks[0]?.path ??
+          /^\d+\.\s+(\S+)/m.exec(answer.markdown)?.[1] ??
+          null,
+      },
+      req,
+    );
+    return { ...answer, eventId };
+  }
+
+  @Post('feedback')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: '👍 or 👎 on an answer (anonymous)' })
+  async feedback(
+    @Param('owner') owner: string,
+    @Param('name') name: string,
+    @Body() dto: FeedbackDto,
+  ): Promise<void> {
+    await this.events.vote(
+      `${owner}/${name}`.toLowerCase(),
+      dto.eventId,
+      dto.vote,
+    );
   }
 
   @Get('find')

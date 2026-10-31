@@ -28,6 +28,32 @@ export class CountWindowDto {
   @ApiProperty({ description: 'Last 7 days' }) week!: number;
 }
 
+export class PublicPagesDto {
+  @ApiProperty({ type: CountWindowDto }) opens!: CountWindowDto;
+  @ApiProperty({ type: CountWindowDto }) questions!: CountWindowDto;
+  @ApiProperty({ description: 'Different browsers, last 7 days' })
+  visitorsWeek!: number;
+  @ApiProperty({
+    description: 'Share of questions the AI checked, last 7 days',
+  })
+  aiCheckedWeek!: number;
+  @ApiProperty() thumbsUp!: number;
+  @ApiProperty() thumbsDown!: number;
+  @ApiProperty({ description: 'Most opened repos, last 7 days' })
+  topRepos!: { repo: string; opens: number }[];
+  @ApiProperty({ description: 'Where visitors came from, last 7 days' })
+  sources!: { source: string; visitors: number }[];
+  @ApiProperty({ description: 'Latest questions, newest first' })
+  recentQuestions!: {
+    repo: string;
+    question: string;
+    aiStatus: string | null;
+    topFile: string | null;
+    vote: number | null;
+    at: string;
+  }[];
+}
+
 export class AdminStatsDto {
   @ApiProperty({ type: CountWindowDto }) users!: CountWindowDto;
   @ApiProperty({ type: CountWindowDto }) workspaces!: CountWindowDto;
@@ -49,6 +75,8 @@ export class AdminStatsDto {
   @ApiProperty() paymentsThisMonth!: number;
   @ApiProperty({ description: 'Paid this month, in rupees' })
   revenueThisMonthInr!: number;
+  @ApiProperty({ description: 'Public repo pages (asksynapse.in/github)' })
+  publicPages!: PublicPagesDto;
   @ApiProperty() generatedAt!: string;
 }
 
@@ -169,6 +197,7 @@ export class AdminService {
       workspaces,
       repositories,
       scans,
+      publicPages: await this.publicPages(week, windows),
       recentFailures: failures.map((f) => ({
         repository: f.repository.fullName,
         error: f.error ?? 'unknown',
@@ -183,6 +212,91 @@ export class AdminService {
       paymentsThisMonth: payments._count._all,
       revenueThisMonthInr: (payments._sum.amount ?? 0) / 100,
       generatedAt: now.toISOString(),
+    };
+  }
+
+  private async publicPages(
+    week: Date,
+    windows: (
+      count: (where: { createdAt?: { gte: Date } }) => Promise<number>,
+    ) => Promise<CountWindowDto>,
+  ): Promise<PublicPagesDto> {
+    const ev = this.prisma.publicEvent;
+    const recentWeek = { createdAt: { gte: week } };
+    const [
+      opens,
+      questions,
+      visitors,
+      checked,
+      asked,
+      votes,
+      top,
+      refs,
+      recent,
+    ] = await Promise.all([
+      windows((w) => ev.count({ where: { kind: 'open', ...w } })),
+      windows((w) => ev.count({ where: { kind: 'ask', ...w } })),
+      ev.findMany({
+        where: { ...recentWeek, visitor: { not: null } },
+        select: { visitor: true },
+        distinct: ['visitor'],
+      }),
+      ev.count({ where: { kind: 'ask', aiStatus: 'checked', ...recentWeek } }),
+      ev.count({ where: { kind: 'ask', ...recentWeek } }),
+      ev.groupBy({
+        by: ['vote'],
+        where: { kind: 'ask', vote: { not: null } },
+        _count: { _all: true },
+      }),
+      ev.groupBy({
+        by: ['repo'],
+        where: { kind: 'open', ...recentWeek },
+        _count: { _all: true },
+        orderBy: { _count: { repo: 'desc' } },
+        take: 10,
+      }),
+      this.prisma.$queryRaw<{ source: string; visitors: bigint }[]>`
+          SELECT COALESCE("referrer", 'direct') AS source,
+                 COUNT(DISTINCT COALESCE("visitor", "id"::text)) AS visitors
+          FROM "public_events"
+          WHERE "created_at" >= ${week}
+          GROUP BY 1 ORDER BY 2 DESC LIMIT 10`,
+      ev.findMany({
+        where: { kind: 'ask' },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        select: {
+          repo: true,
+          question: true,
+          aiStatus: true,
+          topFile: true,
+          vote: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    const count = (v: number) =>
+      votes.find((g) => g.vote === v)?._count._all ?? 0;
+    return {
+      opens,
+      questions,
+      visitorsWeek: visitors.length,
+      aiCheckedWeek: asked ? Math.round((100 * checked) / asked) : 0,
+      thumbsUp: count(1),
+      thumbsDown: count(-1),
+      topRepos: top.map((t) => ({ repo: t.repo, opens: t._count._all })),
+      sources: refs.map((r) => ({
+        source: r.source,
+        visitors: Number(r.visitors),
+      })),
+      recentQuestions: recent.map((r) => ({
+        repo: r.repo,
+        question: r.question ?? '',
+        aiStatus: r.aiStatus,
+        topFile: r.topFile,
+        vote: r.vote,
+        at: r.createdAt.toISOString(),
+      })),
     };
   }
 }

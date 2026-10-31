@@ -881,3 +881,28 @@ model OAuthGrant {
   @@index([workspaceId, userId])
   @@map("oauth_grants")
 }
+
+/// One thing that happened on a public repo page (asksynapse.in/github):
+/// "open" (page view) or "ask" (a question). Anonymous: `visitor` is a
+/// random per-browser id. Read only by the admin page.
+model PublicEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  kind      String
+  /// owner/name
+  repo      String
+  question  String?
+  /// checked, limit, busy, off, error
+  aiStatus  String?  @map("ai_status")
+  /// First file of the answer (the AI's pick, else the engine's)
+  topFile   String?  @map("top_file")
+  visitor   String?
+  /// Where the visitor came from (?ref= or the referring site)
+  referrer  String?
+  /// 1 = 👍, -1 = 👎
+  vote      Int?     @db.SmallInt
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@map("public_events")
+}

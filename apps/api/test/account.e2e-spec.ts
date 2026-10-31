@@ -114,5 +114,6 @@ describe('Account deletion and admin numbers (e2e)', () => {
     expect(body.users.total).toBeGreaterThan(0);
     expect(body.users.day).toBeGreaterThan(0);
     expect(body.plans.trial).toBeGreaterThan(0);
+    expect(res.body).toHaveProperty('publicPages.questions.total');
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   CircleHelp,
   FileCode2,
@@ -8,12 +8,14 @@ import {
   Info,
   ShieldCheck,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
 } from "lucide-react";
 
 import { CodeReceipt } from "@/components/explore/code-receipt";
 import { useExplore } from "@/components/explore/explore-context";
 import { Badge } from "@/components/ui/badge";
-import type { AskAnswer, EditMap } from "@/lib/public-repos";
+import { publicApi, type AskAnswer, type EditMap } from "@/lib/public-repos";
 import { cn } from "@/lib/utils";
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -384,6 +386,54 @@ export function NoMatch({ onAsk }: { onAsk: (q: string) => void }) {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** 👍/👎 on an answer: anonymous, so we learn which answers miss. */
+export function AnswerFeedback({
+  owner,
+  name,
+  eventId,
+}: {
+  owner: string;
+  name: string;
+  eventId: string;
+}) {
+  const [vote, setVote] = useState<1 | -1 | null>(null);
+  const send = (v: 1 | -1) => {
+    setVote(v);
+    publicApi.feedback(owner, name, eventId, v).catch(() => setVote(null));
+  };
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      {vote ? (
+        <span>
+          {vote === 1
+            ? "Thanks! Glad it helped."
+            : "Thanks. We use this to fix answers that miss."}
+        </span>
+      ) : (
+        <>
+          <span>Was this the right code?</span>
+          <button
+            type="button"
+            aria-label="Yes, right code"
+            onClick={() => send(1)}
+            className="rounded-md border px-2 py-1 transition-colors hover:border-success/50 hover:text-success"
+          >
+            <ThumbsUp aria-hidden className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="No, wrong code"
+            onClick={() => send(-1)}
+            className="rounded-md border px-2 py-1 transition-colors hover:border-destructive/50 hover:text-destructive"
+          >
+            <ThumbsDown aria-hidden className="size-3.5" />
+          </button>
+        </>
+      )}
     </div>
   );
 }

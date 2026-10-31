@@ -7,7 +7,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { adminApi, type CountWindow } from "@/lib/admin";
+import { adminApi, type AdminStats, type CountWindow } from "@/lib/admin";
 import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { relativeTime } from "@/lib/format";
@@ -142,6 +142,7 @@ export default function AdminPage() {
               Team {s.plans.team} · Growth {s.plans.growth}
             </span>
           </Card>
+          <PublicPages p={s.publicPages} />
           <Card className="gap-3 p-5">
             <h2 className="text-sm font-semibold">
               Scan failures this week ({s.recentFailures.length})
@@ -167,5 +168,94 @@ export default function AdminPage() {
         </>
       )}
     </main>
+  );
+}
+
+/** asksynapse.in/github: opens, questions, 👍/👎 and where visitors come from. */
+function PublicPages({ p }: { p: AdminStats["publicPages"] }) {
+  const votes = p.thumbsUp + p.thumbsDown;
+  return (
+    <>
+      <h2 className="pt-2 text-lg font-semibold tracking-tight">
+        Public repo pages
+      </h2>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Stat
+          label="Page opens"
+          value={p.opens.total}
+          sub={windowSub(p.opens)}
+        />
+        <Stat
+          label="Questions asked"
+          value={p.questions.total}
+          sub={windowSub(p.questions)}
+        />
+        <Stat
+          label="Visitors this week"
+          value={p.visitorsWeek}
+          sub={`AI-checked ${p.aiCheckedWeek}% of this week's questions`}
+        />
+        <Stat
+          label="Right code? (👍 / 👎)"
+          value={votes ? `${Math.round((100 * p.thumbsUp) / votes)}%` : "–"}
+          sub={`${p.thumbsUp} 👍 · ${p.thumbsDown} 👎`}
+        />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="gap-3 p-5">
+          <h3 className="text-sm font-semibold">Most opened this week</h3>
+          <List
+            rows={p.topRepos.map((r) => [r.repo, r.opens])}
+            empty="No opens yet."
+          />
+        </Card>
+        <Card className="gap-3 p-5">
+          <h3 className="text-sm font-semibold">Where visitors came from</h3>
+          <List
+            rows={p.sources.map((r) => [r.source, r.visitors])}
+            empty="No visits yet."
+          />
+        </Card>
+      </div>
+      <Card className="gap-3 p-5">
+        <h3 className="text-sm font-semibold">Latest questions</h3>
+        {p.recentQuestions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">None yet.</p>
+        ) : (
+          <ul className="flex flex-col divide-y text-sm">
+            {p.recentQuestions.map((r, i) => (
+              <li key={i} className="flex flex-col gap-0.5 py-2">
+                <span>
+                  {r.vote === 1 ? "👍 " : r.vote === -1 ? "👎 " : ""}
+                  {r.question}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {r.repo} · {r.topFile ?? "no answer"} ·{" "}
+                  {r.aiStatus === "checked"
+                    ? "AI-checked"
+                    : `engine (${r.aiStatus ?? "?"})`}{" "}
+                  · {relativeTime(r.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function List({ rows, empty }: { rows: [string, number][]; empty: string }) {
+  if (!rows.length)
+    return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {rows.map(([label, n]) => (
+        <li key={label} className="flex justify-between gap-3">
+          <span className="truncate font-mono text-xs">{label}</span>
+          <span className="text-muted-foreground">{n}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
