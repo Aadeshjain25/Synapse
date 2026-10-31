@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "The terms for using Synapse.",
 };
 
-const UPDATED = "19 October 2026";
+const UPDATED = "31 October 2026";
 
 export default function TermsPage() {
   const mail = <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>;
@@ -103,9 +103,16 @@ export default function TermsPage() {
             choose a paid plan.
           </li>
           <li>
-            Paid plans are billed in advance each month or year through our
-            payment provider and renew automatically until cancelled. You can
-            cancel any time; access continues until the end of the paid period.
+            Paid plans are paid in advance through our payment provider. Each
+            payment covers 30 days; there are no automatic charges. To keep a
+            plan, pay again before it ends, and payments made early add to the
+            time you have left. If you don&apos;t renew, the workspace moves to
+            the free plan and keeps its data.
+          </li>
+          <li>
+            Moving to a higher plan applies at once. Moving to a lower plan
+            applies when the current paid period ends, so you keep what you paid
+            for.
           </li>
           <li>
             Fees are non-refundable except where the law requires otherwise, or

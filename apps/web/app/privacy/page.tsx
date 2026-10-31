@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     "What Synapse collects, why, who processes it, and what it never does with your code.",
 };
 
-const UPDATED = "18 October 2026";
+const UPDATED = "31 October 2026";
 
 export default function PrivacyPage() {
   const mail = <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>;
@@ -88,7 +88,7 @@ export default function PrivacyPage() {
             To contact you about your account, changes to Synapse and, if you
             joined the waitlist, early access.
           </li>
-          <li>To bill you, once paid plans start.</li>
+          <li>To take payments and keep billing records.</li>
         </ul>
         <p>
           We rely on providing the service you asked for, your consent (for the
@@ -99,13 +99,41 @@ export default function PrivacyPage() {
       <LegalSection title="What we never do">
         <p>
           We <strong>never train AI models on your code</strong>, never sell or
-          share it, and never use it for advertising. Synapse answers from your
-          code graph without sending your code to an AI provider of ours. When
-          you use Synapse from an AI tool, the results go to that tool at your
-          request, under that tool&apos;s own terms. The GitHub App cannot push,
-          merge or change settings; its only write is the optional PR comment,
-          which you can turn off per repository.
+          share it, and never use it for advertising. Synapse&apos;s code graph,
+          briefs and PR comments are built without any AI provider. The one
+          exception is the AI check on answers, described below. When you use
+          Synapse from an AI tool, the results go to that tool at your request,
+          under that tool&apos;s own terms. The GitHub App cannot push, merge or
+          change settings; its only write is the optional PR comment, which you
+          can turn off per repository.
         </p>
+      </LegalSection>
+
+      <LegalSection title="AI-checked answers">
+        <p>
+          When you ask a question in Synapse (on a repository page or in the
+          app), we may send the question and short excerpts of the matching code
+          to Google&apos;s Gemini API, which reads them and points to the lines
+          that answer it. Nothing else from your repository is sent, and briefs
+          for your AI agent (MCP) never use it.
+        </p>
+        <ul>
+          <li>
+            <strong>Paid workspaces</strong> use a paid Gemini API key, under
+            which Google does not use the data to improve its models.
+          </li>
+          <li>
+            <strong>Public repository pages</strong> (asksynapse.in/github),
+            which only show code that is already public, use Google&apos;s free
+            tier, under which Google may use what is sent to improve its
+            products.
+          </li>
+          <li>
+            Code from private repositories is never sent on the free tier. If AI
+            checks aren&apos;t available, you get Synapse&apos;s own answer,
+            labelled as not AI-checked.
+          </li>
+        </ul>
       </LegalSection>
 
       <LegalSection title="Who processes data for us">
@@ -128,9 +156,16 @@ export default function PrivacyPage() {
             connect.
           </li>
           <li>
-            <strong>Payment provider</strong> (for example Razorpay): once paid
-            plans start, processes payments. We never see or store full card
-            details.
+            <strong>Google (Gemini API)</strong>: checks answers to questions,
+            as described above.
+          </li>
+          <li>
+            <strong>Resend</strong>: sends emails such as sign-up codes,
+            password resets and scan notifications.
+          </li>
+          <li>
+            <strong>Razorpay</strong>: processes payments. We never see or store
+            full card details.
           </li>
         </ul>
         <p>Your data may be processed outside India by these providers.</p>
