@@ -43,6 +43,11 @@ jobs:
       ACCURACY: "1"
       # Optional repository secret: scores the AI-checked answers too.
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # The models with the most free requests a day; enough checks for every question.
+      GEMINI_MODEL: gemini-3.1-flash-lite
+      GEMINI_FALLBACK_MODEL: gemini-3.5-flash-lite
+      AI_CHECKS_PER_MINUTE: "12"
+      AI_CHECKS_PER_DAY: "500"
       # Lets the benchmark download this (private) repository's own tarball.
       GITHUB_TOKEN: ${{ github.token }}
     steps:

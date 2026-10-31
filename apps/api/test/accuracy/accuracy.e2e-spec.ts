@@ -47,6 +47,8 @@ run('accuracy benchmark', () => {
   const realFetch = global.fetch;
   const rows: string[] = [];
   const score = { engine1: 0, engine3: 0, ai1: 0, aiAsked: 0, total: 0 };
+  /** Why answers weren't AI-checked (off, busy, limit, error): shown in the report. */
+  const aiStatus = new Map<string, number>();
   const falseAlarms: string[] = [];
 
   async function tarball(repo: string, commit: string): Promise<string> {
@@ -95,7 +97,8 @@ run('accuracy benchmark', () => {
       `Engine: right file first ${pct(score.engine1, score.total)}, in top 3 ${pct(score.engine3, score.total)} (${score.total} questions)`,
       score.aiAsked
         ? `AI-checked: right file first ${pct(score.ai1, score.aiAsked)} (${score.aiAsked} checked)`
-        : 'AI-checked: not run (no GEMINI_API_KEY)',
+        : `AI-checked: none (${process.env.GEMINI_API_KEY ? 'key set' : 'no GEMINI_API_KEY'})`,
+      `AI status: ${[...aiStatus].map(([k, v]) => `${k} ${v}`).join(', ')}`,
       `Cleanup false alarms: ${falseAlarms.length ? falseAlarms.join(', ') : 'none'}`,
     ].join('\n');
     console.log(summary);
@@ -149,8 +152,18 @@ run('accuracy benchmark', () => {
       for (const { q, expect: right } of g.questions) {
         // Public endpoints are rate limited per minute: wait it out.
         let res = await http().get(`${base}/ask`).query({ q });
-        while (res.status === 429) {
-          await new Promise((r) => setTimeout(r, 15_000));
+        // The free AI tier allows a few checks a minute: wait and ask again
+        // (a checked answer is cached, so a retry costs nothing extra).
+        for (
+          let tries = 0;
+          tries < 4 &&
+          ['busy', 'limit'].includes(
+            (res.body as { ai?: { status?: string } }).ai?.status ?? '',
+          ) &&
+          !!process.env.GEMINI_API_KEY;
+          tries++
+        ) {
+          await new Promise((r) => setTimeout(r, 20_000));
           res = await http().get(`${base}/ask`).query({ q });
         }
         const body = res.body as {
@@ -166,6 +179,7 @@ run('accuracy benchmark', () => {
           body.ai.status === 'checked' ? body.ai.picks[0]?.path : undefined;
         const a1 = aiTop !== undefined && right.includes(aiTop);
         score.total += 1;
+        aiStatus.set(body.ai.status, (aiStatus.get(body.ai.status) ?? 0) + 1);
         if (e1) score.engine1 += 1;
         if (e3) score.engine3 += 1;
         if (body.ai.status === 'checked') {
