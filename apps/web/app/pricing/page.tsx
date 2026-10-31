@@ -124,8 +124,12 @@ export default function PricingPage() {
             </h1>
             <p className="max-w-xl text-[15px] text-muted-foreground">
               Start free. Every new workspace gets the Team plan for 14 days, no
-              card needed. In our benchmarks, agents with a Synapse brief used
-              about a third fewer tokens. Pro for yourself, Team for your team.
+              card needed. In our{" "}
+              <Link href="/benchmarks" className="underline underline-offset-4">
+                benchmarks
+              </Link>
+              , agents with a Synapse brief used about a third fewer tokens. Pro
+              for yourself, Team for your team.
             </p>
           </div>
 
