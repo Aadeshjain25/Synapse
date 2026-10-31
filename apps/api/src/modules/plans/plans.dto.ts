@@ -5,6 +5,7 @@ export class PlanLimitsDto {
   @ApiProperty({ example: 10 }) developers!: number;
   @ApiProperty({ example: 5 }) repositories!: number;
   @ApiProperty({ example: 2000 }) briefsPerMonth!: number;
+  @ApiProperty({ example: 5000 }) aiChecksPerMonth!: number;
   @ApiProperty({ example: true }) prBot!: boolean;
 }
 
@@ -14,6 +15,14 @@ export class PlanUsageDto {
   @ApiProperty() repositories!: number;
   @ApiProperty({ description: 'plan_change calls this month (UTC).' })
   briefs!: number;
+  @ApiProperty({ description: 'AI-checked answers this month (UTC).' })
+  aiChecks!: number;
+}
+
+export class ScheduledPlanDto {
+  @ApiProperty({ enum: Plan }) plan!: Plan;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' })
+  startsAt!: string | null;
 }
 
 export class PlanDto {
@@ -34,6 +43,13 @@ export class PlanDto {
   paidUntil!: string | null;
   @ApiProperty({ type: PlanLimitsDto }) limits!: PlanLimitsDto;
   @ApiProperty({ type: PlanUsageDto }) usage!: PlanUsageDto;
+  @ApiProperty({
+    type: ScheduledPlanDto,
+    nullable: true,
+    description:
+      'A cheaper plan already paid for, starting when this period ends.',
+  })
+  scheduled!: ScheduledPlanDto | null;
   @ApiProperty({
     format: 'date-time',
     description: 'When monthly usage resets.',

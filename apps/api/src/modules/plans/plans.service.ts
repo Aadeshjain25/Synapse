@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
-import { RepositoryStatus } from '@prisma/client';
+import { Plan, RepositoryStatus } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import type { PlanDto } from './plans.dto';
@@ -12,6 +12,14 @@ import {
   type EffectivePlan,
 } from './plans';
 import { NotificationsService } from '../notifications/notifications.service';
+
+const PLAN_FIELDS = {
+  plan: true,
+  trialEndsAt: true,
+  paidUntil: true,
+  nextPlan: true,
+  nextPaidUntil: true,
+} as const;
 
 /** Thrown when an action would go over the workspace's plan. */
 export class PlanLimitError extends ForbiddenException {}
@@ -30,7 +38,7 @@ export class PlansService {
   async current(workspaceId: string): Promise<EffectivePlan> {
     const ws = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: workspaceId },
-      select: { plan: true, trialEndsAt: true, paidUntil: true },
+      select: PLAN_FIELDS,
     });
     return effectivePlan(ws, new Date());
   }
@@ -39,9 +47,16 @@ export class PlansService {
     const now = new Date();
     const ws = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: workspaceId },
-      select: { plan: true, trialEndsAt: true, paidUntil: true },
+      select: PLAN_FIELDS,
     });
     const eff = effectivePlan(ws, now);
+    const scheduled =
+      ws.nextPlan &&
+      ws.nextPaidUntil &&
+      ws.nextPaidUntil > now &&
+      eff.plan !== ws.nextPlan
+        ? { plan: ws.nextPlan, startsAt: ws.paidUntil?.toISOString() ?? null }
+        : null;
     const [developers, repositories, usage] = await Promise.all([
       this.seats(workspaceId),
       this.repositoryCount(workspaceId),
@@ -58,10 +73,19 @@ export class PlansService {
       trialEndsAt: eff.trial ? (ws.trialEndsAt?.toISOString() ?? null) : null,
       paidUntil:
         !eff.trial && eff.plan !== 'FREE'
-          ? (ws.paidUntil?.toISOString() ?? null)
+          ? ((eff.plan === ws.plan
+              ? ws.paidUntil
+              : ws.nextPaidUntil
+            )?.toISOString() ?? null)
           : null,
       limits: eff.limits,
-      usage: { developers, repositories, briefs: usage?.briefs ?? 0 },
+      usage: {
+        developers,
+        repositories,
+        briefs: usage?.briefs ?? 0,
+        aiChecks: usage?.aiChecks ?? 0,
+      },
+      scheduled,
       resetsAt: nextReset(now).toISOString(),
     };
   }
@@ -154,6 +178,48 @@ export class PlansService {
       `for now: search the repository as usual. To keep getting briefs, ask a workspace admin ` +
       `to upgrade. ${UPGRADE_HINT}`
     );
+  }
+
+  /**
+   * Counts one AI-checked answer on the paid key for this month, atomically.
+   * False when the month's allowance is used up (the answer then falls back
+   * to the free tier for public code, or to the engine's own answer).
+   */
+  async useAiCheck(workspaceId: string): Promise<boolean> {
+    const { limits } = await this.current(workspaceId);
+    if (limits.aiChecksPerMonth <= 0) return false;
+    const rows = await this.prisma.$queryRaw<{ ai_checks: number }[]>`
+      INSERT INTO "workspace_usage" ("workspace_id", "month", "ai_checks", "updated_at")
+      VALUES (${workspaceId}::uuid, ${monthKey(new Date())}, 1, now())
+      ON CONFLICT ("workspace_id", "month") DO UPDATE
+        SET "ai_checks" = "workspace_usage"."ai_checks" + 1, "updated_at" = now()
+        WHERE "workspace_usage"."ai_checks" < ${limits.aiChecksPerMonth}
+      RETURNING "ai_checks"`;
+    return rows.length > 0;
+  }
+
+  /**
+   * The workspace whose paid AI checks a signed-in user spends: their
+   * paying (or trialling) workspace on the biggest plan. Null: none.
+   */
+  async paidAiWorkspace(userId: string): Promise<string | null> {
+    const now = new Date();
+    const memberships = await this.prisma.membership.findMany({
+      where: { userId },
+      select: { workspace: { select: { id: true, ...PLAN_FIELDS } } },
+    });
+    const ranked = memberships
+      .map((m) => ({
+        id: m.workspace.id,
+        eff: effectivePlan(m.workspace, now),
+      }))
+      .filter((w) => w.eff.plan !== Plan.FREE)
+      .sort(
+        (a, b) =>
+          b.eff.limits.aiChecksPerMonth - a.eff.limits.aiChecksPerMonth ||
+          a.id.localeCompare(b.id),
+      );
+    return ranked[0]?.id ?? null;
   }
 
   private repositoryCount(workspaceId: string): Promise<number> {

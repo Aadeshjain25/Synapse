@@ -3,6 +3,14 @@ import { cleanSecret } from './razorpay.config';
 export interface AiConfig {
   /** Google AI Studio key (GEMINI_API_KEY). Empty: answers are engine-only. */
   geminiApiKey: string;
+  /**
+   * Paid Gemini key (GEMINI_PAID_API_KEY, billing on): Google doesn't use what
+   * it receives to improve its models. Used for paying workspaces; empty:
+   * they get the engine's answer (or the free tier for public code).
+   */
+  geminiPaidApiKey: string;
+  /** Paid-key checks per minute, across everyone (protects the bill). */
+  paidChecksPerMinute: number;
   /** Model that checks answers; Flash is on the free tier. */
   geminiModel: string;
   /** Tried when the main model is overloaded or rate-limited ('' = none). */
@@ -16,6 +24,11 @@ export interface AiConfig {
 export default (): { ai: AiConfig } => ({
   ai: {
     geminiApiKey: cleanSecret(process.env.GEMINI_API_KEY),
+    geminiPaidApiKey: cleanSecret(process.env.GEMINI_PAID_API_KEY),
+    paidChecksPerMinute: Math.max(
+      1,
+      Number(process.env.AI_PAID_CHECKS_PER_MINUTE ?? 60) || 60,
+    ),
     geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest',
     fallbackModel:
       process.env.GEMINI_FALLBACK_MODEL !== undefined

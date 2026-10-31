@@ -28,12 +28,20 @@ const FAQ = [
     a: "Nothing breaks. Your agent is told the month's briefs are used up and carries on the usual way, searching the repository itself. Briefs reset on the 1st of every month.",
   },
   {
+    q: "What are AI-checked answers?",
+    a: "When you ask Synapse a question, an AI model reads the matching code and points to the exact lines. On paid plans this runs on our paid AI account, which doesn't use your code to train models. When the month's checks run out, you still get Synapse's own answer. Your AI agent's briefs never use it.",
+  },
+  {
+    q: "Can I change plans?",
+    a: "Any time. Moving up starts at once, and the days left on your old plan count towards the new one. Moving down starts when your current 30 days end, so you keep what you paid for.",
+  },
+  {
     q: "How does the trial work?",
     a: "Every new workspace gets Team for 14 days, no card needed. When it ends, the workspace moves to Free and keeps its data. Upgrade any time to Pro or Team.",
   },
   {
     q: "How do I pay?",
-    a: "Monthly, in rupees: the price you see is what you pay. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days and renewals add up. Prefer an invoice? Email us.",
+    a: "Monthly, in rupees: the price you see is what you pay. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days, renewals add up, and nothing is charged automatically. Prefer an invoice? Email us.",
   },
   {
     q: "Is my code used to train AI?",

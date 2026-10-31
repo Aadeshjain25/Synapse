@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AuthModule } from '../auth/auth.module';
 import { ExploreModule } from '../explore/explore.module';
 import { GithubApiModule } from '../github/github-api.module';
 import { McpModule } from '../mcp/mcp.module';
@@ -12,7 +13,7 @@ import { AnswerCheckService } from './answer-check.service';
 import { PublicReposService } from './public-repos.service';
 
 @Module({
-  imports: [ExploreModule, GithubApiModule, McpModule, ScansModule],
+  imports: [AuthModule, ExploreModule, GithubApiModule, McpModule, ScansModule],
   controllers: [PublicReposListController, PublicReposController],
   providers: [PublicReposService, AnswerCheckService],
 })

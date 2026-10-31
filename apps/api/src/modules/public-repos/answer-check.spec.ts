@@ -140,6 +140,8 @@ describe('AnswerCheckService', () => {
     new AnswerCheckService({
       getOrThrow: () => ({
         geminiApiKey: 'k',
+        geminiPaidApiKey: '',
+        paidChecksPerMinute: 10,
         geminiModel: 'gemini-test',
         fallbackModel: '',
         checksPerDay: 2,
@@ -227,6 +229,7 @@ describe('AnswerCheckService', () => {
     );
     expect(r).toEqual({
       status: 'checked',
+      tier: 'free',
       result: {
         notSure: false,
         summary: 'An Express app; start in server.ts.',
@@ -299,5 +302,60 @@ describe('AnswerCheckService', () => {
     expect(
       (await make({}).check('e', 'q', parseCandidates(MAP), source)).status,
     ).toBe('error');
+  });
+
+  const keyUsed = () =>
+    (
+      (fetchMock.mock.calls as unknown[][])[0]?.[1] as {
+        headers: Record<string, string>;
+      }
+    ).headers['x-goog-api-key'];
+
+  it('a paying workspace uses the paid key and is charged once', async () => {
+    fetchMock.mockImplementation(() => reply(good));
+    const svc = make({ geminiPaidApiKey: 'paid-k' });
+    const charge = jest.fn(() => Promise.resolve(true));
+    const r = await svc.check('p1', 'q', parseCandidates(MAP), source, {
+      paid: true,
+      charge,
+    });
+    expect(r).toMatchObject({ status: 'checked', tier: 'paid' });
+    expect(keyUsed()).toBe('paid-k');
+    // Cached: no second charge.
+    await svc.check('p1', 'q', parseCandidates(MAP), source, {
+      paid: true,
+      charge,
+    });
+    expect(charge).toHaveBeenCalledTimes(1);
+  });
+
+  it('a workspace out of paid checks falls back to the free key for public code only', async () => {
+    fetchMock.mockImplementation(() => reply(good));
+    const svc = make({ geminiPaidApiKey: 'paid-k' });
+    const spent = () => Promise.resolve(false);
+    const pub = await svc.check('f1', 'q', parseCandidates(MAP), source, {
+      paid: true,
+      charge: spent,
+    });
+    expect(pub).toMatchObject({ status: 'checked', tier: 'free' });
+    expect(keyUsed()).toBe('k');
+
+    fetchMock.mockClear();
+    const priv = await svc.check('f2', 'q', parseCandidates(MAP), source, {
+      paid: true,
+      charge: spent,
+      publicCode: false,
+    });
+    expect(priv.status).toBe('limit');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('private code never goes to the free key', async () => {
+    fetchMock.mockImplementation(() => reply(good));
+    const r = await make({}).check('x1', 'q', parseCandidates(MAP), source, {
+      publicCode: false,
+    });
+    expect(r.status).toBe('off');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
