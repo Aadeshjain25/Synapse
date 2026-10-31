@@ -13,9 +13,17 @@ export interface PlanSummary {
     developers: number;
     repositories: number;
     briefsPerMonth: number;
+    aiChecksPerMonth: number;
     prBot: boolean;
   };
-  usage: { developers: number; repositories: number; briefs: number };
+  usage: {
+    developers: number;
+    repositories: number;
+    briefs: number;
+    aiChecks: number;
+  };
+  /** A cheaper plan already paid for, starting when this period ends. */
+  scheduled: { plan: PlanId; startsAt: string | null } | null;
   resetsAt: string;
 }
 
@@ -58,6 +66,7 @@ export const PLANS: PlanCard[] = [
       "Just you",
       "3 repositories",
       "1,000 briefs a month",
+      "1,000 AI-checked answers a month",
       "PR bot on your repositories",
       "Full PR and decision history",
     ],
@@ -73,6 +82,7 @@ export const PLANS: PlanCard[] = [
       "Up to 10 developers",
       "5 repositories",
       "2,000 briefs a month",
+      "5,000 AI-checked answers a month",
       "PR bot: what a change affects, before review",
       "Full PR and decision history",
     ],
@@ -88,6 +98,7 @@ export const PLANS: PlanCard[] = [
       "Up to 30 developers",
       "20 repositories",
       "10,000 briefs a month",
+      "15,000 AI-checked answers a month",
       "Everything in Team",
       "Priority support",
     ],

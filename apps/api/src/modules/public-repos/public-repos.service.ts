@@ -33,7 +33,12 @@ import {
   parseCandidates,
   type CheckedPick,
 } from './answer-check';
-import { AnswerCheckService, type CheckStatus } from './answer-check.service';
+import {
+  AnswerCheckService,
+  type CheckOptions,
+  type CheckStatus,
+} from './answer-check.service';
+import { PlansService } from '../plans/plans.service';
 
 /** The workspace that owns every public repo page's repository and scans. */
 export const PUBLIC_WORKSPACE_SLUG = 'public-repos';
@@ -101,6 +106,7 @@ export class PublicReposService {
     private readonly tools: McpToolsService,
     private readonly explore: ExploreService,
     private readonly checker: AnswerCheckService,
+    private readonly plans: PlansService,
   ) {}
 
   /**
@@ -108,9 +114,15 @@ export class PublicReposService {
    * AI checks last) Gemini picks the snippets that really answer it. The
    * response says which happened, so the page never passes a guess as fact.
    */
-  async ask(owner: string, name: string, question: string): Promise<AskAnswer> {
+  async ask(
+    owner: string,
+    name: string,
+    question: string,
+    viewerId?: string,
+  ): Promise<AskAnswer> {
+    const ai = await this.aiOptions(viewerId);
     if (isOverviewQuestion(question))
-      return this.overview(owner, name, question);
+      return this.overview(owner, name, question, ai);
     const markdown = await this.tool(owner, name, 'plan_change', {
       task: question,
       detail: 'map',
@@ -126,6 +138,7 @@ export class PublicReposService {
       candidates,
       async (path) =>
         (await this.explore.source(repo.workspaceId, repo.id, path)).lines,
+      ai,
     );
     return {
       kind: 'change',
@@ -145,6 +158,7 @@ export class PublicReposService {
     owner: string,
     name: string,
     question: string,
+    ai: CheckOptions,
   ): Promise<AskAnswer> {
     const markdown = await this.tool(owner, name, 'repo_map', {});
     const repo = await this.repo(owner, name);
@@ -153,6 +167,7 @@ export class PublicReposService {
       `${repo.id}:${scan?.commitSha ?? ''}:overview`,
       question,
       markdown,
+      ai,
     );
     return {
       kind: 'overview',
@@ -164,6 +179,23 @@ export class PublicReposService {
         summary: result?.summary ?? '',
         picks: [],
       },
+    };
+  }
+
+  /**
+   * How a question gets its AI check: a signed-in member of a paying (or
+   * trialling) workspace uses the paid key, counted on that workspace's
+   * month; everyone else the free tier (these repos are public).
+   */
+  private async aiOptions(viewerId?: string): Promise<CheckOptions> {
+    const workspaceId = viewerId
+      ? await this.plans.paidAiWorkspace(viewerId)
+      : null;
+    if (!workspaceId) return { publicCode: true };
+    return {
+      paid: true,
+      publicCode: true,
+      charge: () => this.plans.useAiCheck(workspaceId),
     };
   }
 

@@ -89,7 +89,10 @@ function headline(p: PlanSummary): string {
       month: "short",
       year: "numeric",
     });
-    return `You're on ${PLAN_NAME[p.plan]}, paid until ${until}.`;
+    const next = p.scheduled
+      ? ` ${PLAN_NAME[p.scheduled.plan]} starts after that.`
+      : "";
+    return `You're on ${PLAN_NAME[p.plan]}, paid until ${until}.${next}`;
   }
   if (p.plan === "FREE")
     return "1 developer, 1 repository and 50 briefs a month. Go Pro for yourself, or Team for your team.";
@@ -225,13 +228,27 @@ export function PlanCard({
 
       {p && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div
+            className={
+              p.plan === "FREE"
+                ? "grid grid-cols-1 gap-4 sm:grid-cols-3"
+                : "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            }
+          >
             <Meter
               label="Briefs this month"
               used={p.usage.briefs}
               limit={p.limits.briefsPerMonth}
               hint={`Resets ${resets}`}
             />
+            {p.plan !== "FREE" && (
+              <Meter
+                label="AI-checked answers"
+                used={p.usage.aiChecks}
+                limit={p.limits.aiChecksPerMonth}
+                hint={`Resets ${resets}`}
+              />
+            )}
             <Meter
               label="Repositories"
               used={p.usage.repositories}

@@ -231,6 +231,10 @@ model Workspace {
   trialEndsAt DateTime? @default(dbgenerated("(now() + '14 days'::interval)")) @map("trial_ends_at")
   /// End of the paid period for `plan`; null = no end (set by hand).
   paidUntil   DateTime? @map("paid_until")
+  /// A cheaper plan already paid for: it starts when `paidUntil` passes
+  /// and runs until `nextPaidUntil`.
+  nextPlan      Plan?     @map("next_plan")
+  nextPaidUntil DateTime? @map("next_paid_until")
   /// When the "trial ends soon" email went out (sent once).
   trialReminderSentAt DateTime? @map("trial_reminder_sent_at")
   createdAt DateTime @default(now()) @map("created_at")
@@ -293,6 +297,8 @@ model WorkspaceUsage {
   workspaceId String   @map("workspace_id") @db.Uuid
   month       String
   briefs      Int      @default(0)
+  /// AI-checked answers on the paid key this month.
+  aiChecks    Int      @default(0) @map("ai_checks")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

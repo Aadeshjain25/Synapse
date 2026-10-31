@@ -1,4 +1,13 @@
-import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import type { Request } from 'express';
 import {
   ApiOkResponse,
   ApiOperation,
@@ -7,7 +16,9 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
+import { ACCESS_TOKEN_COOKIE } from '../auth/auth.constants';
 import { Public } from '../auth/decorators/public.decorator';
+import { TokenService } from '../auth/token.service';
 import {
   ExploreFileDto,
   ExploreOverviewDto,
@@ -58,7 +69,28 @@ export class PublicReposController {
   constructor(
     private readonly repos: PublicReposService,
     private readonly explore: ExploreService,
+    private readonly tokens: TokenService,
   ) {}
+
+  /**
+   * The signed-in visitor, if any: these pages are public, but a paying
+   * user's questions are checked on the paid AI key and their plan.
+   */
+  private async viewer(req: Request): Promise<string | undefined> {
+    const [scheme, value] = req.headers.authorization?.split(' ') ?? [];
+    const token =
+      scheme?.toLowerCase() === 'bearer' && value
+        ? value
+        : (req.cookies as Record<string, string> | undefined)?.[
+            ACCESS_TOKEN_COOKIE
+          ];
+    if (!token) return undefined;
+    try {
+      return (await this.tokens.verifyAccessToken(token)).sub;
+    } catch {
+      return undefined;
+    }
+  }
 
   @Post()
   @HttpCode(200)
@@ -164,12 +196,13 @@ export class PublicReposController {
       '"Where would I change X?": the engine\'s edit map, checked by AI against the code while today\'s free checks last',
   })
   @ApiOkResponse({ type: AskAnswerDto })
-  ask(
+  async ask(
     @Param('owner') owner: string,
     @Param('name') name: string,
     @Query() query: AskQueryDto,
+    @Req() req: Request,
   ): Promise<AskAnswerDto> {
-    return this.repos.ask(owner, name, query.q);
+    return this.repos.ask(owner, name, query.q, await this.viewer(req));
   }
 
   @Get('find')

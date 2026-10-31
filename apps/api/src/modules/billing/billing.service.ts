@@ -12,14 +12,12 @@ import { PaymentStatus, type Membership, type Payment } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import type { PlanDto } from '../plans/plans.dto';
-import { PAID_PERIOD_DAYS, PLAN_PRICE_PAISE } from '../plans/plans';
+import { applyPayment, PLAN_PRICE_PAISE } from '../plans/plans';
 import { PlansService } from '../plans/plans.service';
 import type { CreateOrderDto, OrderDto, VerifyPaymentDto } from './billing.dto';
 import { RazorpayApi, RazorpayError } from './razorpay.api';
 import { validSignature, validWebhookSignature } from './signature';
 import { NotificationsService } from '../notifications/notifications.service';
-
-const DAY_MS = 86_400_000;
 
 /**
  * Razorpay Standard Checkout: the API creates the order (the amount always
@@ -45,6 +43,22 @@ export class BillingService {
     const amount = PLAN_PRICE_PAISE[dto.plan];
     if (!Number.isInteger(amount) || amount < 100) {
       throw new BadRequestException('This plan cannot be bought online.');
+    }
+    // One cheaper plan can wait for the current one to end; not two.
+    const ws = await this.prisma.workspace.findUnique({
+      where: { id: membership.workspaceId },
+      select: { nextPlan: true, nextPaidUntil: true },
+    });
+    if (
+      ws?.nextPlan &&
+      ws.nextPlan !== dto.plan &&
+      ws.nextPaidUntil &&
+      ws.nextPaidUntil > new Date() &&
+      PLAN_PRICE_PAISE[dto.plan] < PLAN_PRICE_PAISE[ws.nextPlan]
+    ) {
+      throw new BadRequestException(
+        'A plan change is already scheduled for when this period ends. Write to support@asksynapse.in to change it.',
+      );
     }
     const receipt = `ws_${membership.workspaceId.slice(0, 8)}_${Date.now()}`;
 
@@ -182,19 +196,17 @@ export class BillingService {
       if (count === 0) return false;
       const ws = await tx.workspace.findUniqueOrThrow({
         where: { id: payment.workspaceId },
-        select: { plan: true, paidUntil: true },
+        select: {
+          plan: true,
+          paidUntil: true,
+          nextPlan: true,
+          nextPaidUntil: true,
+        },
       });
-      // Renewing the same plan stacks on the time left; a change starts now.
-      const from =
-        ws.plan === payment.plan && ws.paidUntil && ws.paidUntil > now
-          ? ws.paidUntil
-          : now;
+      // Same plan stacks; dearer starts now with credit; cheaper waits its turn.
       await tx.workspace.update({
         where: { id: payment.workspaceId },
-        data: {
-          plan: payment.plan,
-          paidUntil: new Date(from.getTime() + PAID_PERIOD_DAYS * DAY_MS),
-        },
+        data: applyPayment(ws, payment.plan, now),
       });
       return true;
     });
