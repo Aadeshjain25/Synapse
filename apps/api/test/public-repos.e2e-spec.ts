@@ -127,10 +127,37 @@ describe('Public repo pages (e2e)', () => {
     );
     await http().get(url('e2e-org/open-lib', '/ask?q=x')).expect(400);
     // No GEMINI_API_KEY in tests: an engine-only answer that says so.
+    const visitor = '0b6f3c1e-7a2d-4f5e-9c8b-1a2b3c4d5e6f';
     const ask = await http()
       .get(url('e2e-org/open-lib', '/ask?q=Where is routing handled'))
+      .set({ 'x-synapse-visitor': visitor, 'x-synapse-ref': 'linkedin' })
       .expect(200);
     expect(ask.body).toMatchObject({ ai: { status: 'off', picks: [] } });
+
+    // Anonymous analytics: the question is saved with a random browser id,
+    // and 👍/👎 can be sent for it.
+    const eventId = (ask.body as { eventId: string }).eventId;
+    expect(eventId).toBeTruthy();
+    await http()
+      .post(url('e2e-org/open-lib', '/feedback'))
+      .send({ eventId, vote: 1 })
+      .expect(204);
+    await http()
+      .post(url('e2e-org/open-lib', '/feedback'))
+      .send({ eventId, vote: 2 })
+      .expect(400);
+    const saved = await prisma.publicEvent.findUniqueOrThrow({
+      where: { id: eventId },
+    });
+    expect(saved).toMatchObject({
+      kind: 'ask',
+      repo: 'e2e-org/open-lib',
+      question: 'Where is routing handled',
+      aiStatus: 'off',
+      visitor,
+      referrer: 'linkedin',
+      vote: 1,
+    });
 
     const recent = await http().get('/api/v1/public/github/recent').expect(200);
     expect(recent.body).toEqual([

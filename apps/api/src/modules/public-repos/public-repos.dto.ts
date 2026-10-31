@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -73,6 +75,22 @@ export class AskAnswerDto {
   @ApiProperty({ enum: ['high', 'medium', 'low'] })
   confidence!: 'high' | 'medium' | 'low';
   @ApiProperty({ type: AiCheckDto }) ai!: AiCheckDto;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    required: false,
+    description: 'Send it back with 👍/👎 (POST …/feedback).',
+  })
+  eventId?: string | null;
+}
+
+export class FeedbackDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  eventId!: string;
+  @ApiProperty({ enum: [1, -1] })
+  @IsIn([1, -1])
+  vote!: 1 | -1;
 }
 
 export class AskQueryDto {

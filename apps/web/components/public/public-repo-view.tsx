@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 
 import {
   AnswerNotice,
+  AnswerFeedback,
   CheckedAnswerView,
   EditMapView,
   MarkdownText,
@@ -262,6 +263,14 @@ function AskTab({ owner, name }: { owner: string; name: string }) {
             }
           />
         </div>
+      )}
+      {answer.data?.eventId && !answer.isFetching && (
+        <AnswerFeedback
+          key={answer.data.eventId}
+          owner={owner}
+          name={name}
+          eventId={answer.data.eventId}
+        />
       )}
     </div>
   );

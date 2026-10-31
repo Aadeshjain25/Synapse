@@ -22,7 +22,10 @@ export function readRecentRepos(): RecentRepo[] {
     const list = raw ? (JSON.parse(raw) as unknown) : [];
     return Array.isArray(list)
       ? (list as RecentRepo[])
-          .filter((r) => r && typeof r.owner === "string" && typeof r.name === "string")
+          .filter(
+            (r) =>
+              r && typeof r.owner === "string" && typeof r.name === "string",
+          )
           .slice(0, MAX)
       : [];
   } catch {

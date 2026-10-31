@@ -66,8 +66,8 @@ export function RecentRepos() {
         ))}
       </ul>
       <p className="text-[11px] text-zinc-500">
-        Only you can see this list. It&apos;s saved in this browser, not on
-        our servers.
+        Only you can see this list. It&apos;s saved in this browser, not on our
+        servers.
       </p>
     </section>
   );

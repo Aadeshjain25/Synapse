@@ -10,11 +10,12 @@ import {
   PublicReposListController,
 } from './public-repos.controller';
 import { AnswerCheckService } from './answer-check.service';
+import { PublicEventsService } from './public-events.service';
 import { PublicReposService } from './public-repos.service';
 
 @Module({
   imports: [AuthModule, ExploreModule, GithubApiModule, McpModule, ScansModule],
   controllers: [PublicReposListController, PublicReposController],
-  providers: [PublicReposService, AnswerCheckService],
+  providers: [PublicReposService, AnswerCheckService, PublicEventsService],
 })
 export class PublicReposModule {}

@@ -23,6 +23,24 @@ export interface AdminStats {
   };
   paymentsThisMonth: number;
   revenueThisMonthInr: number;
+  publicPages: {
+    opens: CountWindow;
+    questions: CountWindow;
+    visitorsWeek: number;
+    aiCheckedWeek: number;
+    thumbsUp: number;
+    thumbsDown: number;
+    topRepos: { repo: string; opens: number }[];
+    sources: { source: string; visitors: number }[];
+    recentQuestions: {
+      repo: string;
+      question: string;
+      aiStatus: string | null;
+      topFile: string | null;
+      vote: number | null;
+      at: string;
+    }[];
+  };
   generatedAt: string;
 }
 

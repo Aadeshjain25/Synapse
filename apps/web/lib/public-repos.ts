@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { visitorHeaders } from "./visitor";
 import type {
   ExploreFile,
   ExploreOverview,
@@ -40,6 +41,8 @@ export interface AskAnswer {
       why: string;
     }[];
   };
+  /** Send back with 👍/👎. */
+  eventId?: string | null;
 }
 
 export interface PublicRepoSummary {
@@ -101,7 +104,8 @@ const base = (owner: string, name: string) =>
 const q = (path: string) => `?path=${encodeURIComponent(path)}`;
 
 export const publicApi = {
-  open: (o: string, n: string) => api.post<PublicRepoState>(base(o, n)),
+  open: (o: string, n: string) =>
+    api.post<PublicRepoState>(base(o, n), undefined, visitorHeaders()),
   status: (o: string, n: string) => api.get<PublicRepoState>(base(o, n)),
   overview: (o: string, n: string) =>
     api.get<ExploreOverview>(`${base(o, n)}/overview`),
@@ -116,7 +120,12 @@ export const publicApi = {
   map: (o: string, n: string) =>
     api.get<{ markdown: string }>(`${base(o, n)}/map`),
   ask: (o: string, n: string, question: string) =>
-    api.get<AskAnswer>(`${base(o, n)}/ask?q=${encodeURIComponent(question)}`),
+    api.get<AskAnswer>(
+      `${base(o, n)}/ask?q=${encodeURIComponent(question)}`,
+      visitorHeaders(),
+    ),
+  feedback: (o: string, n: string, eventId: string, vote: 1 | -1) =>
+    api.post<void>(`${base(o, n)}/feedback`, { eventId, vote }),
 };
 
 export const publicKeys = {
