@@ -1,9 +1,11 @@
 import {
   createReadStream,
   existsSync,
+  readFileSync,
   mkdirSync,
   writeFileSync,
 } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { INestApplication } from '@nestjs/common';
@@ -14,6 +16,7 @@ import { App } from 'supertest/types';
 import { PrismaService } from '../../src/core/database/prisma.service';
 import { GithubApiService } from '../../src/modules/github/github-api.service';
 import { PUBLIC_WORKSPACE_SLUG } from '../../src/modules/public-repos/public-repos.service';
+import { ExploreService } from '../../src/modules/explore/explore.service';
 import { ScanRunnerService } from '../../src/modules/scans/scan-runner.service';
 import { createTestApp } from '../utils/create-test-app';
 import golden from './golden.json';
@@ -130,6 +133,27 @@ run('accuracy benchmark', () => {
         size: 1,
       } as never);
       jest.spyOn(gh, 'getBranchHeadSha').mockResolvedValue(g.commit);
+      // The AI check reads code excerpts from GitHub; read them from the
+      // pinned tarball instead (CI has no token for other people's repos).
+      const src = join(
+        process.env.ACCURACY_TARBALLS ?? '/tmp/synapse-accuracy',
+        `${g.repo.replace('/', '-')}-src`,
+      );
+      if (!existsSync(src)) {
+        mkdirSync(src, { recursive: true });
+        execFileSync('tar', ['xzf', file, '-C', src, '--strip-components=1']);
+      }
+      jest
+        .spyOn(app.get(ExploreService), 'textAt')
+        .mockImplementation((_i, _o, _n, _ref, path: string) => {
+          try {
+            return Promise.resolve(
+              readFileSync(join(src, path), 'utf8').split('\n'),
+            );
+          } catch {
+            return Promise.resolve([]);
+          }
+        });
       jest.spyOn(gh, 'downloadTarball').mockImplementation(() =>
         Promise.resolve({
           stream: createReadStream(file) as Readable,
