@@ -7,6 +7,7 @@ import {
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { INestApplication } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -26,11 +27,11 @@ import golden from './golden.json';
  * Off by default (downloads repositories). Run with:
  *   ACCURACY=1 pnpm --filter api test:e2e -- accuracy
  * Tarballs come from the GitHub API (GITHUB_TOKEN for private repos) (or ACCURACY_TARBALLS=<dir> with
- * <owner>-<name>.tar.gz files). MIN_TOP1 sets the pass mark (default 0.5,
+ * <owner>-<name>.tar.gz files). MIN_TOP1 sets the pass mark (default 0.65,
  * today's engine-only baseline: raise it as the engine improves).
  */
 const run = process.env.ACCURACY === '1' ? describe : describe.skip;
-const MIN_TOP1 = Number(process.env.MIN_TOP1 ?? 0.5);
+const MIN_TOP1 = Number(process.env.MIN_TOP1 ?? 0.65);
 
 interface Golden {
   repo: string;
@@ -46,6 +47,8 @@ run('accuracy benchmark', () => {
   const realFetch = global.fetch;
   const rows: string[] = [];
   const score = { engine1: 0, engine3: 0, ai1: 0, aiAsked: 0, total: 0 };
+  /** Why answers weren't AI-checked (off, busy, limit, error): shown in the report. */
+  const aiStatus = new Map<string, number>();
   const falseAlarms: string[] = [];
 
   async function tarball(repo: string, commit: string): Promise<string> {
@@ -74,6 +77,8 @@ run('accuracy benchmark', () => {
 
   beforeAll(async () => {
     process.env.GITHUB_PUBLIC_TOKEN ||= 'accuracy';
+    // One machine asks hundreds of questions: the per-IP limit isn't under test.
+    jest.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
     app = await createTestApp();
     prisma = app.get(PrismaService);
     await prisma.workspace.deleteMany({
@@ -92,7 +97,8 @@ run('accuracy benchmark', () => {
       `Engine: right file first ${pct(score.engine1, score.total)}, in top 3 ${pct(score.engine3, score.total)} (${score.total} questions)`,
       score.aiAsked
         ? `AI-checked: right file first ${pct(score.ai1, score.aiAsked)} (${score.aiAsked} checked)`
-        : 'AI-checked: not run (no GEMINI_API_KEY)',
+        : `AI-checked: none (${process.env.GEMINI_API_KEY ? 'key set' : 'no GEMINI_API_KEY'})`,
+      `AI status: ${[...aiStatus].map(([k, v]) => `${k} ${v}`).join(', ')}`,
       `Cleanup false alarms: ${falseAlarms.length ? falseAlarms.join(', ') : 'none'}`,
     ].join('\n');
     console.log(summary);
@@ -103,7 +109,11 @@ run('accuracy benchmark', () => {
     await app.close();
   });
 
-  for (const g of golden.repos as Golden[]) {
+  // ACCURACY_REPOS=hono,fastify: run only repos whose name contains one of these.
+  const only = (process.env.ACCURACY_REPOS ?? '').split(',').filter(Boolean);
+  for (const g of (golden.repos as Golden[]).filter(
+    (r) => !only.length || only.some((o) => r.repo.includes(o)),
+  )) {
     it(`answers ${g.repo}`, async () => {
       const file = await tarball(g.repo, g.commit);
       const gh = app.get(GithubApiService);
@@ -142,8 +152,18 @@ run('accuracy benchmark', () => {
       for (const { q, expect: right } of g.questions) {
         // Public endpoints are rate limited per minute: wait it out.
         let res = await http().get(`${base}/ask`).query({ q });
-        while (res.status === 429) {
-          await new Promise((r) => setTimeout(r, 15_000));
+        // The free AI tier allows a few checks a minute: wait and ask again
+        // (a checked answer is cached, so a retry costs nothing extra).
+        for (
+          let tries = 0;
+          tries < 4 &&
+          ['busy', 'limit'].includes(
+            (res.body as { ai?: { status?: string } }).ai?.status ?? '',
+          ) &&
+          !!process.env.GEMINI_API_KEY;
+          tries++
+        ) {
+          await new Promise((r) => setTimeout(r, 20_000));
           res = await http().get(`${base}/ask`).query({ q });
         }
         const body = res.body as {
@@ -159,6 +179,7 @@ run('accuracy benchmark', () => {
           body.ai.status === 'checked' ? body.ai.picks[0]?.path : undefined;
         const a1 = aiTop !== undefined && right.includes(aiTop);
         score.total += 1;
+        aiStatus.set(body.ai.status, (aiStatus.get(body.ai.status) ?? 0) + 1);
         if (e1) score.engine1 += 1;
         if (e3) score.engine3 += 1;
         if (body.ai.status === 'checked') {

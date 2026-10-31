@@ -32,7 +32,7 @@ function stemmed(words: string[]): Set<string> {
 }
 
 /** Short words that still carry meaning in code ("PR bot", "db"). */
-const SHORT_WORDS = new Set(['pr', 'db', 'ui', 'ip', 'ci']);
+const SHORT_WORDS = new Set(['pr', 'db', 'ui', 'ip', 'ci', 'id']);
 
 /** "refreshTokens in AuthService" → ["refresh", "token", "auth", "service"] */
 export function tokenize(text: string): string[] {
@@ -206,6 +206,24 @@ const SYNONYMS_RAW: Record<string, string[]> = {
   environment: ['config'],
   lifetime: ['ttl', 'expiry', 'expire'],
   pr: ['pull'],
+  // Code spells these differently from how people ask about them.
+  '404': ['four', 'notfound'],
+  context: ['ctx'],
+  regex: ['reg', 'exp', 'regexp'],
+  chain: ['compose'],
+  chained: ['compose'],
+  decorator: ['decorate'],
+  parse: ['parser'],
+  parsed: ['parser', 'parse'],
+  parser: ['parse'],
+  validate: ['validation', 'validator'],
+  validated: ['validation', 'validator', 'validate'],
+  validation: ['validate', 'validator'],
+  request: ['req'],
+  generate: ['gen'],
+  generated: ['gen'],
+  sent: ['sse'],
+  query: ['url'],
 };
 
 /** The table in the same word forms tokenize() produces ("route" → "rout"). */
@@ -489,8 +507,7 @@ export function fullTextRank(
       }
       // Example apps say the same words as the real code: rank them lower.
       if (isDemoPath(d.path)) score *= 0.3;
-      // Type declarations name everything but do nothing: below the code.
-      if (isTypesPath(d.path)) score *= 0.5;
+      score *= sidePathWeight(d.path);
       return { path: d.path, score, hits };
     })
     .filter((d) => d.score > 0 && !isTestPath(d.path))
@@ -521,6 +538,28 @@ export function coChanged(
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, limit)
     .map(([p]) => p);
+}
+
+/**
+ * The name a file is known by: its own name, or its folder's for an index
+ * file (middleware/timeout/index.ts → "timeout").
+ */
+export function baseName(path: string): string {
+  const parts = path.split('/');
+  const own = (parts[parts.length - 1] ?? '').replace(/\.[^.]+$/, '');
+  return own === 'index' && parts.length > 1 ? parts[parts.length - 2] : own;
+}
+
+/**
+ * Files that mention a concept without doing the work rank below the code
+ * that does: type declarations, constant tables, and per-platform adapters
+ * kept beside the core (hono's adapters/aws-lambda/…).
+ */
+export function sidePathWeight(path: string): number {
+  if (isTypesPath(path)) return 0.5;
+  if (/(?:^|\/)(?:adapters?|platforms?)\/[^/]+\//.test(path)) return 0.5;
+  if (/(?:^|[/.])(?:constants?|consts)\.[cm]?[jt]sx?$/.test(path)) return 0.6;
+  return 1;
 }
 
 export function expandKeywords(words: string[]): string[] {
@@ -603,9 +642,9 @@ export function buildPlan(input: PlanInput): Plan {
   for (const file of input.files) {
     const lower = file.path.toLowerCase();
     const slash = file.path.lastIndexOf('/');
-    const stemTokens = tokenize(
-      file.path.slice(slash + 1).replace(/\.[^.]+$/, ''),
-    );
+    // middleware/timeout/index.ts is named for its folder ("timeout").
+    const base = baseName(file.path);
+    const stemTokens = tokenize(base);
     const dirTokens = tokenize(file.path.slice(0, Math.max(slash, 0)));
     // Words from the task count fully, synonyms only nudge, and words found
     // all over the repo ("token") count less than rare ones ("throttle").
@@ -613,7 +652,8 @@ export function buildPlan(input: PlanInput): Plan {
     const matched = new Set<string>();
     let score = 0;
 
-    for (const t of matches(stemTokens, keySet)) {
+    const nameHits = matches(stemTokens, keySet);
+    for (const t of nameHits) {
       score += 3 * weight(t);
       matched.add(t);
     }
@@ -622,9 +662,7 @@ export function buildPlan(input: PlanInput): Plan {
     // brief even beside files matching more words, and its main function
     // leads its symbols.
     // Only for distinctive words: "plan" names too many files to count.
-    const baseWords = file.path
-      .slice(slash + 1)
-      .replace(/\.[^.]+$/, '')
+    const baseWords = base
       .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
       .split(/[^a-zA-Z0-9]+/)
       .filter(Boolean);
@@ -700,7 +738,7 @@ export function buildPlan(input: PlanInput): Plan {
       }
     }
     if (isTestPath(file.path) || isDemoPath(file.path)) score *= 0.3;
-    if (isTypesPath(file.path)) score *= 0.5;
+    score *= sidePathWeight(file.path);
     if (score <= 0) continue;
 
     // Need two of the task's words, or one strong signal, unless pointed at.
@@ -1019,7 +1057,9 @@ export function namedSymbols(
     task.match(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g) ?? [],
   );
   const distinctive = (n: string) =>
-    n.length >= 6 && /[a-z][A-Z]|^[A-Z][a-z]+[A-Z]/.test(n);
+    (n.length >= 6 && /[a-z][A-Z]|^[A-Z][a-z]+[A-Z]/.test(n)) ||
+    // snake_case names ("url_for", "save_session") are as specific.
+    (n.length >= 5 && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(n));
   const out = new Set<string>();
   for (const sym of symbols) {
     if (idents.has(sym.qualifiedName) && sym.qualifiedName.includes('.'))

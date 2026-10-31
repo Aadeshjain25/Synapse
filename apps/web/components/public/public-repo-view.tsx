@@ -435,7 +435,11 @@ function FilesTab({
     [files.data, filter],
   );
   const pane = useRef<HTMLDivElement>(null);
-  useEffect(() => pane.current?.scrollTo({ top: 0 }), [selected]);
+  // Braces matter: newer Chrome's scrollTo() returns a Promise, and an effect
+  // that returns anything but a function crashes React on unmount.
+  useEffect(() => {
+    pane.current?.scrollTo({ top: 0 });
+  }, [selected]);
 
   return (
     <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -528,7 +532,9 @@ export function PublicRepoView({
   // Opening scans the repository only when it's new or a day old. Cached for
   // the visit (and the tab, across reloads), so Back never starts it again.
   const [remembered, setRemembered] = useState<PublicRepoState | null>(null);
-  useEffect(() => setRemembered(readState(full)), [full]);
+  useEffect(() => {
+    setRemembered(readState(full));
+  }, [full]);
   const open = useQuery({
     queryKey: publicKeys.repo(full),
     queryFn: () => publicApi.open(owner, name),
