@@ -110,9 +110,10 @@ export default function TermsPage() {
             the free plan and keeps its data.
           </li>
           <li>
-            Moving to a higher plan applies at once. Moving to a lower plan
-            applies when the current paid period ends, so you keep what you paid
-            for.
+            Moving to a higher plan applies at once, and the days left on your
+            old plan are added to the new one at the two plans&apos; prices.
+            Moving to a lower plan applies when the current paid period ends,
+            so you keep what you paid for.
           </li>
           <li>
             Fees are non-refundable except where the law requires otherwise, or
