@@ -16,7 +16,12 @@ export const SITE = {
   ],
   /** Canonical origin for metadata/OG images (set NEXT_PUBLIC_SITE_URL in production). */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  contactEmail: "aadeshjain2004@gmail.com",
+  /** General contact: sales, design partners, legal questions. */
+  contactEmail: "support@asksynapse.in",
+  /** Data requests under the Privacy policy. */
+  privacyEmail: "privacy@asksynapse.in",
+  /** Security reports (security.txt). */
+  securityEmail: "security@asksynapse.in",
   /** Where users write for help (forwards to the founder). */
   supportEmail: "support@asksynapse.in",
 };
