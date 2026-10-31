@@ -7,6 +7,7 @@ import {
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { INestApplication } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -26,11 +27,11 @@ import golden from './golden.json';
  * Off by default (downloads repositories). Run with:
  *   ACCURACY=1 pnpm --filter api test:e2e -- accuracy
  * Tarballs come from the GitHub API (GITHUB_TOKEN for private repos) (or ACCURACY_TARBALLS=<dir> with
- * <owner>-<name>.tar.gz files). MIN_TOP1 sets the pass mark (default 0.5,
+ * <owner>-<name>.tar.gz files). MIN_TOP1 sets the pass mark (default 0.65,
  * today's engine-only baseline: raise it as the engine improves).
  */
 const run = process.env.ACCURACY === '1' ? describe : describe.skip;
-const MIN_TOP1 = Number(process.env.MIN_TOP1 ?? 0.5);
+const MIN_TOP1 = Number(process.env.MIN_TOP1 ?? 0.65);
 
 interface Golden {
   repo: string;
@@ -74,6 +75,8 @@ run('accuracy benchmark', () => {
 
   beforeAll(async () => {
     process.env.GITHUB_PUBLIC_TOKEN ||= 'accuracy';
+    // One machine asks hundreds of questions: the per-IP limit isn't under test.
+    jest.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
     app = await createTestApp();
     prisma = app.get(PrismaService);
     await prisma.workspace.deleteMany({
@@ -103,7 +106,11 @@ run('accuracy benchmark', () => {
     await app.close();
   });
 
-  for (const g of golden.repos as Golden[]) {
+  // ACCURACY_REPOS=hono,fastify: run only repos whose name contains one of these.
+  const only = (process.env.ACCURACY_REPOS ?? '').split(',').filter(Boolean);
+  for (const g of (golden.repos as Golden[]).filter(
+    (r) => !only.length || only.some((o) => r.repo.includes(o)),
+  )) {
     it(`answers ${g.repo}`, async () => {
       const file = await tarball(g.repo, g.commit);
       const gh = app.get(GithubApiService);

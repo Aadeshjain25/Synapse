@@ -13,6 +13,8 @@ import {
   orderTests,
   testCommands,
   tokenize,
+  baseName,
+  sidePathWeight,
   type PlanSymbol,
 } from './plan';
 
@@ -748,5 +750,35 @@ describe('buildPlan with example apps', () => {
     expect(plan.files.find((f) => f.entry)?.path ?? '').not.toMatch(
       /^examples\//,
     );
+  });
+});
+
+describe('ranking helpers', () => {
+  it('names an index file after its folder', () => {
+    expect(baseName('src/middleware/timeout/index.ts')).toBe('timeout');
+    expect(baseName('lib/content-type-parser.js')).toBe('content-type-parser');
+    expect(baseName('index.ts')).toBe('index');
+  });
+
+  it('ranks types, constants and platform adapters below the real code', () => {
+    expect(sidePathWeight('src/types.ts')).toBe(0.5);
+    expect(sidePathWeight('types/reply.d.ts')).toBe(0.5);
+    expect(sidePathWeight('src/adapter/aws-lambda/handler.ts')).toBe(0.5);
+    expect(
+      sidePathWeight('adapters/cloudflare-workers/src/serve-static.ts'),
+    ).toBe(0.5);
+    expect(sidePathWeight('src/modules/auth/auth.constants.ts')).toBe(0.6);
+    expect(sidePathWeight('src/middleware/cookie/index.ts')).toBe(1);
+    expect(sidePathWeight('src/adapter.ts')).toBe(1);
+  });
+
+  it('treats snake_case names in a question as named code', () => {
+    const syms = [
+      { id: 'a', name: 'url_for', qualifiedName: 'url_for' },
+      { id: 'b', name: 'url', qualifiedName: 'url' },
+    ];
+    expect([...namedSymbols('Where is url_for implemented?', syms)]).toEqual([
+      'a',
+    ]);
   });
 });
