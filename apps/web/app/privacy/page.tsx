@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const UPDATED = "31 October 2026";
 
 export default function PrivacyPage() {
-  const mail = <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>;
+  const mail = <a href={`mailto:${SITE.privacyEmail}`}>{SITE.privacyEmail}</a>;
   return (
     <LegalPage
       eyebrow="PRIVACY"
