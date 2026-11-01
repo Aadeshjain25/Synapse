@@ -46,8 +46,41 @@ export const PUBLIC_WORKSPACE_SLUG = 'public-repos';
 export const PUBLIC_RESCAN_AFTER_MS = 24 * 60 * 60_000;
 /** GitHub reports size in KB; skip repositories bigger than this outright. */
 const MAX_REPO_KB = 150 * 1024;
-/** New public repositories scanned per day, across all visitors. */
-export const NEW_REPOS_PER_DAY = 100;
+/**
+ * New public repositories scanned per day, across all visitors
+ * (PUBLIC_NEW_REPOS_PER_DAY; raise it for a launch).
+ */
+export const NEW_REPOS_PER_DAY = Math.max(
+  1,
+  Number(process.env.PUBLIC_NEW_REPOS_PER_DAY ?? 300) || 300,
+);
+
+/**
+ * Popular repositories worth scanning before a launch, so the first visitors
+ * get instant answers. Too-big ones are skipped by `open` itself.
+ */
+export const POPULAR_REPOS = [
+  'pallets/flask',
+  'expressjs/express',
+  'fastify/fastify',
+  'honojs/hono',
+  'fastapi/fastapi',
+  'psf/requests',
+  'encode/httpx',
+  'pallets/click',
+  'colinhacks/zod',
+  'sindresorhus/ky',
+  'axios/axios',
+  'koajs/koa',
+  'nestjs/nest',
+  'trpc/trpc',
+  'vercel/swr',
+  'TanStack/query',
+  'vitejs/vite',
+  'remix-run/react-router',
+  'tiangolo/sqlmodel',
+  'langchain-ai/langchainjs',
+];
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 
@@ -200,7 +233,11 @@ export class PublicReposService {
   }
 
   /** Open (and scan if needed) a public repository by its GitHub name. */
-  async open(owner: string, name: string): Promise<PublicRepoState> {
+  async open(
+    owner: string,
+    name: string,
+    opts: { warm?: boolean } = {},
+  ): Promise<PublicRepoState> {
     this.assertName(owner, name);
     const { id: workspaceId, installationId } = await this.publicWorkspace();
     let repo = await this.find(workspaceId, owner, name);
@@ -223,9 +260,10 @@ export class PublicReposService {
           createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) },
         },
       });
-      if (today >= NEW_REPOS_PER_DAY) {
+      if (today >= NEW_REPOS_PER_DAY && !opts.warm) {
         throw new HttpException(
-          'Lots of people are scanning right now. Try this repository again in a little while.',
+          `Lots of people are trying Synapse today, so new repositories are paused until tomorrow. ` +
+            `Popular ones like pallets/flask, expressjs/express or fastapi/fastapi are ready right now.`,
           HttpStatus.TOO_MANY_REQUESTS,
         );
       }
@@ -269,6 +307,31 @@ export class PublicReposService {
       latest.status === ScanStatus.FAILED;
     if (stale) await this.scans.request(repo.id, ScanTrigger.MANUAL);
     return this.state(repo);
+  }
+
+  /**
+   * Scans popular repositories ahead of a launch (admin). Each repo is opened
+   * like a visitor would, without the daily cap; failures are reported, not
+   * thrown, so one bad name doesn't stop the rest.
+   */
+  async warm(
+    names: string[],
+  ): Promise<{ repo: string; status: string; error?: string }[]> {
+    const results: { repo: string; status: string; error?: string }[] = [];
+    for (const full of names) {
+      const [owner = '', name = ''] = full.trim().split('/');
+      try {
+        const state = await this.open(owner, name, { warm: true });
+        results.push({ repo: state.fullName, status: state.status });
+      } catch (error) {
+        results.push({
+          repo: full.trim(),
+          status: 'skipped',
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return results;
   }
 
   /** Scan status of a repository someone already opened. */

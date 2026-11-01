@@ -9,7 +9,7 @@ const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 export function buildSecurityTxt(now: Date = new Date()): string {
   const expires = new Date(now.getTime() + ONE_YEAR_MS).toISOString();
   return [
-    `Contact: mailto:${SITE.contactEmail}`,
+    `Contact: mailto:${SITE.securityEmail}`,
     `Expires: ${expires}`,
     "Preferred-Languages: en",
     `Canonical: ${SITE.url}/.well-known/security.txt`,

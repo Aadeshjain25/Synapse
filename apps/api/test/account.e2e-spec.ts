@@ -115,5 +115,18 @@ describe('Account deletion and admin numbers (e2e)', () => {
     expect(body.users.day).toBeGreaterThan(0);
     expect(body.plans.trial).toBeGreaterThan(0);
     expect(res.body).toHaveProperty('publicPages.questions.total');
+
+    // Warming public repos is admin-only; bad names are dropped, not scanned.
+    await http()
+      .post('/api/v1/admin/warm')
+      .set({ Authorization: `Bearer ${user.jwt}` })
+      .send({ repos: ['pallets/flask'] })
+      .expect(403);
+    const warm = await http()
+      .post('/api/v1/admin/warm')
+      .set({ Authorization: `Bearer ${admin.jwt}` })
+      .send({ repos: ['not a repo', '../etc'] })
+      .expect(200);
+    expect(warm.body).toEqual([]);
   });
 });

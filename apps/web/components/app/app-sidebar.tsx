@@ -11,7 +11,6 @@ import {
   FolderGit2,
   LifeBuoy,
   LogOut,
-  MessageSquareText,
   Plus,
   Settings,
   Users,
@@ -35,7 +34,6 @@ import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "ask", label: "Ask", icon: MessageSquareText, soon: true },
   { href: "repositories", label: "Repositories", icon: FolderGit2 },
   { href: "members", label: "Members", icon: Users },
   { href: "settings", label: "Settings", icon: Settings },
@@ -201,11 +199,6 @@ export function AppSidebar({
                 className={cn("size-4", active && "text-brand")}
               />
               {item.label}
-              {"soon" in item && item.soon && (
-                <span className="ml-auto rounded-full border px-1.5 py-px font-mono text-[10px] text-muted-foreground">
-                  SOON
-                </span>
-              )}
             </Link>
           );
         })}
