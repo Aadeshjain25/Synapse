@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import { PrismaService } from '../../../core/database/prisma.service';
 import { analyseCleanup } from './cleanup/analyse';
+import { yieldToEventLoop } from './parse-graph.step';
 import { ImportResolver } from './graph/resolve-imports';
 import type { ScanContext, ScanStep } from './scan-context';
 
@@ -27,6 +28,7 @@ export class CleanupStep implements ScanStep {
       path: f.path,
     }));
     const configs = context.configs ?? new Map<string, string>();
+    await yieldToEventLoop();
     const findings = analyseCleanup({
       graph,
       files,

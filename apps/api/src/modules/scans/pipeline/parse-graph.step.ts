@@ -9,6 +9,15 @@ import { PARSED_LANGUAGES } from './languages';
 import type { ScanContext, ScanStep } from './scan-context';
 
 const BATCH = 1_000;
+/** Files parsed between pauses that let the server answer other requests. */
+const YIELD_EVERY = 20;
+/**
+ * Parsing is CPU-bound and synchronous: on a small server a big repo would
+ * block everything (health checks time out and the host restarts us
+ * mid-scan). A pause every few files keeps the API responsive.
+ */
+export const yieldToEventLoop = () =>
+  new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
  * Step 2: parse TypeScript, JavaScript and Python into the code graph: declarations
@@ -29,7 +38,8 @@ export class ParseGraphStep implements ScanStep {
     const parsed: GraphFile[] = [];
     let parseErrors = 0;
 
-    for (const file of sources) {
+    for (const [i, file] of sources.entries()) {
+      if (i > 0 && i % YIELD_EVERY === 0) await yieldToEventLoop();
       try {
         const analysis = parseFile(file.path, file.content);
         if (analysis.hadErrors) parseErrors++;
@@ -48,7 +58,9 @@ export class ParseGraphStep implements ScanStep {
       new Set((context.files ?? []).map((f) => f.path)),
       context.configs ?? new Map<string, string>(),
     );
+    await yieldToEventLoop();
     const graph = buildGraph(parsed, resolver);
+    await yieldToEventLoop();
     context.graph = graph;
 
     const scanId = context.scan.id;
