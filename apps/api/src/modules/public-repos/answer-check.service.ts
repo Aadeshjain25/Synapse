@@ -224,6 +224,7 @@ export class AnswerCheckService {
     question: string,
     map: string,
     opts: CheckOptions = {},
+    prompt: (question: string, map: string) => string = buildSummaryPrompt,
   ): Promise<{ status: CheckStatus; result?: CheckResult; tier?: Tier }> {
     const hit = this.cached(key);
     if (hit) return { status: 'checked', result: hit };
@@ -231,10 +232,7 @@ export class AnswerCheckService {
     if (slot.status !== 'ok') return { status: slot.status };
     const tier = (slot as { tier: Tier }).tier;
     try {
-      const reply = await this.generate(
-        buildSummaryPrompt(question, map),
-        tier,
-      );
+      const reply = await this.generate(prompt(question, map), tier);
       if (reply.status !== 'ok') return { status: reply.status };
       const raw = JSON.parse(reply.text) as { summary?: unknown };
       const summary =

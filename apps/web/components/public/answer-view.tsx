@@ -345,14 +345,20 @@ export function AnswerNotice({ answer }: { answer: AskAnswer }) {
 }
 
 /** A plain-words overview an AI model wrote from the repo map. */
-export function OverviewSummary({ summary }: { summary: string }) {
+export function OverviewSummary({
+  summary,
+  label = "Summarised by AI from the code map below",
+}: {
+  summary: string;
+  label?: string;
+}) {
   return (
     <div className="flex animate-[fade-up_.45s_cubic-bezier(.2,.7,.2,1)_both] flex-col gap-2 rounded-xl border border-success/30 bg-success/[0.05] p-4">
       <p className="flex items-center gap-2 text-xs font-medium text-success">
         <ShieldCheck aria-hidden className="size-4" />
-        Summarised by AI from the code map below
+        {label}
       </p>
-      <p className="text-sm leading-relaxed">{summary}</p>
+      <p className="text-sm leading-relaxed whitespace-pre-line">{summary}</p>
     </div>
   );
 }

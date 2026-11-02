@@ -224,13 +224,20 @@ function AskTab({ owner, name }: { owner: string; name: string }) {
         </div>
       ) : answer.isError ? (
         <p className="text-sm text-destructive">{errorMessage(answer.error)}</p>
-      ) : answer.data.kind === "overview" ? (
+      ) : answer.data.kind !== "change" ? (
         <div className="flex flex-col gap-3">
           {answer.data.ai.status === "checked" && answer.data.ai.summary ? (
-            <OverviewSummary summary={answer.data.ai.summary} />
-          ) : (
+            <OverviewSummary
+              summary={answer.data.ai.summary}
+              label={
+                answer.data.kind === "flow"
+                  ? "Explained by AI from the traced code below"
+                  : undefined
+              }
+            />
+          ) : answer.data.kind === "overview" ? (
             <AnswerNotice answer={answer.data} />
-          )}
+          ) : null}
           <div className="animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] rounded-xl border bg-card p-5 [animation-delay:120ms]">
             <MarkdownText markdown={forPeople(answer.data.markdown)} />
           </div>

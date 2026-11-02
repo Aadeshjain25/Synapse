@@ -24,7 +24,7 @@ export interface PublicRepoState {
 
 export interface AskAnswer {
   /** change: where to work (edit map); overview: the whole repo (repo map). */
-  kind: "change" | "overview";
+  kind: "change" | "overview" | "flow" | "tests" | "cleanup" | "history";
   /** The engine's answer. */
   markdown: string;
   confidence: "high" | "medium" | "low";
