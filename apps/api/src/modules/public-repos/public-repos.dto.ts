@@ -65,11 +65,11 @@ export class AiCheckDto {
 
 export class AskAnswerDto {
   @ApiProperty({
-    enum: ['change', 'overview'],
+    enum: ['change', 'overview', 'flow', 'tests', 'cleanup', 'history'],
     description:
-      'change: where to work (edit map); overview: the whole repository (repo map).',
+      'change: where to work (edit map); overview: the whole repository (repo map); flow: a traced call path; tests, cleanup, history: from those tools.',
   })
-  kind!: 'change' | 'overview';
+  kind!: 'change' | 'overview' | 'flow' | 'tests' | 'cleanup' | 'history';
   @ApiProperty({ description: "The engine's edit map, as Markdown." })
   markdown!: string;
   @ApiProperty({ enum: ['high', 'medium', 'low'] })

@@ -31,6 +31,7 @@ import {
   isOverviewQuestion,
   normalizeQuestion,
   parseCandidates,
+  buildFlowPrompt,
   type CheckedPick,
 } from './answer-check';
 import {
@@ -39,6 +40,33 @@ import {
   type CheckStatus,
 } from './answer-check.service';
 import { PlansService } from '../plans/plans.service';
+import { isDemoPath, isTestPath } from '../scans/pipeline/cleanup/paths';
+import { questionKind, subjectOf } from './question-kind';
+
+/** A traced flow: at most this many steps, this many calls deep. */
+const FLOW_MAX_STEPS = 12;
+const FLOW_MAX_DEPTH = 3;
+/** Steps up the callers to find where a flow starts. */
+const FLOW_CLIMB = 2;
+/** Words too common to pick a starting function by. */
+const FLOW_STOP = new Set([
+  'code',
+  'data',
+  'thing',
+  'things',
+  'work',
+  'does',
+  'user',
+  'when',
+  'there',
+  'this',
+  'that',
+  'what',
+  'with',
+  'from',
+  'into',
+  'gets',
+]);
 
 /** The workspace that owns every public repo page's repository and scans. */
 export const PUBLIC_WORKSPACE_SLUG = 'public-repos';
@@ -65,8 +93,11 @@ export interface PublicRepoState {
 }
 
 export interface AskAnswer {
-  /** change: where to work (edit map); overview: the whole repo (repo map). */
-  kind: 'change' | 'overview';
+  /**
+   * change: where to work (edit map); overview: the whole repo (repo map);
+   * flow: a traced call path; tests / cleanup / history: from those tools.
+   */
+  kind: 'change' | 'overview' | 'flow' | 'tests' | 'cleanup' | 'history';
   /** The engine's answer as Markdown (always there). */
   markdown: string;
   confidence: 'high' | 'medium' | 'low';
@@ -121,8 +152,17 @@ export class PublicReposService {
     viewerId?: string,
   ): Promise<AskAnswer> {
     const ai = await this.aiOptions(viewerId);
-    if (isOverviewQuestion(question))
-      return this.overview(owner, name, question, ai);
+    const kind = questionKind(question, isOverviewQuestion);
+    if (kind === 'overview') return this.overview(owner, name, question, ai);
+    if (kind === 'cleanup') return this.cleanupAnswer(owner, name);
+    if (kind === 'tests' || kind === 'history') {
+      const answer = await this.toolAnswer(owner, name, question, kind);
+      if (answer) return answer;
+    }
+    if (kind === 'flow') {
+      const answer = await this.flow(owner, name, question, ai);
+      if (answer) return answer;
+    }
     const markdown = await this.tool(owner, name, 'plan_change', {
       task: question,
       detail: 'map',
@@ -149,6 +189,266 @@ export class PublicReposService {
         notSure: result?.notSure ?? false,
         summary: result?.summary ?? '',
         picks: result?.picks ?? [],
+      },
+    };
+  }
+
+  /** An engine-only answer (no AI step): tools that answer exactly. */
+  private plain(kind: AskAnswer['kind'], markdown: string): AskAnswer {
+    return {
+      kind,
+      markdown,
+      confidence: 'high',
+      ai: { status: 'off', notSure: false, summary: '', picks: [] },
+    };
+  }
+
+  /** The files a question is about, from the engine's edit map. */
+  private async filesFor(
+    owner: string,
+    name: string,
+    subject: string,
+  ): Promise<string[]> {
+    if (subject.length < 3) return [];
+    const map = await this.tool(owner, name, 'plan_change', {
+      task: subject,
+      detail: 'map',
+    });
+    return parseCandidates(map)
+      .map((c) => c.path)
+      .slice(0, 3);
+  }
+
+  /** "What tests cover X?" / "Who changed X?": tests_for or why on X's files. */
+  private async toolAnswer(
+    owner: string,
+    name: string,
+    question: string,
+    kind: 'tests' | 'history',
+  ): Promise<AskAnswer | null> {
+    const files = await this.filesFor(owner, name, subjectOf(question));
+    if (!files.length) return null;
+    if (kind === 'tests') {
+      const top = files.slice(0, 2);
+      const md = await this.tool(owner, name, 'tests_for', { paths: top });
+      return this.plain(
+        'tests',
+        `## Tests for ${top.map((f) => `\`${f}\``).join(', ')}\n\n${md}`,
+      );
+    }
+    const parts = await Promise.all(
+      files.slice(0, 2).map((path) => this.tool(owner, name, 'why', { path })),
+    );
+    return this.plain('history', parts.join('\n\n'));
+  }
+
+  /** "Any dead code / duplicates?": the Cleanup findings, summed up. */
+  private async cleanupAnswer(owner: string, name: string): Promise<AskAnswer> {
+    const repo = await this.repo(owner, name);
+    const findings = await this.explore.findings(repo.workspaceId, repo.id, {});
+    const label: Record<string, string> = {
+      DEAD_CODE: 'Unused code',
+      UNUSED_EXPORT: 'Unused exports',
+      DEAD_FILE: 'Unused files',
+      DUPLICATE: 'Duplicate logic',
+      CALL_IN_LOOP: 'Calls inside loops',
+    };
+    const counts = new Map<string, number>();
+    for (const f of findings) counts.set(f.type, (counts.get(f.type) ?? 0) + 1);
+    const lines = [
+      findings.length
+        ? `## Cleanup: ${findings.length} finding${findings.length === 1 ? '' : 's'}`
+        : '## Cleanup: nothing found',
+      '',
+      ...[...counts].map(([t, n]) => `- ${label[t] ?? t}: ${n}`),
+      '',
+      ...findings
+        .slice(0, 8)
+        .map(
+          (f, i) =>
+            `${i + 1}. ${f.path ?? ''}${f.line ? ` L${f.line}` : ''}: ${f.message}`,
+        ),
+      '',
+      'Open the Cleanup tab for every finding, with the code. In a library, "unused" code can be public API meant for users: check before deleting.',
+    ];
+    return this.plain('cleanup', lines.join('\n'));
+  }
+
+  /**
+   * "How does X work? / what happens when…": the engine finds where X starts,
+   * the code graph traces what it calls (in order, a few levels deep), and AI
+   * explains the steps from that code only.
+   */
+  private async flow(
+    owner: string,
+    name: string,
+    question: string,
+    ai: CheckOptions,
+  ): Promise<AskAnswer | null> {
+    const repo = await this.repo(owner, name);
+    const scan = await this.scans.latestSucceeded(repo.id);
+    if (!scan) return null;
+    // Where the flow starts: a function named for the question ("saved" →
+    // save_session) that does the most (calls the most other code). Then
+    // climb to a caller that is also about it, so it begins at the top.
+    const words = [
+      ...new Set(
+        subjectOf(question)
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 4 && !FLOW_STOP.has(w))
+          .map((w) => w.replace(/(ed|es|s|ing)$/, '')),
+      ),
+    ];
+    if (!words.length) return null;
+    const select = {
+      id: true,
+      name: true,
+      qualifiedName: true,
+      startLine: true,
+      endLine: true,
+      file: { select: { path: true } },
+      _count: { select: { outgoing: { where: { kind: 'CALLS' as const } } } },
+    };
+    const found = (
+      await this.prisma.codeSymbol.findMany({
+        where: {
+          scanId: scan.id,
+          kind: { in: ['FUNCTION', 'METHOD'] },
+          OR: words.map((w) => ({
+            name: { contains: w, mode: 'insensitive' as const },
+          })),
+        },
+        take: 200,
+        select,
+      })
+    ).filter((f) => !isTestPath(f.file.path) && !isDemoPath(f.file.path));
+    if (!found.length) return null;
+    const named = (n: string) =>
+      words.filter((w) => n.toLowerCase().includes(w)).length;
+    const score = (f: (typeof found)[number]) =>
+      named(f.name) * 10 + Math.min(f._count.outgoing, 10);
+    let entry = [...found].sort(
+      (a, b) => score(b) - score(a) || a.file.path.localeCompare(b.file.path),
+    )[0];
+    if (entry._count.outgoing === 0) return null;
+    for (let up = 0; up < FLOW_CLIMB; up++) {
+      const callers = await this.prisma.symbolEdge.findMany({
+        where: { toSymbolId: entry.id, kind: 'CALLS' },
+        take: 20,
+        select: { fromSymbol: { select } },
+      });
+      const best = callers
+        .map((c) => c.fromSymbol)
+        .filter(
+          (c) =>
+            !isTestPath(c.file.path) &&
+            !isDemoPath(c.file.path) &&
+            named(c.name) >= named(entry.name) &&
+            c._count.outgoing > entry._count.outgoing,
+        )
+        .sort((a, b) => b._count.outgoing - a._count.outgoing)[0];
+      if (!best) break;
+      entry = best;
+    }
+
+    type Node = {
+      id: string;
+      qualifiedName: string;
+      path: string;
+      startLine: number;
+      endLine: number;
+      depth: number;
+    };
+    // Depth-first, callees in the order they're called: reads like the code.
+    const steps: Node[] = [];
+    const seen = new Set<string>();
+    const visit = async (node: Omit<Node, 'depth'>, depth: number) => {
+      if (steps.length >= FLOW_MAX_STEPS || seen.has(node.id)) return;
+      seen.add(node.id);
+      steps.push({ ...node, depth });
+      if (depth >= FLOW_MAX_DEPTH) return;
+      const calls = await this.prisma.symbolEdge.findMany({
+        where: { fromSymbolId: node.id, kind: 'CALLS' },
+        orderBy: { line: 'asc' },
+        take: 6,
+        select: {
+          toSymbol: {
+            select: {
+              id: true,
+              qualifiedName: true,
+              startLine: true,
+              endLine: true,
+              file: { select: { path: true } },
+            },
+          },
+        },
+      });
+      for (const { toSymbol: t } of calls) {
+        if (isTestPath(t.file.path)) continue;
+        await visit(
+          {
+            id: t.id,
+            qualifiedName: t.qualifiedName,
+            path: t.file.path,
+            startLine: t.startLine,
+            endLine: t.endLine,
+          },
+          depth + 1,
+        );
+      }
+    };
+    await visit(
+      {
+        id: entry.id,
+        qualifiedName: entry.qualifiedName,
+        path: entry.file.path,
+        startLine: entry.startLine,
+        endLine: entry.endLine,
+      },
+      0,
+    );
+
+    const markdown = [
+      `## How it flows, starting at \`${entry.qualifiedName}\``,
+      '',
+      ...steps.map(
+        (s) =>
+          `${'   '.repeat(s.depth)}${s.depth ? '→ ' : ''}\`${s.qualifiedName}\` · ${s.path} L${s.startLine}–${s.endLine}`,
+      ),
+      '',
+      'Traced from the code graph: each arrow is a call, in the order it appears in the code.',
+    ].join('\n');
+
+    // The AI sees the traced steps and their code, nothing else.
+    const code = await Promise.all(
+      steps.slice(0, 8).map(async (s) => {
+        const lines = await this.explore
+          .source(repo.workspaceId, repo.id, s.path)
+          .then((r) => r.lines)
+          .catch(() => [] as string[]);
+        const body = lines
+          .slice(s.startLine - 1, Math.min(s.endLine, s.startLine + 24))
+          .join('\n');
+        return `### ${s.qualifiedName} (${s.path} L${s.startLine})\n${body}`;
+      }),
+    );
+    const { status, result } = await this.checker.summarize(
+      `${repo.id}:${scan.commitSha ?? ''}:flow:${normalizeQuestion(question)}`,
+      question,
+      `${markdown}\n\n${code.join('\n\n')}`,
+      ai,
+      buildFlowPrompt,
+    );
+    return {
+      kind: 'flow',
+      markdown,
+      confidence: steps.length > 1 ? 'high' : 'low',
+      ai: {
+        status,
+        notSure: false,
+        summary: result?.summary ?? '',
+        picks: [],
       },
     };
   }

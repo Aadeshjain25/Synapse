@@ -225,3 +225,20 @@ export function buildSummaryPrompt(question: string, map: string): string {
     map,
   ].join('\n');
 }
+
+/** "How does X work?": explain a call path the code graph traced, in steps. */
+export function buildFlowPrompt(question: string, flow: string): string {
+  return [
+    'A developer asked about this codebase:',
+    `"${question}"`,
+    '',
+    'Below is the call path Synapse traced through the code graph (who calls whom, in order), with the code of each step.',
+    'Explain the flow in 4 to 8 short numbered steps, in plain words, in the order it runs.',
+    'Name each function and file exactly as written below. Only state what the code shows; never invent steps, files or behaviour.',
+    'If the traced path does not answer the question, say so in one sentence instead.',
+    '',
+    'Reply with JSON only: {"summary": "1. ... 2. ..."}',
+    '',
+    flow,
+  ].join('\n');
+}
