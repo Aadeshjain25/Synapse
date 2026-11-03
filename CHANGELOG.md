@@ -2,6 +2,10 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-11-03
+
+- Ask on public repo pages answers more kinds of question: explain a flow step by step, which tests cover something, unused code, and recent changes
+
 ## 2026-10-27
 
 - Public repo pages: Back and reload keep your place; routes, middleware and config found in answers; favicon for Google (#82)
