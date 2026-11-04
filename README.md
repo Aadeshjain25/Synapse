@@ -9,6 +9,8 @@ about it with citations.
 > Status: live with open sign-ups and paid plans. AI agents (Claude Code, Cursor, Claude) connect over MCP.
 > Languages: TypeScript, JavaScript and Python. More every week. History of the early phases: [`docs/baseline.md`](docs/baseline.md).
 
+**Try it on any public repo, no signup:** [asksynapse.in/github](https://asksynapse.in/github). Ask where a feature lives, how a flow works, which tests cover it or what's unused.
+
 **Live:** [asksynapse.in](https://asksynapse.in) · Security reports: [`/.well-known/security.txt`](https://asksynapse.in/.well-known/security.txt)
 
 ## Architecture
