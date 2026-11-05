@@ -69,6 +69,13 @@ export default function PrivacyPage() {
             Synapse.
           </li>
           <li>
+            <strong>Public repository pages:</strong> which public repositories
+            are opened on asksynapse.in/github, the questions asked there and
+            👍/👎 on answers, with a random id your browser makes itself (no
+            account or IP address) and the site you came from. We use this only
+            to improve answers.
+          </li>
+          <li>
             <strong>Technical data:</strong> basic request logs (such as IP
             address, time and error details) kept by our hosting providers for
             security and debugging, and privacy-friendly page analytics without

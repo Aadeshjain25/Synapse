@@ -44,6 +44,15 @@ export interface AdminStats {
   generatedAt: string;
 }
 
+export interface WarmResult {
+  repo: string;
+  status: string;
+  error?: string;
+}
+
 export const adminApi = {
   stats: () => api.get<AdminStats>("/admin/stats"),
+  /** Scan popular public repos before a launch (no list: the default one). */
+  warm: (repos?: string[]) =>
+    api.post<WarmResult[]>("/admin/warm", repos?.length ? { repos } : {}),
 };

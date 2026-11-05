@@ -17,5 +17,6 @@ import { PublicReposService } from './public-repos.service';
   imports: [AuthModule, ExploreModule, GithubApiModule, McpModule, ScansModule],
   controllers: [PublicReposListController, PublicReposController],
   providers: [PublicReposService, AnswerCheckService, PublicEventsService],
+  exports: [PublicReposService],
 })
 export class PublicReposModule {}

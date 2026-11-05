@@ -43,6 +43,12 @@ import { PublicEventsService } from './public-events.service';
 import { PublicReposService } from './public-repos.service';
 
 const HOUR = 60 * 60_000;
+/**
+ * Per visitor (IP). Opening a page that's already mapped counts too, so this
+ * is generous; PUBLIC_OPENS_PER_HOUR / PUBLIC_ASKS_PER_10_MIN tune it.
+ */
+const OPENS_PER_HOUR = Number(process.env.PUBLIC_OPENS_PER_HOUR ?? 60) || 60;
+const ASKS_PER_10_MIN = Number(process.env.PUBLIC_ASKS_PER_10_MIN ?? 40) || 40;
 
 /** The list on asksynapse.in/github: repositories people explored lately. */
 @ApiTags('public repositories')
@@ -98,7 +104,7 @@ export class PublicReposController {
 
   @Post()
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: HOUR } })
+  @Throttle({ default: { limit: OPENS_PER_HOUR, ttl: HOUR } })
   @ApiOperation({
     summary: 'Open a public repository: scans it if new or older than a day',
   })
@@ -197,7 +203,7 @@ export class PublicReposController {
   }
 
   @Get('ask')
-  @Throttle({ default: { limit: 30, ttl: 10 * 60_000 } })
+  @Throttle({ default: { limit: ASKS_PER_10_MIN, ttl: 10 * 60_000 } })
   @ApiOperation({
     summary:
       '"Where would I change X?": the engine\'s edit map, checked by AI against the code while today\'s free checks last',

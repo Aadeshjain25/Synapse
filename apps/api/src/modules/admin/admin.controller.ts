@@ -1,10 +1,14 @@
 import {
   Controller,
   ForbiddenException,
+  Body,
   Get,
+  HttpCode,
   Injectable,
   Module,
+  Post,
 } from '@nestjs/common';
+import { ArrayMaxSize, IsArray, IsOptional, IsString } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
 import {
   ApiBearerAuth,
@@ -21,6 +25,11 @@ import { PrismaService } from '../../core/database/prisma.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { monthKey } from '../plans/plans';
+import { PublicReposModule } from '../public-repos/public-repos.module';
+import {
+  POPULAR_REPOS,
+  PublicReposService,
+} from '../public-repos/public-repos.service';
 
 export class CountWindowDto {
   @ApiProperty() total!: number;
@@ -52,6 +61,18 @@ export class PublicPagesDto {
     vote: number | null;
     at: string;
   }[];
+}
+
+export class WarmReposDto {
+  @ApiProperty({
+    required: false,
+    description: 'owner/name list; default: the popular list',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  repos?: string[];
 }
 
 export class AdminStatsDto {
@@ -306,7 +327,26 @@ export class AdminService {
 @ApiBearerAuth()
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly publicRepos: PublicReposService,
+  ) {}
+
+  @Post('warm')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Scan popular public repos ahead of a launch (ADMIN_EMAILS only)',
+  })
+  async warm(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: WarmReposDto,
+  ): Promise<{ repo: string; status: string; error?: string }[]> {
+    await this.admin.assertAdmin(user.id);
+    const repos = (dto.repos?.length ? dto.repos : POPULAR_REPOS)
+      .map((r) => r.trim())
+      .filter((r) => /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/.test(r));
+    return this.publicRepos.warm(repos);
+  }
 
   @Get('stats')
   @ApiOperation({ summary: 'Product numbers (ADMIN_EMAILS only)' })
@@ -318,5 +358,9 @@ export class AdminController {
   }
 }
 
-@Module({ controllers: [AdminController], providers: [AdminService] })
+@Module({
+  imports: [PublicReposModule],
+  controllers: [AdminController],
+  providers: [AdminService],
+})
 export class AdminModule {}

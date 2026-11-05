@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -143,6 +144,7 @@ export default function AdminPage() {
             </span>
           </Card>
           <PublicPages p={s.publicPages} />
+          <WarmUp />
           <Card className="gap-3 p-5">
             <h2 className="text-sm font-semibold">
               Scan failures this week ({s.recentFailures.length})
@@ -257,5 +259,70 @@ function List({ rows, empty }: { rows: [string, number][]; empty: string }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Before a launch: scan the repos visitors will try first, so their first
+ * answer is instant. Leave the box empty for the built-in popular list.
+ */
+function WarmUp() {
+  const [list, setList] = useState("");
+  const warm = useMutation({
+    mutationFn: () =>
+      adminApi.warm(
+        list
+          .split(/[\s,]+/)
+          .map((r) => r.trim())
+          .filter(Boolean),
+      ),
+  });
+  return (
+    <Card className="gap-3 p-5">
+      <div>
+        <h3 className="text-sm font-semibold">Warm up public repos</h3>
+        <p className="text-xs text-muted-foreground">
+          Scans repos ahead of a launch so visitors get instant answers. Empty:
+          20 popular repos (Flask, Express, FastAPI, Zod…). Big repos are
+          skipped.
+        </p>
+      </div>
+      <textarea
+        value={list}
+        onChange={(e) => setList(e.target.value)}
+        placeholder="owner/name, one per line (optional)"
+        rows={3}
+        className="rounded-md border bg-transparent p-2 font-mono text-xs"
+      />
+      <div>
+        <Button onClick={() => warm.mutate()} disabled={warm.isPending}>
+          {warm.isPending ? "Starting scans…" : "Warm up"}
+        </Button>
+      </div>
+      {warm.isError && (
+        <p className="text-sm text-destructive">{errorMessage(warm.error)}</p>
+      )}
+      {warm.data && (
+        <ul className="flex flex-col gap-1 text-xs">
+          {warm.data.map((r) => (
+            <li key={r.repo} className="flex justify-between gap-3">
+              <span className="font-mono">{r.repo}</span>
+              <span
+                className={
+                  r.status === "skipped"
+                    ? "text-warning"
+                    : "text-muted-foreground"
+                }
+                title={r.error}
+              >
+                {r.status === "skipped"
+                  ? `skipped: ${r.error ?? ""}`
+                  : r.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
