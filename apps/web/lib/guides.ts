@@ -112,6 +112,112 @@ export const GUIDES: Guide[] = [
       },
     ],
   },
+  {
+    slug: "stop-ai-agents-breaking-code",
+    title: "How to stop AI coding agents from breaking code they didn't see",
+    description:
+      "Claude Code and Cursor change a function and break its callers in other files. Why it happens, how to catch it before merge, and how to give the agent the blast radius up front.",
+    updated: "7 November 2026",
+    intro:
+      "“Tiny change, one function.” Then checkout goes down. The change was fine; nobody, human or agent, knew the function had twelve callers.",
+    sections: [
+      {
+        title: "Why agents break code they never opened",
+        paragraphs: [
+          "An agent edits what it has read. If it changes a function's signature or behaviour, every caller it didn't open is a guess. Type checks catch some of it in typed code, but not a changed meaning, a new side effect, or callers in Python and JavaScript. Tests catch the rest only where tests exist.",
+        ],
+      },
+      {
+        title: "Habits that catch it today",
+        paragraphs: ["With or without any tool:"],
+        bullets: [
+          "Before changing a shared function, ask the agent to list every caller first, and to read them.",
+          "Prefer adding a new parameter with a default over changing an existing one.",
+          "Ask which tests cover the function, and run those before you push.",
+          "Keep each change small enough that a reviewer can see every caller in the diff.",
+          "Grep is fine for unique names; for common names (save, update, get) it misses and over-matches.",
+        ],
+      },
+      {
+        title: "Give the agent the blast radius up front",
+        paragraphs: [
+          "Synapse keeps a graph of who calls what in your repository. Before Claude Code or Cursor edits, it gets a brief over MCP: the exact lines to change, the callers that could break, which of them have no tests, and the pattern the team already uses. Before the agent says done, it can check the change for broken callers and duplicated code. On pull requests, the Synapse PR bot posts the same blast radius for reviewers.",
+          BENCHMARK,
+        ],
+      },
+    ],
+  },
+  {
+    slug: "understand-a-new-codebase-fast",
+    title: "How to understand a new codebase fast",
+    description:
+      "Joined a team or opened an unfamiliar GitHub repo? Where to start, how to trace a request through the code, and how to find what's unused, without reading every file.",
+    updated: "7 November 2026",
+    intro:
+      "Nobody understands a repository by reading it top to bottom. You understand it by following a few real flows end to end.",
+    sections: [
+      {
+        title: "Start from the entry points",
+        paragraphs: [
+          "Find where work comes in: HTTP routes, CLI commands, queue workers, the main function. Then pick the most important user action (sign in, checkout, a request) and follow it call by call until a response goes out. One traced flow teaches more than an hour of browsing folders.",
+        ],
+      },
+      {
+        title: "Questions worth asking early",
+        paragraphs: ["These map most codebases quickly:"],
+        bullets: [
+          "Where is routing handled, and where is configuration loaded?",
+          "How does a request get handled, step by step?",
+          "Which tests cover the part you will change first?",
+          "What changed recently, and why (the pull requests, not just the diffs)?",
+          "What is unused, so you can ignore it?",
+        ],
+      },
+      {
+        title: "Ask the repository directly",
+        paragraphs: [
+          "Synapse maps any public GitHub repository into a code graph you can ask questions of, free and without signing up: paste the repository at asksynapse.in/github. Ask “how does a request get handled?” and it traces the real call path through the code, each step linked to the file and lines, with an AI summary written only from the traced code. It also answers where a feature lives, which tests cover it, and what looks unused.",
+          "For private repositories, the same memory reaches Claude Code, Cursor and Claude over MCP, so your agent starts a task already knowing the codebase.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "cursor-codebase-context-mcp",
+    title: "How to give Cursor context of your whole codebase (MCP)",
+    description:
+      "Cursor indexes your files, but not why the code is the way it is. How to add codebase memory to Cursor over MCP: setup, what it changes, and when it helps.",
+    updated: "7 November 2026",
+    intro:
+      "Cursor can search your files. What it can't see is the structure between them and the history behind them. MCP is how you add both.",
+    sections: [
+      {
+        title: "What Cursor already knows, and what it doesn't",
+        paragraphs: [
+          "Cursor's index finds code that looks like your question. It doesn't know which function calls which, which tests cover a change, or that a strange retry loop was added after an outage two months ago. Those gaps are where an agent edits the wrong place or undoes a decision made on purpose.",
+        ],
+      },
+      {
+        title: "Add Synapse to Cursor",
+        paragraphs: [
+          "Connect your GitHub repository at asksynapse.in, create a token in Settings → AI agents, then add Synapse to .cursor/mcp.json in your project as an MCP server with your token in the Authorization header. The docs page has the exact JSON. Cursor then lists the Synapse tools in its MCP settings.",
+        ],
+        bullets: [
+          "plan_change: before coding, the files and line ranges to change, callers, the pattern to copy and the tests to run.",
+          "check_change: before finishing, broken callers and duplicated code.",
+          "why: the pull requests, reviews and commits behind a piece of code.",
+          "tests_for and blast_radius: which tests cover a file, and what depends on a function.",
+        ],
+      },
+      {
+        title: "When it helps most",
+        paragraphs: [
+          "Larger repositories, shared functions with many callers, and teams with history worth keeping. On a tiny project the agent can read everything anyway. All tools are read-only and Synapse never trains on your code.",
+          BENCHMARK,
+        ],
+      },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string): Guide | undefined =>
