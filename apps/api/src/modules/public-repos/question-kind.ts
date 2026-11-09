@@ -54,3 +54,11 @@ export function subjectOf(q: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/**
+ * AI step lists often come back as one paragraph ("1. a 2. b"). Put each
+ * numbered step on its own line so the page shows a real list.
+ */
+export function stepsOnLines(text: string): string {
+  return text.replace(/\s+(?=\d{1,2}\.\s)/g, '\n').trim();
+}

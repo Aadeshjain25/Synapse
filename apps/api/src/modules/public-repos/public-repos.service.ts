@@ -41,7 +41,7 @@ import {
 } from './answer-check.service';
 import { PlansService } from '../plans/plans.service';
 import { isDemoPath, isTestPath } from '../scans/pipeline/cleanup/paths';
-import { questionKind, subjectOf } from './question-kind';
+import { questionKind, subjectOf, stepsOnLines } from './question-kind';
 
 /** A traced flow: at most this many steps, this many calls deep. */
 const FLOW_MAX_STEPS = 12;
@@ -480,7 +480,7 @@ export class PublicReposService {
       ai: {
         status,
         notSure: false,
-        summary: result?.summary ?? '',
+        summary: stepsOnLines(result?.summary ?? ''),
         picks: [],
       },
     };
