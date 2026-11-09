@@ -49,7 +49,9 @@ describe('Password reset (e2e)', () => {
     await prisma.user.update({
       where: { email: who },
       data: {
-        emailCodeHash: createHash('sha256').update('135790').digest('hex'),
+        emailCodeHash: createHash('sha256')
+          .update('reset:135790')
+          .digest('hex'),
       },
     });
     await http()

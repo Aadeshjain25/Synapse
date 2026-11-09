@@ -194,8 +194,16 @@ export function applyPayment(
   }
   if (PLAN_PRICE_PAISE[bought] > PLAN_PRICE_PAISE[ws.plan]) {
     const left = running.getTime() - now.getTime();
+    // A cheaper plan already paid for and waiting its turn is credited too;
+    // otherwise upgrading would throw that money away.
+    const queuedLeft =
+      ws.nextPlan && ws.nextPaidUntil && ws.nextPaidUntil > running
+        ? ws.nextPaidUntil.getTime() - running.getTime()
+        : 0;
     const credit =
-      (left * PLAN_PRICE_PAISE[ws.plan]) / PLAN_PRICE_PAISE[bought];
+      (left * PLAN_PRICE_PAISE[ws.plan] +
+        (ws.nextPlan ? queuedLeft * PLAN_PRICE_PAISE[ws.nextPlan] : 0)) /
+      PLAN_PRICE_PAISE[bought];
     return {
       plan: bought,
       paidUntil: new Date(now.getTime() + period + Math.floor(credit)),

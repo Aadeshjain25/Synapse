@@ -149,7 +149,9 @@ describe('Auth (e2e)', () => {
     await prisma.user.update({
       where: { email: other },
       data: {
-        emailCodeHash: createHash('sha256').update('424242').digest('hex'),
+        emailCodeHash: createHash('sha256')
+          .update('verify:424242')
+          .digest('hex'),
         emailCodeExpiresAt: new Date(Date.now() + 60_000),
       },
     });

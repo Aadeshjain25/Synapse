@@ -127,6 +127,24 @@ describe('plans', () => {
       );
     });
 
+    it('upgrading also credits a cheaper plan already paid and waiting', () => {
+      // Team runs 10 more days, then 30 paid days of Pro wait their turn.
+      const r = applyPayment(
+        {
+          plan: Plan.TEAM,
+          paidUntil: in10,
+          nextPlan: Plan.PRO,
+          nextPaidUntil: new Date(in10.getTime() + 30 * day),
+        },
+        Plan.GROWTH,
+        now,
+      );
+      expect(r.plan).toBe(Plan.GROWTH);
+      expect(r.nextPlan).toBeNull();
+      const extra = (r.paidUntil.getTime() - now.getTime()) / day - 30;
+      expect(extra).toBeCloseTo((10 * 2999 + 30 * 799) / 8999, 2);
+    });
+
     it('renewing the cheaper plan once it has taken over stacks on it', () => {
       const queued = {
         plan: Plan.TEAM,

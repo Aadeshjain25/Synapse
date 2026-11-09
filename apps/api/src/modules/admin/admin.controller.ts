@@ -117,9 +117,14 @@ export class AdminService {
   async assertAdmin(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true },
+      select: { email: true, emailVerifiedAt: true },
     });
-    if (!user || !this.admins.includes(user.email.toLowerCase())) {
+    // The email must be proven: otherwise anyone could sign up with an
+    // admin address nobody has registered yet (support@…) and get in.
+    if (
+      !user?.emailVerifiedAt ||
+      !this.admins.includes(user.email.toLowerCase())
+    ) {
       throw new ForbiddenException('Admins only.');
     }
   }
