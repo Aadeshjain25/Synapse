@@ -1,5 +1,5 @@
 import { isOverviewQuestion } from './answer-check';
-import { questionKind, subjectOf } from './question-kind';
+import { questionKind, stepsOnLines, subjectOf } from './question-kind';
 
 const kind = (q: string) => questionKind(q, isOverviewQuestion);
 
@@ -29,5 +29,16 @@ describe('subjectOf', () => {
     expect(subjectOf('What tests cover sessions?')).toBe('sessions');
     expect(subjectOf('Explain the request lifecycle')).toBe('request');
     expect(subjectOf('What happens when a user logs in?')).toBe('user logs in');
+  });
+});
+
+describe('stepsOnLines', () => {
+  it('puts each numbered step on its own line', () => {
+    expect(stepsOnLines('1. Start here. 2. Then this. 10. Last.')).toBe(
+      '1. Start here.\n2. Then this.\n10. Last.',
+    );
+  });
+  it('leaves text without steps alone', () => {
+    expect(stepsOnLines('Version 2.0 is out.')).toBe('Version 2.0 is out.');
   });
 });

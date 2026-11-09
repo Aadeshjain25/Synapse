@@ -191,11 +191,46 @@ describe('ScanRunnerService', () => {
     expect(data.error).not.toContain('secret');
   });
 
-  it('recovers after a restart: stuck scans fail, queued scans are re-enqueued', async () => {
-    prisma.scan.updateMany.mockResolvedValue({ count: 2 });
-    prisma.scan.findMany.mockResolvedValue([{ id: 'q-1' }, { id: 'q-2' }]);
+  it('re-queues a scan cut off by a restart, once', async () => {
+    prisma.scan.findMany
+      .mockResolvedValueOnce([{ id: 'cut-1', stats: null }])
+      .mockResolvedValueOnce([{ id: 'cut-1' }, { id: 'q-2' }]);
 
     await runner.recover();
+
+    expect(prisma.scan.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.scan.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['cut-1'] }, status: ScanStatus.RUNNING },
+      data: {
+        status: ScanStatus.QUEUED,
+        startedAt: null,
+        stats: { requeued: true },
+      },
+    });
+    expect(scans.enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails a scan that was already re-queued once, so it cannot loop', async () => {
+    prisma.scan.findMany
+      .mockResolvedValueOnce([{ id: 'cut-2', stats: { requeued: true } }])
+      .mockResolvedValueOnce([]);
+
+    await runner.recover();
+
+    expect(prisma.scan.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.scan.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: ['cut-2'] }, status: ScanStatus.RUNNING },
+        data: expect.objectContaining({ status: ScanStatus.FAILED }) as unknown,
+      }),
+    );
+    expect(scans.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('stops scans that run far too long', async () => {
+    prisma.scan.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(runner.sweep()).resolves.toBe(1);
 
     expect(prisma.scan.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -205,7 +240,6 @@ describe('ScanRunnerService', () => {
         data: expect.objectContaining({ status: ScanStatus.FAILED }) as unknown,
       }),
     );
-    expect(scans.enqueue).toHaveBeenCalledTimes(2);
   });
 
   it('registers no worker when jobs are disabled', async () => {

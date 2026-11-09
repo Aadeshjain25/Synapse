@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   OnApplicationBootstrap,
+  OnModuleDestroy,
   Optional,
 } from '@nestjs/common';
 import { Prisma, ScanStatus, ScanTrigger } from '@prisma/client';
@@ -20,8 +21,21 @@ import {
 import { ScansService } from './scans.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
-/** A RUNNING scan older than this was cut off by a restart or crash. */
-const STUCK_AFTER_MS = 30 * 60_000;
+/**
+ * At startup, a RUNNING scan older than this belonged to the process that just
+ * stopped. The margin covers a deploy, when old and new instances overlap.
+ */
+const INTERRUPTED_AFTER_MS = 2 * 60_000;
+/** A scan still RUNNING after this is stopped (the job itself expires at 20 min). */
+const TOO_LONG_MS = 21 * 60_000;
+const SWEEP_EVERY_MS = 5 * 60_000;
+
+/** Set on a scan that was re-queued once after a restart, so it can't loop. */
+const wasRequeued = (stats: Prisma.JsonValue | null): boolean =>
+  typeof stats === 'object' &&
+  stats !== null &&
+  !Array.isArray(stats) &&
+  stats.requeued === true;
 /** Successful scans whose graph is kept; older ones keep only their row + stats. */
 export const KEEP_GRAPHS = 3;
 
@@ -31,7 +45,11 @@ export const KEEP_GRAPHS = 3;
  * Failures are recorded, not retried; the user (or the next push) rescans.
  */
 @Injectable()
-export class ScanRunnerService implements OnApplicationBootstrap {
+export class ScanRunnerService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
+  private sweeper?: NodeJS.Timeout;
+
   private readonly logger = new Logger(ScanRunnerService.name);
 
   constructor(
@@ -50,6 +68,16 @@ export class ScanRunnerService implements OnApplicationBootstrap {
       expireInSeconds: 20 * 60,
     });
     await this.recover();
+    this.sweeper = setInterval(() => {
+      this.sweep().catch((err: unknown) =>
+        this.logger.warn(`Scan sweep failed: ${String(err)}`),
+      );
+    }, SWEEP_EVERY_MS);
+    this.sweeper.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.sweeper) clearInterval(this.sweeper);
   }
 
   /** Runs one scan. Safe to call twice: only a QUEUED scan can be claimed. */
@@ -207,21 +235,40 @@ export class ScanRunnerService implements OnApplicationBootstrap {
   }
 
   /**
-   * After a restart: scans cut off mid-run are marked FAILED, and QUEUED scans
-   * (including ones created before the queue existed) are handed to the worker.
+   * After a restart: scans cut off mid-run are queued again once (a second
+   * interruption marks them FAILED, so a repo that crashes the server can't
+   * loop), and QUEUED scans are handed to the worker.
    */
   async recover(): Promise<void> {
-    const stuck = await this.prisma.scan.updateMany({
+    const cut = await this.prisma.scan.findMany({
       where: {
         status: ScanStatus.RUNNING,
-        startedAt: { lt: new Date(Date.now() - STUCK_AFTER_MS) },
+        startedAt: { lt: new Date(Date.now() - INTERRUPTED_AFTER_MS) },
       },
-      data: {
-        status: ScanStatus.FAILED,
-        finishedAt: new Date(),
-        error: 'Interrupted by a server restart. Run the scan again.',
-      },
+      select: { id: true, stats: true },
     });
+    const again = cut.filter((s) => !wasRequeued(s.stats)).map((s) => s.id);
+    const twice = cut.filter((s) => wasRequeued(s.stats)).map((s) => s.id);
+    if (again.length) {
+      await this.prisma.scan.updateMany({
+        where: { id: { in: again }, status: ScanStatus.RUNNING },
+        data: {
+          status: ScanStatus.QUEUED,
+          startedAt: null,
+          stats: { requeued: true },
+        },
+      });
+    }
+    if (twice.length) {
+      await this.prisma.scan.updateMany({
+        where: { id: { in: twice }, status: ScanStatus.RUNNING },
+        data: {
+          status: ScanStatus.FAILED,
+          finishedAt: new Date(),
+          error: 'Interrupted twice by a server restart. Run the scan again.',
+        },
+      });
+    }
     const queued = await this.prisma.scan.findMany({
       where: { status: ScanStatus.QUEUED },
       select: { id: true },
@@ -229,10 +276,27 @@ export class ScanRunnerService implements OnApplicationBootstrap {
       take: 100,
     });
     for (const { id } of queued) await this.scans.enqueue(id);
-    if (stuck.count || queued.length) {
+    if (cut.length || queued.length) {
       this.logger.log(
-        `Recovered scans: ${stuck.count} marked failed, ${queued.length} re-queued`,
+        `Recovered scans: ${again.length} re-queued after a restart, ${twice.length} failed, ${queued.length} queued`,
       );
     }
+  }
+
+  /** Stops scans that have been RUNNING far longer than any scan should. */
+  async sweep(): Promise<number> {
+    const { count } = await this.prisma.scan.updateMany({
+      where: {
+        status: ScanStatus.RUNNING,
+        startedAt: { lt: new Date(Date.now() - TOO_LONG_MS) },
+      },
+      data: {
+        status: ScanStatus.FAILED,
+        finishedAt: new Date(),
+        error: 'The scan took too long and was stopped. Try again.',
+      },
+    });
+    if (count) this.logger.warn(`Stopped ${count} scan(s) that ran too long`);
+    return count;
   }
 }
