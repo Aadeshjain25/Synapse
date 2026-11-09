@@ -18,7 +18,11 @@ const MAX_ATTEMPTS = 5;
 /** Least time between two codes for one account. */
 const RESEND_AFTER_MS = 60_000;
 
-const hash = (code: string) => createHash('sha256').update(code).digest('hex');
+/** A code is only good for what it was sent for: a sign-up code can't reset a password. */
+export type CodePurpose = 'verify' | 'reset';
+
+const hash = (purpose: CodePurpose, code: string) =>
+  createHash('sha256').update(`${purpose}:${code}`).digest('hex');
 
 /**
  * Proves a password sign-up owns its email: a 6-digit code is emailed and
@@ -39,7 +43,7 @@ export class EmailVerificationService {
    */
   async send(
     userId: string,
-    opts: { force?: boolean; purpose?: 'verify' | 'reset' } = {},
+    opts: { force?: boolean; purpose?: CodePurpose } = {},
   ): Promise<void> {
     const purpose = opts.purpose ?? 'verify';
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
@@ -58,7 +62,7 @@ export class EmailVerificationService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        emailCodeHash: hash(code),
+        emailCodeHash: hash(purpose, code),
         emailCodeExpiresAt: new Date(now + CODE_TTL_MS),
         emailCodeAttempts: 0,
       },
@@ -74,7 +78,7 @@ export class EmailVerificationService {
   async verify(userId: string, raw: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (user?.emailVerifiedAt) return;
-    await this.consume(userId, raw);
+    await this.consume(userId, raw, 'verify');
     await this.prisma.user.update({
       where: { id: userId },
       data: { emailVerifiedAt: new Date() },
@@ -84,39 +88,49 @@ export class EmailVerificationService {
   /**
    * Check a typed code and use it up. Throws code_invalid (wrong, counted)
    * or code_expired (old, used up, or too many wrong tries).
+   *
+   * The try is counted before the code is compared, in one statement, so
+   * guesses sent in parallel can't get past the five-try limit.
    */
-  async consume(userId: string, raw: string): Promise<void> {
+  async consume(
+    userId: string,
+    raw: string,
+    purpose: CodePurpose,
+  ): Promise<void> {
     const code = raw.replace(/\s+/g, '');
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const counted = await this.prisma.user.updateMany({
+      where: {
+        id: userId,
+        emailCodeHash: { not: null },
+        emailCodeExpiresAt: { gt: new Date() },
+        emailCodeAttempts: { lt: MAX_ATTEMPTS },
+      },
+      data: { emailCodeAttempts: { increment: 1 } },
+    });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { emailCodeHash: true },
+    });
     if (!user) throw new BadRequestException('code_invalid');
-    if (
-      !user.emailCodeHash ||
-      !user.emailCodeExpiresAt ||
-      user.emailCodeExpiresAt.getTime() < Date.now() ||
-      user.emailCodeAttempts >= MAX_ATTEMPTS
-    ) {
+    if (counted.count === 0 || !user.emailCodeHash) {
       throw new BadRequestException('code_expired');
     }
     const ok =
       /^\d{6}$/.test(code) &&
       timingSafeEqual(
-        Buffer.from(hash(code), 'hex'),
+        Buffer.from(hash(purpose, code), 'hex'),
         Buffer.from(user.emailCodeHash, 'hex'),
       );
-    if (!ok) {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { emailCodeAttempts: { increment: 1 } },
-      });
-      throw new BadRequestException('code_invalid');
-    }
-    await this.prisma.user.update({
-      where: { id: userId },
+    if (!ok) throw new BadRequestException('code_invalid');
+    // Use it up. Only one request can clear this exact code.
+    const used = await this.prisma.user.updateMany({
+      where: { id: userId, emailCodeHash: user.emailCodeHash },
       data: {
         emailCodeHash: null,
         emailCodeExpiresAt: null,
         emailCodeAttempts: 0,
       },
     });
+    if (used.count === 0) throw new BadRequestException('code_expired');
   }
 }

@@ -201,7 +201,7 @@ export class AuthController {
       select: { id: true },
     });
     if (!user) throw new BadRequestException('code_invalid');
-    await this.verification.consume(user.id, dto.code);
+    await this.verification.consume(user.id, dto.code, 'reset');
     const updated = await this.auth.setPassword(user.id, dto.password);
     return this.respond(
       res,

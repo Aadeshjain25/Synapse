@@ -103,6 +103,15 @@ describe('Account deletion and admin numbers (e2e)', () => {
       .set({ Authorization: `Bearer ${user.jwt}` })
       .expect(403);
     const admin = await signup('admin-e2e@synapse.test');
+    // Being on the list isn't enough until the email is proven.
+    await http()
+      .get('/api/v1/admin/stats')
+      .set({ Authorization: `Bearer ${admin.jwt}` })
+      .expect(403);
+    await prisma.user.update({
+      where: { email: 'admin-e2e@synapse.test' },
+      data: { emailVerifiedAt: new Date() },
+    });
     const res = await http()
       .get('/api/v1/admin/stats')
       .set({ Authorization: `Bearer ${admin.jwt}` })
