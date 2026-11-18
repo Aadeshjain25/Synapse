@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 };
 
 const MCP_URL = `${SITE.url}/api/v1/mcp`;
+const PUBLIC_MCP_URL = `${SITE.url}/api/v1/public/mcp`;
 
 const TOOLS: [string, string][] = [
   [
@@ -81,6 +82,30 @@ export default function DocsPage() {
             Claude Code and Cursor, over MCP.
           </li>
         </ul>
+      </LegalSection>
+
+      <LegalSection title="Try it now: any public repo, no account">
+        <p>
+          Add Synapse to your AI tool without signing up, and ask about any
+          public GitHub repository. Name the repo in your question, for example
+          &ldquo;Using Synapse, how does routing work in pallets/flask?&rdquo;
+        </p>
+        <p>
+          <strong>Claude Code:</strong>
+        </p>
+        <Code>{`claude mcp add --transport http synapse-public ${PUBLIC_MCP_URL}`}</Code>
+        <p>
+          <strong>
+            Claude (Settings → Connectors → custom connector) or Cursor:
+          </strong>{" "}
+          use this URL, no token.
+        </p>
+        <Code>{PUBLIC_MCP_URL}</Code>
+        <p>
+          The first question about a repository nobody has opened yet starts a
+          scan, usually under a minute. For private repositories, set up a
+          workspace below.
+        </p>
       </LegalSection>
 
       <LegalSection title="1. Create a workspace and connect GitHub">
@@ -185,8 +210,8 @@ export default function DocsPage() {
           <Link href="/github">asksynapse.in/github</Link> and paste a GitHub
           link, or change <code>github.com</code> to{" "}
           <code>asksynapse.in/github</code> in any repository&apos;s address.
-          Synapse maps it in a minute or two (repositories up to 150
-          MB), then you get four tabs:
+          Synapse maps it in a minute or two (repositories up to 150 MB), then
+          you get four tabs:
         </p>
         <ul>
           <li>
