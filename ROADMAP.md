@@ -19,3 +19,14 @@ What's next for Synapse, roughly in order. Shipped work is in [CHANGELOG.md](CHA
 - Go support
 - Savings meter: what Synapse saved each team in tokens and cost
 - Automatic check before an agent says "done"
+
+## Ideas being weighed
+
+- Public repos over MCP: ask Claude, Claude Code or Cursor about any public GitHub repo with one URL, no signup
+- PR bot warns when a changed function has callers the PR didn't update
+- `explain_error`: paste a stack trace, get the likely cause, the PR, callers at risk and tests
+- CI insights: flaky and slow tests from GitHub Actions, linked to the code they cover
+- Deploy watch: which PRs went out in a deploy and what they put at risk
+- Pulse: production calls, latency and errors per function, from OpenTelemetry traces
+- `synapse.yml` for internal frameworks: custom entry points and call patterns
+- Cross-repo service map for microservices: which services call which routes
