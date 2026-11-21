@@ -2,11 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CornerDownLeft, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  CornerDownLeft,
+  Sparkles,
+} from "lucide-react";
 
 import { AnswerCard } from "@/components/answer/answer-card";
 import { Button } from "@/components/ui/button";
 import { DEMO_QUESTIONS } from "@/lib/demo";
+import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import type { NeuralGraph } from "./neural-graph";
 
@@ -26,6 +33,8 @@ const HEADLINE: { text: string; muted?: boolean; accent?: boolean }[][] = [
     { text: "context.", accent: true },
   ],
 ];
+
+const MCP_COMMAND = `claude mcp add --transport http synapse-public ${SITE.url}/api/v1/public/mcp`;
 
 /** Shared "glass" surface for the floating hero UI. */
 const glass =
@@ -69,6 +78,47 @@ function AnimatedHeadline() {
         </span>
       ))}
     </h1>
+  );
+}
+
+/** One-command setup: the public MCP server, copyable. */
+function McpCommand() {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard
+      ?.writeText(MCP_COMMAND)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      })
+      .catch(() => undefined);
+  };
+  return (
+    <div
+      className={cn(
+        "flex max-w-[560px] items-center gap-2 rounded-xl py-1.5 pr-1.5 pl-3.5",
+        glass,
+      )}
+    >
+      <span aria-hidden className="font-mono text-sm text-brand">
+        $
+      </span>
+      <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-zinc-200">
+        {MCP_COMMAND}
+      </code>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={copied ? "Copied" : "Copy command"}
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+      >
+        {copied ? (
+          <Check className="size-4 text-success" aria-hidden />
+        ) : (
+          <Copy className="size-4" aria-hidden />
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -186,7 +236,7 @@ export function Hero() {
       <div className="relative z-10 mx-auto max-w-6xl px-6 pt-[360px] pb-10 sm:pt-[400px] lg:flex lg:min-h-[calc(100vh-4rem)] lg:items-center lg:pt-0 lg:pb-24">
         <div className="max-w-[720px]">
           <Link
-            href="#product"
+            href="#try"
             className={cn(
               "mb-7 inline-flex max-w-full animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] items-center gap-2 rounded-full px-3 py-1.5 text-[13px] text-zinc-300 transition-colors hover:text-white",
               glass,
@@ -198,8 +248,8 @@ export function Hero() {
             </span>
             <span className="truncate">
               <span className="font-medium text-white">Live now</span>
-              {" · "}PR bot · Claude Code &amp; Cursor
-              <span className="hidden sm:inline"> via MCP</span>
+              {" · "}any public repo in Claude Code
+              <span className="hidden sm:inline">, no signup</span>
             </span>
             <ArrowRight className="size-3.5 shrink-0" aria-hidden />
           </Link>
@@ -209,11 +259,23 @@ export function Hero() {
             className="mt-6 max-w-[520px] animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-lg leading-relaxed text-muted-foreground"
             style={{ animationDelay: "750ms" }}
           >
-            Synapse is your team&apos;s memory, for humans and AI agents. It
-            knows why code is the way it is, tells your AI exactly what to touch
-            before it codes, and catches what it broke after. Knowledge that
-            never leaves.
+            Codebase memory for AI coding agents. Synapse tells Claude Code and
+            Cursor exactly which files, callers and tests matter before they
+            code, and catches what they broke after, on every PR.
           </p>
+
+          <Link
+            href="/benchmarks"
+            className="mt-5 inline-flex w-fit animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] items-baseline gap-2 text-sm text-zinc-300 hover:text-white"
+            style={{ animationDelay: "800ms" }}
+          >
+            <span className="font-semibold text-white">−58% tokens</span>
+            <span className="text-zinc-600">·</span>
+            <span className="font-semibold text-white">−48% cost</span>
+            <span className="text-zinc-400 underline-offset-4 hover:underline">
+              for Claude Code on a repo we never tuned on
+            </span>
+          </Link>
 
           <div
             className={cn(
@@ -291,6 +353,16 @@ export function Hero() {
             Or try it on any public GitHub repo, no signup
             <ArrowRight aria-hidden className="size-3.5" />
           </Link>
+          <div
+            id="try"
+            className="mt-6 flex animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] scroll-mt-24 flex-col gap-2"
+            style={{ animationDelay: "1180ms" }}
+          >
+            <p className="text-[13px] text-zinc-400">
+              Or plug any public repo into Claude Code in one command:
+            </p>
+            <McpCommand />
+          </div>
           <p
             className="mt-5 animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-[13px] text-zinc-500"
             style={{ animationDelay: "1200ms" }}

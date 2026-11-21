@@ -32,8 +32,8 @@ export function SiteFooter() {
           <Link href="/terms" className="hover:text-foreground">
             Terms
           </Link>
-          <Link href="/#access" className="hover:text-foreground">
-            Early access
+          <Link href="/signup" className="hover:text-foreground">
+            Start free
           </Link>
           <Link href="/login" className="hover:text-foreground">
             Sign in

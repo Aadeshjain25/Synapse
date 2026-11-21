@@ -1,5 +1,8 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Reveal } from "./reveal";
-import { WaitlistForm } from "./waitlist-form";
 
 export function EarlyAccess() {
   return (
@@ -22,12 +25,26 @@ export function EarlyAccess() {
             <span className="accent-serif">not guesswork.</span>
           </h2>
           <p className="max-w-[560px] text-[17px] leading-relaxed text-muted-foreground">
-            Live today. We&apos;re onboarding a small group of engineering teams
-            as design partners: free for three months, and you shape the
-            roadmap.
+            Free to start. Connect a repo, plug Synapse into Claude Code or
+            Cursor, and your agent knows what to touch before it codes.
           </p>
-          <div className="mt-3.5 flex w-full justify-center">
-            <WaitlistForm />
+          <div className="mt-3.5 flex flex-col items-center gap-3 sm:flex-row">
+            <Button
+              asChild
+              size="lg"
+              className="group h-12 px-6 font-semibold shadow-[0_0_40px_-8px_rgba(139,92,246,0.6)]"
+            >
+              <Link href="/signup">
+                Start free
+                <ArrowRight
+                  aria-hidden
+                  className="transition-transform group-hover:translate-x-0.5"
+                />
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline" className="h-12 px-6">
+              <Link href="/github">Try any public repo, no signup</Link>
+            </Button>
           </div>
         </div>
       </Reveal>
