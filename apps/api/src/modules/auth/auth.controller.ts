@@ -47,6 +47,7 @@ import {
 } from './dto/signup.dto';
 import { PrismaService } from '../../core/database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { claimReferral, parseRef, REF_COOKIE } from './referral';
 
 /** 5 attempts per minute per IP on credential endpoints (brute-force protection). */
 const CREDENTIAL_LIMIT = { default: { limit: 5, ttl: 60_000 } };
@@ -140,6 +141,29 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.logout(this.refreshCookie(req));
     clearAuthCookies(res, this.config.cookieSecure);
+  }
+
+  @Post('referral')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Attach the creator referral code (synapse_ref cookie) to a new account',
+  })
+  async referral(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ applied: boolean }> {
+    const ref = parseRef(
+      (req.cookies as Record<string, unknown>)?.[REF_COOKIE],
+    );
+    const applied = ref
+      ? await claimReferral(this.prisma, user.id, ref)
+      : false;
+    // One try per account: the code has done its job either way.
+    res.clearCookie(REF_COOKIE, { path: '/' });
+    return { applied };
   }
 
   @Delete('me')

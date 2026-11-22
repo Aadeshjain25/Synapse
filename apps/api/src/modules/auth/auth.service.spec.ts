@@ -27,6 +27,8 @@ const user: User = {
   emailCodeExpiresAt: null,
   emailCodeAttempts: 0,
   lastLoginAt: null,
+  referredBy: null,
+  referredAt: null,
   createdAt: NOW,
   updatedAt: NOW,
 };
@@ -51,7 +53,11 @@ describe('AuthService', () => {
   let refreshCounter: number;
 
   const prisma = {
-    user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+    user: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
     workspace: { create: jest.fn() },
     session: {
       create: jest.fn(),

@@ -41,7 +41,18 @@ export interface AdminStats {
       at: string;
     }[];
   };
+  referrals: ReferralRow[];
   generatedAt: string;
+}
+
+/** One creator link (?ref=…): what it brought in, all time. */
+export interface ReferralRow {
+  ref: string;
+  visitors: number;
+  signups: number;
+  payingWorkspaces: number;
+  revenueInr: number;
+  shareInr: number;
 }
 
 export interface WarmResult {

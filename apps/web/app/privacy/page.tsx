@@ -184,6 +184,12 @@ export default function PrivacyPage() {
           sign-in flows. There are no advertising or third-party tracking
           cookies.
         </p>
+        <p>
+          If you arrive through a creator&apos;s link (asksynapse.in/?ref=name),
+          a first-party cookie remembers that name for up to 30 days. If you
+          then sign up, we note on your account which creator referred you, so
+          we can pay them their share. Nothing else about you is stored with it.
+        </p>
       </LegalSection>
 
       <LegalSection title="Security and isolation">
