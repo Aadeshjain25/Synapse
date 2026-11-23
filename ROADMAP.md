@@ -25,6 +25,8 @@ What's next for Synapse, roughly in order. Shipped work is in [CHANGELOG.md](CHA
 - Public repos over MCP: ask Claude, Claude Code or Cursor about any public GitHub repo with one URL, no signup
 - PR bot warns when a changed function has callers the PR didn't update, with a copy-paste fix prompt
 - Flag high-traffic functions that have no linked tests, in briefs and on PRs
+- 14 days of Pro free for anyone who signs up through a creator link
+- Accuracy test set: real questions with known right files, scored for top-1 and top-3 in CI
 - `explain_error`: paste a stack trace, get the likely cause, the PR, callers at risk and tests
 - CI insights: flaky and slow tests from GitHub Actions, linked to the code they cover
 - Deploy watch: which PRs went out in a deploy and what they put at risk
