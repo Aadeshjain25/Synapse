@@ -8,6 +8,7 @@ import { FullScreenLoader } from "@/components/app/full-screen-loader";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
+import { claimRef } from "@/lib/referral";
 
 /** Everything under (app) needs a session; without one we go to /login. */
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -26,6 +27,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       router.replace(`/verify-email?next=${encodeURIComponent(next)}`);
     }
   }, [isPending, me, pathname, router]);
+
+  // A new account that came through a creator link gets credited once.
+  const ready = Boolean(me && me.emailVerified !== false);
+  useEffect(() => {
+    if (ready) claimRef();
+  }, [ready]);
 
   if (isError) {
     return (

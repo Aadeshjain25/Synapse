@@ -8,7 +8,12 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { adminApi, type AdminStats, type CountWindow } from "@/lib/admin";
+import {
+  adminApi,
+  type AdminStats,
+  type CountWindow,
+  type ReferralRow,
+} from "@/lib/admin";
 import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { relativeTime } from "@/lib/format";
@@ -144,6 +149,7 @@ export default function AdminPage() {
             </span>
           </Card>
           <PublicPages p={s.publicPages} />
+          <Referrals rows={s.referrals ?? []} />
           <WarmUp />
           <Card className="gap-3 p-5">
             <h2 className="text-sm font-semibold">
@@ -244,6 +250,56 @@ function PublicPages({ p }: { p: AdminStats["publicPages"] }) {
         )}
       </Card>
     </>
+  );
+}
+
+/** Creator links (?ref=…): signups, paying workspaces and what each creator is owed. */
+function Referrals({ rows }: { rows: ReferralRow[] }) {
+  const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+  return (
+    <Card className="gap-3 p-5">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-sm font-semibold">Creator links</h2>
+        <p className="text-xs text-muted-foreground">
+          Share asksynapse.in/?ref=name. A creator shows up here after their
+          first signup. Share = 20% of what their referrals paid.
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No referred signups yet.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="py-1.5 pr-3 font-normal">Creator</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Visitors</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Signups</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Paying</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Revenue</th>
+                <th className="py-1.5 text-right font-normal">Share owed</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {rows.map((r) => (
+                <tr key={r.ref}>
+                  <td className="py-2 pr-3 font-mono text-xs">{r.ref}</td>
+                  <td className="py-2 pr-3 text-right">{r.visitors}</td>
+                  <td className="py-2 pr-3 text-right">{r.signups}</td>
+                  <td className="py-2 pr-3 text-right">{r.payingWorkspaces}</td>
+                  <td className="py-2 pr-3 text-right">{inr(r.revenueInr)}</td>
+                  <td className="py-2 text-right font-medium">
+                    {inr(r.shareInr)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 
