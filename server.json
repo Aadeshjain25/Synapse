@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Aadeshjain25/synapse",
+  "title": "Synapse",
+  "description": "Codebase memory for AI coding agents: files, lines, callers and tests for any public GitHub repo.",
+  "websiteUrl": "https://asksynapse.in",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://asksynapse.in/api/v1/public/mcp"
+    }
+  ]
+}

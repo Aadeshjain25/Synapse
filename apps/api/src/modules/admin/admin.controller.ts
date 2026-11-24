@@ -30,6 +30,7 @@ import {
   POPULAR_REPOS,
   PublicReposService,
 } from '../public-repos/public-repos.service';
+import { CREATOR_SHARE } from '../auth/referral';
 
 export class CountWindowDto {
   @ApiProperty() total!: number;
@@ -75,6 +76,18 @@ export class WarmReposDto {
   repos?: string[];
 }
 
+export class ReferralRowDto {
+  @ApiProperty() ref!: string;
+  @ApiProperty({ description: 'Different browsers on the public pages' })
+  visitors!: number;
+  @ApiProperty() signups!: number;
+  @ApiProperty() payingWorkspaces!: number;
+  @ApiProperty({ description: 'Paid by referred users, in rupees' })
+  revenueInr!: number;
+  @ApiProperty({ description: 'Creator share of that revenue, in rupees' })
+  shareInr!: number;
+}
+
 export class AdminStatsDto {
   @ApiProperty({ type: CountWindowDto }) users!: CountWindowDto;
   @ApiProperty({ type: CountWindowDto }) workspaces!: CountWindowDto;
@@ -98,6 +111,11 @@ export class AdminStatsDto {
   revenueThisMonthInr!: number;
   @ApiProperty({ description: 'Public repo pages (asksynapse.in/github)' })
   publicPages!: PublicPagesDto;
+  @ApiProperty({
+    description:
+      'Creator referral links (?ref=…), all time: visitors, signups, paying workspaces, revenue and the creator share',
+  })
+  referrals!: ReferralRowDto[];
   @ApiProperty() generatedAt!: string;
 }
 
@@ -224,6 +242,7 @@ export class AdminService {
       repositories,
       scans,
       publicPages: await this.publicPages(week, windows),
+      referrals: await this.referrals(),
       recentFailures: failures.map((f) => ({
         repository: f.repository.fullName,
         error: f.error ?? 'unknown',
@@ -239,6 +258,68 @@ export class AdminService {
       revenueThisMonthInr: (payments._sum.amount ?? 0) / 100,
       generatedAt: now.toISOString(),
     };
+  }
+
+  /** Creator links: who brought visitors, signups and paying workspaces. */
+  async referrals(): Promise<ReferralRowDto[]> {
+    const [signups, paid, visits] = await Promise.all([
+      this.prisma.user.groupBy({
+        by: ['referredBy'],
+        where: { referredBy: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.$queryRaw<
+        { ref: string; workspaces: bigint; amount: bigint | null }[]
+      >`
+        SELECT u."referred_by" AS ref,
+               COUNT(DISTINCT p."workspace_id") AS workspaces,
+               SUM(p."amount") AS amount
+        FROM "payments" p
+        JOIN "users" u ON u."id" = p."created_by_id"
+        WHERE p."status" = 'PAID' AND u."referred_by" IS NOT NULL
+        GROUP BY u."referred_by"`,
+      this.prisma.$queryRaw<{ ref: string; visitors: bigint }[]>`
+        SELECT LOWER("referrer") AS ref,
+               COUNT(DISTINCT "visitor") AS visitors
+        FROM "public_events"
+        WHERE "referrer" IS NOT NULL AND "referrer" !~ '\.'
+        GROUP BY LOWER("referrer")`,
+    ]);
+
+    const rows = new Map<string, ReferralRowDto>();
+    const row = (ref: string): ReferralRowDto => {
+      let r = rows.get(ref);
+      if (!r) {
+        r = {
+          ref,
+          visitors: 0,
+          signups: 0,
+          payingWorkspaces: 0,
+          revenueInr: 0,
+          shareInr: 0,
+        };
+        rows.set(ref, r);
+      }
+      return r;
+    };
+    for (const s of signups) {
+      if (s.referredBy) row(s.referredBy).signups = s._count._all;
+    }
+    for (const p of paid) {
+      const r = row(p.ref);
+      r.payingWorkspaces = Number(p.workspaces);
+      r.revenueInr = Number(p.amount ?? 0) / 100;
+      r.shareInr = Math.round(r.revenueInr * CREATOR_SHARE * 100) / 100;
+    }
+    // Only codes that brought a signup show up: plain ?ref=linkedin traffic
+    // stays in the public pages' sources.
+    for (const v of visits) {
+      const r = rows.get(v.ref);
+      if (r) r.visitors = Number(v.visitors);
+    }
+    return [...rows.values()].sort(
+      (a, b) => b.revenueInr - a.revenueInr || b.signups - a.signups,
+    );
   }
 
   private async publicPages(

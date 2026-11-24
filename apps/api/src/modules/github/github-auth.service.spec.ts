@@ -21,6 +21,8 @@ const user = (overrides: Partial<User> = {}): User => ({
   emailCodeExpiresAt: null,
   emailCodeAttempts: 0,
   lastLoginAt: null,
+  referredBy: null,
+  referredAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
