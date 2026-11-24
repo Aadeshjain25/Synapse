@@ -100,6 +100,9 @@ export function historyAt(dir: string, sha: string) {
     .filter((h) => h.paths.length > 0);
 }
 
+/** The ranked lists behind the last rankFiles() call (for tuning). */
+export let lastLists: unknown;
+
 /** The files plan_change would point at, best first. */
 export function rankFiles(
   snapshot: Snapshot,
@@ -116,6 +119,8 @@ export function rankFiles(
     deadCode: new Map(),
     history,
     limit: 10,
+    debug: true,
   });
+  lastLists = plan.lists;
   return plan.files.map((f) => f.path);
 }

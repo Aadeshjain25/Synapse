@@ -18,11 +18,13 @@ import {
   type CaseScore,
   type EvalCase,
 } from './cases';
+import * as engine from './engine';
 import { historyAt, rankFiles, snapshotAt } from './engine';
 import { commits } from './git-snapshot';
 
 interface Result extends EvalCase, CaseScore {
   ranked: string[];
+  lists?: unknown;
 }
 
 function arg(name: string, fallback: string): string {
@@ -56,8 +58,18 @@ function main(): void {
     const started = Date.now();
     for (const [i, c] of cases.entries()) {
       const snap = snapshotAt(dir, c.parent);
+      // Files the commit created can't be found before they exist: score
+      // only files that were already there (skip the case if none were).
+      const existing = new Set(snap.files.map((f) => f.path));
+      c.expected = c.expected.filter((p) => existing.has(p));
+      if (!c.expected.length) continue;
       const ranked = rankFiles(snap, c.task, historyAt(dir, c.parent));
-      results.push({ ...c, ...scoreCase(ranked, c.expected), ranked });
+      results.push({
+        ...c,
+        ...scoreCase(ranked, c.expected),
+        ranked,
+        lists: engine.lastLists,
+      });
       process.stderr.write(`\r${name}: ${i + 1}/${cases.length}`);
     }
     process.stderr.write(`  (${Math.round((Date.now() - started) / 1000)}s)\n`);

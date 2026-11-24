@@ -31,3 +31,30 @@ in the top 5. MRR: average of 1 / rank of the first right file.
 
 Caveat: commit subjects are noisy; a hand-checked subset will give the number
 to quote publicly.
+
+## Round 1 (25 Nov 2026): wider repo set, fairer scoring, first fixes
+
+Repos: synapse, flask, express, fastapi, full-stack-fastapi-template (SaaS
+template), vercel/commerce (Next.js store), requests, httpx, click: 697 cases.
+Scoring now ignores files a commit created (they can't be found before they
+exist) and skips release, dependency, typo and CI commits (incl. gitmoji).
+
+| | Hit@1 | Hit@3 | Hit@5 | Recall@5 | MRR |
+|---|---|---|---|---|---|
+| Before | 52.4% | 69.9% | 77.0% | 66.3% | 0.625 |
+| After round 1 | 52.8% | 70.4% | 77.3% | 66.8% | 0.630 |
+
+Changes (all framework-agnostic):
+- Folder roles: docs and doc samples, examples/demos/benchmarks, scripts and
+  CI, generated code and migration history rank lower unless the task is
+  about them.
+- Web vs server routing from how the task is phrased.
+- JSX text (visible UI copy) is now searchable.
+
+What the numbers taught us:
+- The right file is somewhere in the candidate lists 92% of the time, but in
+  the top 3 only ~70%: ordering, not finding, is the gap.
+- Re-weighting the fused lists (grid search, held-out half) gave nothing; a
+  learned re-ranker on today's features gave only +1–2 points. The next jumps
+  need new signals (the agent's working context, function-level matches),
+  not more tuning.

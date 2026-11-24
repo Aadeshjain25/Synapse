@@ -121,6 +121,8 @@ export interface PlanInput {
   /** Past merged changes (PR title + files it touched), newest first. */
   history?: { title: string; paths: string[] }[];
   limit?: number;
+  /** Eval only: return the ranked lists before fusion. */
+  debug?: boolean;
 }
 
 export interface PlannedFile {
@@ -153,6 +155,14 @@ export interface Plan {
   guardrails: string[];
   tests: string[];
   steps: { title: string; files: string[] }[];
+  /** Eval only (input.debug): the ranked lists that were fused. */
+  lists?: {
+    structural: string[];
+    text: string[];
+    past: string[];
+    related: string[];
+    features: Record<string, number[]>;
+  };
 }
 
 const REUSABLE_KINDS = new Set(['FUNCTION', 'METHOD', 'CLASS']);
@@ -470,6 +480,7 @@ export function fullTextRank(
   symbolsByFile: Map<string, PlanSymbol[]>,
   query: Map<string, number>,
   limit = 30,
+  weight: (path: string) => number = () => 1,
 ): { path: string; score: number; hits: string[] }[] {
   const k1 = 1.2;
   const b = 0.75;
@@ -509,8 +520,8 @@ export function fullTextRank(
           ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.len) / avg)));
         hits.push(t);
       }
-      // Example apps say the same words as the real code: rank them lower.
-      if (isDemoPath(d.path)) score *= 0.3;
+      // Docs, examples and tooling say the same words as the real code.
+      score *= weight(d.path);
       score *= sidePathWeight(d.path);
       return { path: d.path, score, hits };
     })
@@ -564,6 +575,74 @@ export function sidePathWeight(path: string): number {
   if (/(?:^|\/)(?:adapters?|platforms?)\/[^/]+\//.test(path)) return 0.5;
   if (/(?:^|[/.])(?:constants?|consts)\.[cm]?[jt]sx?$/.test(path)) return 0.6;
   return 1;
+}
+
+/**
+ * Folders whose code is read far more than it is changed, in any framework:
+ * docs and their code samples, examples and demos, scripts and tooling, CI,
+ * benchmarks. Same words as the real code, so they'd crowd it out. Ranked
+ * lower unless the task is about that kind of folder.
+ */
+const SIDE_ROLES: { path: RegExp; words: RegExp; weight: number }[] = [
+  {
+    path: /(^|\/)(docs?|docs_src|documentation|website|site|tutorials?|guides?)\//,
+    words: /\b(docs?|documentation|tutorials?|guides?|website|readme)\b/,
+    weight: 0.4,
+  },
+  {
+    path: /(^|\/)(integration|samples?|examples?|demos?|playground|benchmarks?|bench)\//,
+    words: /\b(samples?|examples?|demos?|playground|benchmarks?|bench)\b/,
+    weight: 0.3,
+  },
+  {
+    // Generated code and migration history: rewritten by tools, not by hand.
+    path: /(\.gen\.|\.generated\.|_pb2(_grpc)?\.py$|\.pb\.go$|(^|\/)(generated|__generated__|gen)\/|(^|\/)migrations?\/|alembic\/versions\/)/,
+    words: /\b(migrat\w*|generat\w*|codegen|regenerat\w*|schema|client)\b/,
+    weight: 0.3,
+  },
+  {
+    path: /(^|\/)(scripts?|tools?|tooling|bin|\.github|\.circleci|ci)\//,
+    words: /\b(scripts?|release|publish|ci|workflows?|tooling|build|deploy)\b/,
+    // Scripts are often real work (hooks, CLIs): only a light push down.
+    weight: 0.8,
+  },
+];
+
+/** 1 for core code; lower for docs, examples and tooling the task isn't about. */
+export function roleWeight(path: string, task: string): number {
+  const lower = task.toLowerCase();
+  for (const role of SIDE_ROLES)
+    if (role.path.test(path)) return role.words.test(lower) ? 1 : role.weight;
+  return 1;
+}
+
+/**
+ * Which side of an app a task is about, from how people describe it. UI
+ * tasks talk about what users see; server tasks about data and endpoints.
+ * Framework-agnostic: React, Vue, Svelte, Django templates, Rails views…
+ */
+const UI_WORDS =
+  /\b(pages?|button|landing|footer|header|navbar|nav|menu|sidebar|modal|dialog|popup|tooltip|banner|hero|card|layout|style|styles|css|colou?r|theme|dark mode|light mode|responsive|mobile|icons?|logo|font|copy|text|link|tab|form|input|dropdown|toast|ui|ux|screen|view|display|show|shows|visible|hidden|click|spinner|loading|animation|component)\b/g;
+const SERVER_WORDS =
+  /\b(endpoints?|api|database|db|migrations?|schema|query|queries|sql|jobs?|queue|worker|cron|webhooks?|tokens?|session|server|backend|cache|rate limit|throttl\w*|model|orm|index|retry|timeout|email|smtp|logging|logs?|metrics|auth\w*|permissions?|payload|request|response|status code|http)\b/g;
+
+const UI_PATH =
+  /\.(tsx|jsx|vue|svelte|css|scss|html)$|(^|\/)(components?|pages?|views?|screens?|ui|styles?|frontend|client|templates?|layouts?|hooks)\//;
+const SERVER_PATH =
+  /(^|\/)(api|server|backend|controllers?|services?|routes?|routers?|models?|migrations?|jobs?|workers?|db|database|prisma|repositories|handlers?|middlewares?|modules)\//;
+
+/** Boost files on the side of the app the task is about. 1 when unclear. */
+export function areaWeight(path: string, task: string): number {
+  const lower = task.toLowerCase();
+  const ui = lower.match(UI_WORDS)?.length ?? 0;
+  const server = lower.match(SERVER_WORDS)?.length ?? 0;
+  if (ui === server) return 1;
+  const isUi = UI_PATH.test(path);
+  const isServer = !isUi && SERVER_PATH.test(path);
+  if (!isUi && !isServer) return 1;
+  const uiTask = ui > server;
+  if (uiTask) return isUi ? 1.4 : 0.75;
+  return isServer ? 1.2 : 0.85;
 }
 
 export function expandKeywords(words: string[]): string[] {
@@ -741,7 +820,9 @@ export function buildPlan(input: PlanInput): Plan {
         else relevant.push({ sym, hits: 10 });
       }
     }
-    if (isTestPath(file.path) || isDemoPath(file.path)) score *= 0.3;
+    if (isTestPath(file.path)) score *= 0.3;
+    score *=
+      roleWeight(file.path, input.task) * areaWeight(file.path, input.task);
     score *= sidePathWeight(file.path);
     if (score <= 0) continue;
 
@@ -834,8 +915,15 @@ export function buildPlan(input: PlanInput): Plan {
   // changes with the files that change together with the best matches.
   const query = new Map<string, number>();
   for (const w of keySet) query.set(w, original.has(w) ? 1 : 0.4);
-  const text = fullTextRank(input.files, symbolsByFile, query);
+  const text = fullTextRank(
+    input.files,
+    symbolsByFile,
+    query,
+    30,
+    (p) => roleWeight(p, input.task) * areaWeight(p, input.task),
+  );
   const pastList = [...pastBonus]
+    .map(([path, v]) => [path, v * roleWeight(path, input.task)] as const)
     .filter(([path, v]) => v >= 0.3 && !isTestPath(path))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 30)
@@ -1046,6 +1134,49 @@ export function buildPlan(input: PlanInput): Plan {
     guardrails: [...new Set(guardrails)].slice(0, 10),
     tests: [...tests].sort().slice(0, 10),
     steps,
+    ...(input.debug
+      ? {
+          lists: {
+            structural: lists[0],
+            text: lists[1],
+            past: lists[2],
+            related,
+            features: Object.fromEntries(
+              [...new Set([...lists.flat(), ...related])].map((path) => {
+                const f = byPath.get(path);
+                const t = text.find((x) => x.path === path);
+                const pathTokens = new Set(tokenize(path));
+                const ownWords = [...original];
+                return [
+                  path,
+                  [
+                    f?.score ?? 0,
+                    t?.score ?? 0,
+                    t ? text.indexOf(t) + 1 : 0,
+                    t?.hits.filter((h) => original.has(h)).length ?? 0,
+                    f?.coverage ?? 0,
+                    pastBonus.get(path) ?? 0,
+                    related.includes(path) ? 1 : 0,
+                    input.importers.get(path)?.length ?? 0,
+                    ownWords.filter((w) => pathTokens.has(w)).length,
+                    ownWords.reduce(
+                      (n, w) => n + (pathTokens.has(w) ? idf(w) : 0),
+                      0,
+                    ),
+                    f?.namedFor ? 1 : 0,
+                    roleWeight(path, input.task),
+                    areaWeight(path, input.task),
+                    (symbolsByFile.get(fileByPath.get(path)?.id ?? '') ?? [])
+                      .length,
+                    fused.get(path) ?? 0,
+                    original.size,
+                  ],
+                ];
+              }),
+            ),
+          },
+        }
+      : {}),
   };
 }
 

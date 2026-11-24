@@ -31,7 +31,7 @@ const NOISE =
 
 /** Anywhere in the subject: maintenance, not a feature or a fix. */
 const NOISE_ANYWHERE =
-  /\b(dependenc|deps\b|bump|upgrade (to|deps)|pre-commit|changelog|typos?\b|lint(ing)?\b)/i;
+  /\b(dependenc|deps\b|bump|upgrade|pre-?commit|changelog|typos?\b|spelling|lint(ing)?\b|tsconfig|ci\b)/i;
 
 /** A parsed, non-test source file the engine can rank. */
 export function isRankableSource(path: string): boolean {
@@ -41,8 +41,12 @@ export function isRankableSource(path: string): boolean {
 }
 
 /** "fix(auth): refresh token reuse (#12)" → "refresh token reuse". */
+/** Gitmoji and emoji prefixes: "✨ Add …", ":sparkles: Add …". */
+const stripEmoji = (subject: string) =>
+  subject.replace(/^(?:\s*(?::[a-z0-9_+-]+:|[^\p{L}\p{N}\s(]+))+\s*/u, '');
+
 export function cleanSubject(subject: string): string {
-  return subject
+  return stripEmoji(subject)
     .replace(/\s*\(#\d+\)\s*$/, '')
     .replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '')
     .trim();
@@ -51,9 +55,10 @@ export function cleanSubject(subject: string): string {
 /** Turns a commit into a test case, or null when it can't fairly test ranking. */
 export function toCase(repo: string, c: CommitInfo): EvalCase | null {
   if (c.parents.length !== 1) return null; // merges and the root commit
-  if (NOISE.test(c.subject.trim()) || NOISE_ANYWHERE.test(c.subject))
-    return null;
   const task = cleanSubject(c.subject);
+  const bare = stripEmoji(c.subject).trim();
+  if (NOISE.test(bare) || NOISE.test(task) || NOISE_ANYWHERE.test(bare))
+    return null;
   if (task.split(/\s+/).length < 3 || task.length > 200) return null;
   const expected = [...new Set(c.paths.filter(isRankableSource))];
   if (expected.length < 1 || expected.length > 8) return null;
