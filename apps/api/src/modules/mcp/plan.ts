@@ -226,8 +226,12 @@ const SYNONYMS_RAW: Record<string, string[]> = {
   query: ['url'],
 };
 
-/** The table in the same word forms tokenize() produces ("route" → "rout"). */
-const SYNONYMS: Record<string, string[]> = Object.fromEntries(
+/**
+ * The table in the same word forms tokenize() produces ("route" → "rout").
+ * A Map, not an object: a task saying "constructor" or "toString" must not
+ * look up Object.prototype (that crashed plan_change).
+ */
+const SYNONYMS = new Map<string, string[]>(
   Object.entries(SYNONYMS_RAW).map(([k, v]) => [stem(k), v.map(stem)]),
 );
 
@@ -564,7 +568,7 @@ export function sidePathWeight(path: string): number {
 
 export function expandKeywords(words: string[]): string[] {
   const out = new Set(words);
-  for (const w of words) for (const s of SYNONYMS[w] ?? []) out.add(s);
+  for (const w of words) for (const s of SYNONYMS.get(w) ?? []) out.add(s);
   return [...out];
 }
 
