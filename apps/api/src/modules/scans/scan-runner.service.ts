@@ -28,7 +28,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 const INTERRUPTED_AFTER_MS = 2 * 60_000;
 /** A scan still RUNNING after this is stopped (the job itself expires at 20 min). */
 const TOO_LONG_MS = 21 * 60_000;
-const SWEEP_EVERY_MS = 5 * 60_000;
+// Every 30 min, not 5: Neon only scales to zero after ~5 idle minutes, so a
+// 5-minute sweep kept the database awake around the clock.
+const SWEEP_EVERY_MS = 30 * 60_000;
 
 /** Set on a scan that was re-queued once after a restart, so it can't loop. */
 const wasRequeued = (stats: Prisma.JsonValue | null): boolean =>
