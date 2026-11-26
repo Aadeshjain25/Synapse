@@ -59,6 +59,19 @@ export function textWords(
     }
     if (text !== null && !take(text)) break;
   }
+  // JSX copy ("Start free", "Terms of service") is what UI tasks quote, and
+  // the scanner above doesn't see it: walk the JSX text in the range.
+  if (sf.languageVariant === ts.LanguageVariant.JSX && size < MAX_CHARS) {
+    const visit = (node: ts.Node): boolean => {
+      if (node.end <= start || node.pos >= end) return true;
+      if (ts.isJsxText(node) && !node.containsOnlyTriviaWhiteSpaces)
+        return take(node.text);
+      return !ts.forEachChild(node, (child) =>
+        visit(child) ? undefined : true,
+      );
+    };
+    visit(sf);
+  }
   return out.join(' ');
 }
 

@@ -782,3 +782,19 @@ describe('ranking helpers', () => {
     ]);
   });
 });
+
+describe('buildPlan with words that are Object.prototype names', () => {
+  it('does not crash on "constructor" or "toString"', () => {
+    expect(() =>
+      buildPlan({
+        task: 'fix the constructor toString valueOf hasOwnProperty bug',
+        hints: [],
+        files: [{ id: 'f1', path: 'src/app.ts' }],
+        symbols: [],
+        decisions: [],
+        importers: new Map(),
+        deadCode: new Map(),
+      }),
+    ).not.toThrow();
+  });
+});

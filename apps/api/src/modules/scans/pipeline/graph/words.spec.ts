@@ -1,4 +1,7 @@
+import ts from 'typescript';
+
 import { parseFile } from './parse-file';
+import { textWords } from './words';
 
 describe('symbol words (comments and strings)', () => {
   it('keeps the words a function says but its name does not', () => {
@@ -35,5 +38,23 @@ describe('symbol words (comments and strings)', () => {
       "// retry budget\nconst LIMIT = 'max-tries';\n",
     );
     expect(a.symbols[0].words).toBe('retry budget max tries');
+  });
+});
+
+describe('textWords on JSX', () => {
+  it('includes visible JSX text', () => {
+    const code =
+      'export function Footer() { return <footer><a href="/terms">Terms of service</a> Unused days carry over</footer>; }';
+    const sf = ts.createSourceFile(
+      'f.tsx',
+      code,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const words = textWords(sf, 0, code.length);
+    expect(words).toContain('terms');
+    expect(words).toContain('service');
+    expect(words).toContain('carry');
   });
 });
