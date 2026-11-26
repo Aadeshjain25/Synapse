@@ -58,3 +58,11 @@ What the numbers taught us:
   learned re-ranker on today's features gave only +1–2 points. The next jumps
   need new signals (the agent's working context, function-level matches),
   not more tuning.
+
+## Next (planned)
+
+1. Agent working context: branch diff, open files, error text.
+2. Function-level matching: best symbol match, exact lines.
+3. Anchor and expand: imports, callers, co-change.
+4. A hand-checked clean set of ~50 tasks.
+5. Per-repo learned weights.
