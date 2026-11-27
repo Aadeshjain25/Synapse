@@ -42,6 +42,40 @@ import { oauthApi } from "@/lib/oauth";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/**
+ * Claude Code Stop hook: when the agent is about to finish with uncommitted
+ * changes and hasn't run check_change, ask it to (once). Plain Node, works on
+ * macOS, Linux and Windows.
+ */
+const CHECK_HOOK_SCRIPT = `// .claude/hooks/synapse-check.js: before the agent finishes, make it check its change with Synapse.
+let input = "";
+process.stdin.on("data", (c) => (input += c)).on("end", () => {
+  const event = JSON.parse(input || "{}");
+  if (event.stop_hook_active) return; // already asked once this turn
+  let diff = "";
+  try {
+    diff = require("child_process").execSync("git diff HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
+  } catch {}
+  if (!diff.trim()) return; // nothing changed
+  try {
+    const log = require("fs").readFileSync(event.transcript_path, "utf8");
+    if (log.slice(-400000).includes("check_change")) return; // already checked
+  } catch {}
+  console.log(JSON.stringify({
+    decision: "block",
+    reason: "Before finishing: call the Synapse check_change tool with the output of \\\`git diff HEAD\\\`, fix anything it flags, run the tests it lists, then finish.",
+  }));
+});
+`;
+
+const CHECK_HOOK_SETTINGS = `{
+  "hooks": {
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node .claude/hooks/synapse-check.js" }] }
+    ]
+  }
+}`;
+
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -263,6 +297,20 @@ export function AiAgentsCard({ workspaceId }: { workspaceId: string }) {
             <CopyBlock
               label="Or with a personal token"
               text={claudeCodeCommand(url, placeholder)}
+            />
+            <p className="text-sm text-muted-foreground">
+              Recommended: auto-check before finishing. When Claude says
+              it&apos;s done, Synapse checks the change first (callers still
+              using old code, decisions it breaks, tests to run), so mistakes
+              get fixed before you review.
+            </p>
+            <CopyBlock
+              label="1. Save as .claude/hooks/synapse-check.js"
+              text={CHECK_HOOK_SCRIPT}
+            />
+            <CopyBlock
+              label="2. Add to .claude/settings.json (merge with what's there)"
+              text={CHECK_HOOK_SETTINGS}
             />
           </>
         )}

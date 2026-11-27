@@ -75,3 +75,28 @@ export function blameLines(
 export function commitTime(dir: string, sha: string): number {
   return Number(git(dir, ['show', '-s', '--format=%at', sha]).trim());
 }
+
+/** Lines of the NEW version (at `to`) that a change added or rewrote, per file. */
+export function touchedNewLines(
+  dir: string,
+  from: string,
+  to: string,
+): Map<string, number[]> {
+  const out = git(dir, ['diff', '-U0', '--no-renames', from, to]);
+  const result = new Map<string, number[]>();
+  let file: string | null = null;
+  for (const line of out.split('\n')) {
+    if (line.startsWith('+++ ')) {
+      file = line === '+++ /dev/null' ? null : line.slice(6); // "+++ b/…"
+      continue;
+    }
+    const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!m || !file) continue;
+    const start = Number(m[1]);
+    const count = m[2] === undefined ? 1 : Number(m[2]);
+    const lines = result.get(file) ?? [];
+    for (let i = 0; i < count; i++) lines.push(start + i);
+    result.set(file, lines);
+  }
+  return result;
+}

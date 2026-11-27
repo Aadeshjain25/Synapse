@@ -39,6 +39,7 @@ import {
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
+import { recheckFirst } from './recheck';
 import {
   formatCommands,
   packageRoots,
@@ -1602,7 +1603,16 @@ export class McpToolsService {
     if (before.length && !symbolsHit.length)
       notes.push('No existing declaration was removed or re-declared.');
 
-    // 3. Tests.
+    // 3. Where a bug most likely hides: the changed functions worth a second look.
+    const usedByKey = new Map(
+      data.symbols.map((x) => [`${x.fileId}#${x.qualifiedName}`, x.usedBy]),
+    );
+    const recheck = recheckFirst(
+      parsed,
+      (path, name) => usedByKey.get(`${fileByPath.get(path)?.id}#${name}`) ?? 0,
+    );
+
+    // 4. Tests.
     const found = testsFor(
       [...changedPaths].filter((p) => fileByPath.has(p)),
       data.files.map((f) => f.path),
@@ -1622,6 +1632,14 @@ export class McpToolsService {
       warnings.slice(0, 15).forEach((w) => out.push(`- ${w}`));
     } else {
       out.push('', 'Nothing needs attention.');
+    }
+    if (recheck.length) {
+      out.push('', '## Re-read these before finishing');
+      recheck.forEach((r) =>
+        out.push(
+          `- \`${r.name}\` (${r.path}:${r.line}): ${r.changed} line${r.changed === 1 ? '' : 's'} changed${r.usedBy ? `, used in ${r.usedBy} place${r.usedBy === 1 ? '' : 's'}` : ''}`,
+        ),
+      );
     }
     if (notes.length) {
       out.push('', '## Checked');
