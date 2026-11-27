@@ -8,34 +8,49 @@ const git = (dir: string, args: string[]) =>
   });
 
 /**
- * Lines of the OLD version (at `from`) that a change touched, per file.
- * Pure insertions count as touching the line they were inserted after, so a
- * new line inside a function still marks that function as changed.
+ * Line numbers a change touched, per file, on one side of the diff:
+ *  - "old": lines of the version at `from` that were changed or deleted.
+ *    Pure insertions count as touching the line they were inserted after,
+ *    so a new line inside a function still marks that function as changed.
+ *  - "new": lines of the version at `to` that were added or rewritten.
  */
-export function touchedOldLines(
+function touchedLines(
   dir: string,
   from: string,
   to: string,
+  side: 'old' | 'new',
 ): Map<string, number[]> {
   const out = git(dir, ['diff', '-U0', '--no-renames', from, to]);
+  const header = side === 'old' ? '--- ' : '+++ ';
+  const hunk =
+    side === 'old'
+      ? /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/
+      : /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
   const result = new Map<string, number[]>();
   let file: string | null = null;
   for (const line of out.split('\n')) {
-    if (line.startsWith('--- ')) {
-      file = line === '--- /dev/null' ? null : line.slice(6); // "--- a/…"
+    if (line.startsWith(header)) {
+      file = line.endsWith(' /dev/null') ? null : line.slice(6); // "--- a/…" / "+++ b/…"
       continue;
     }
-    const m = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/.exec(line);
+    const m = hunk.exec(line);
     if (!m || !file) continue;
     const start = Number(m[1]);
     const count = m[2] === undefined ? 1 : Number(m[2]);
     const lines = result.get(file) ?? [];
-    if (count === 0) lines.push(Math.max(1, start));
-    else for (let i = 0; i < count; i++) lines.push(start + i);
+    if (count === 0) {
+      if (side === 'old') lines.push(Math.max(1, start));
+    } else for (let i = 0; i < count; i++) lines.push(start + i);
     result.set(file, lines);
   }
   return result;
 }
+
+export const touchedOldLines = (dir: string, from: string, to: string) =>
+  touchedLines(dir, from, to, 'old');
+
+export const touchedNewLines = (dir: string, from: string, to: string) =>
+  touchedLines(dir, from, to, 'new');
 
 /** For each given old line of `path` at `sha`: the commit that last changed it. */
 export function blameLines(
@@ -74,29 +89,4 @@ export function blameLines(
 /** Author time (unix seconds) of a commit. */
 export function commitTime(dir: string, sha: string): number {
   return Number(git(dir, ['show', '-s', '--format=%at', sha]).trim());
-}
-
-/** Lines of the NEW version (at `to`) that a change added or rewrote, per file. */
-export function touchedNewLines(
-  dir: string,
-  from: string,
-  to: string,
-): Map<string, number[]> {
-  const out = git(dir, ['diff', '-U0', '--no-renames', from, to]);
-  const result = new Map<string, number[]>();
-  let file: string | null = null;
-  for (const line of out.split('\n')) {
-    if (line.startsWith('+++ ')) {
-      file = line === '+++ /dev/null' ? null : line.slice(6); // "+++ b/…"
-      continue;
-    }
-    const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (!m || !file) continue;
-    const start = Number(m[1]);
-    const count = m[2] === undefined ? 1 : Number(m[2]);
-    const lines = result.get(file) ?? [];
-    for (let i = 0; i < count; i++) lines.push(start + i);
-    result.set(file, lines);
-  }
-  return result;
 }

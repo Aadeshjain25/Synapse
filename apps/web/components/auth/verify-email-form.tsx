@@ -11,20 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ME_QUERY_KEY, useMe } from "@/hooks/use-me";
-import { ApiError } from "@/lib/api";
 import { authApi } from "@/lib/auth";
+import { emailCodeError } from "@/lib/auth-errors";
 import { safeNextPath } from "@/lib/redirect";
-
-function codeError(e: unknown): string {
-  if (!(e instanceof ApiError))
-    return "Something went wrong. Please try again.";
-  if (e.status === 429) return "Too many tries. Wait a minute and try again.";
-  if (e.message === "code_expired")
-    return "That code has expired or had too many wrong tries. Send a new one.";
-  if (e.message === "code_invalid")
-    return "That code isn't right. Check the email and try again.";
-  return e.message;
-}
 
 /** After a password sign-up: type the 6-digit code we emailed. */
 export function VerifyEmailForm() {
@@ -55,7 +44,7 @@ export function VerifyEmailForm() {
       startNavigationProgress();
       router.replace(next);
     } catch (e) {
-      setError(codeError(e));
+      setError(emailCodeError(e));
       setPending(false);
     }
   }
@@ -68,7 +57,7 @@ export function VerifyEmailForm() {
       await authApi.resendEmailCode();
       setResent(true);
     } catch (e) {
-      setError(codeError(e));
+      setError(emailCodeError(e));
     } finally {
       setResending(false);
     }

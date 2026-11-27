@@ -128,6 +128,11 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
   const line = (node: ts.Node) =>
     sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
+  // Names reassigned inside the enclosing for/while loops. A call whose
+  // arguments use one of them depends on the previous iteration (walking a
+  // chain: `node = await db.find(node.parentId)`), so it can't be batched.
+  let carried = new Set<string>();
+
   const visit = (node: ts.Node, inLoop: boolean): void => {
     // Nested function declarations are analysed on their own.
     if (
@@ -145,6 +150,11 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
       ts.isDoStatement(node)
     ) {
       loop = true;
+      const outer = carried;
+      carried = new Set([...outer, ...assignedIn(node)]);
+      ts.forEachChild(node, (child) => visit(child, loop));
+      carried = outer;
+      return;
     }
 
     // prisma.$transaction([...items.map((i) => prisma.x.upsert(...))]) sends
@@ -158,7 +168,8 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
     if (ts.isCallExpression(node)) {
       const callee = classifyCall(node);
       if (callee) {
-        if (inLoop) hits.push({ kind: 'loop', callee, line: line(node) });
+        if (inLoop && !usesAny(node.arguments, carried))
+          hits.push({ kind: 'loop', callee, line: line(node) });
         const key = `${callee}(${node.arguments.map((a) => a.getText(sf)).join(',')})`;
         const entry = seen.get(key);
         if (entry) entry.count++;
@@ -213,4 +224,37 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
     }
   }
   return hits;
+}
+
+/** Identifiers assigned (`x = …`, `x += …`) anywhere inside a node. */
+function assignedIn(node: ts.Node): string[] {
+  const names: string[] = [];
+  const walk = (n: ts.Node) => {
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      ts.isIdentifier(n.left)
+    )
+      names.push(n.left.text);
+    ts.forEachChild(n, walk);
+  };
+  walk(node);
+  return names;
+}
+
+/** Whether any of the expressions mentions one of the names. */
+function usesAny(
+  exprs: ts.NodeArray<ts.Expression>,
+  names: Set<string>,
+): boolean {
+  if (!names.size) return false;
+  let found = false;
+  const walk = (n: ts.Node) => {
+    if (found) return;
+    if (ts.isIdentifier(n) && names.has(n.text)) found = true;
+    else ts.forEachChild(n, walk);
+  };
+  exprs.forEach(walk);
+  return found;
 }

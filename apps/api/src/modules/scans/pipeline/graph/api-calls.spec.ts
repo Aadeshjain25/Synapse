@@ -20,6 +20,20 @@ describe('findApiCalls', () => {
     ).toEqual(['loop:fetch', 'loop:prisma.user.findUnique']);
   });
 
+  it('does not flag a walk where each query needs the previous result', () => {
+    expect(
+      hits(`async function f(start) {
+        let node = start;
+        for (let up = 0; up < 3; up++) {
+          const parent = await this.prisma.node.findFirst({ where: { id: node.parentId } });
+          if (!parent) break;
+          node = parent;
+        }
+        for (const id of ids) { await this.prisma.user.findUnique({ where: { id } }); }
+      }`),
+    ).toEqual(['loop:prisma.user.findUnique']);
+  });
+
   it('flags the same call repeated with the same arguments', () => {
     expect(
       hits(`async function f() {
