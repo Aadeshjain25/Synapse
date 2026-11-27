@@ -651,7 +651,7 @@ describe('MCP server (e2e)', () => {
       expect(isError).toBe(false);
       expect(text).toContain('# Check: 2 files, +15 −1');
       expect(text).toContain(
-        'Changed the declaration of `TokenService.rotateRefreshToken` (src/auth/token.service.ts:2); 1 call site outside this change may need updating: src/auth/auth.controller.ts:5',
+        'Changed the parameters of `TokenService.rotateRefreshToken` (src/auth/token.service.ts:2); 1 call outside this change no longer fits: src/auth/auth.controller.ts:5 passes 1 argument, now takes 2',
       );
       expect(text).toContain(
         'Touches a confirmed decision: "Rotate refresh tokens on every use" (src/auth/token.service.ts L2–4, PR #12)',
