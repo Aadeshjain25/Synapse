@@ -24,7 +24,8 @@
     "eval:accuracy": "ts-node --transpile-only src/eval/run-eval.ts",
     "eval:mistakes": "ts-node --transpile-only src/eval/mistakes/run-mistakes.ts",
     "eval:locate": "ts-node --transpile-only src/eval/mistakes/run-locate.ts",
-    "eval:debug": "ts-node --transpile-only src/eval/debug-case.ts"
+    "eval:debug": "ts-node --transpile-only src/eval/debug-case.ts",
+    "eval:fixed-before": "ts-node --transpile-only src/eval/mistakes/run-fixed-before.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",

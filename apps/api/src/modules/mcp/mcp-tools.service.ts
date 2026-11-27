@@ -1584,7 +1584,7 @@ export class McpToolsService {
         this.prisma.commitRef.findMany({
           where: { repositoryId: repo.id, paths: { hasSome: paths } },
           orderBy: { committedAt: 'desc' },
-          select: { message: true, paths: true },
+          select: { message: true, paths: true, committedAt: true },
           take: 300,
         }),
         this.prisma.pullRequestFile.findMany({
@@ -1596,7 +1596,9 @@ export class McpToolsService {
           orderBy: { pullRequest: { mergedAt: 'desc' } },
           select: {
             path: true,
-            pullRequest: { select: { number: true, title: true } },
+            pullRequest: {
+              select: { number: true, title: true, mergedAt: true },
+            },
           },
           take: 300,
         }),
@@ -1607,6 +1609,7 @@ export class McpToolsService {
           title: f.pullRequest.title,
           paths: [],
           pr: f.pullRequest.number,
+          at: f.pullRequest.mergedAt ?? undefined,
         };
         pr.paths.push(f.path);
         byPr.set(f.pullRequest.number, pr);
@@ -1616,9 +1619,14 @@ export class McpToolsService {
       const history: PastChange[] = [
         ...byPr.values(),
         ...commitsHere
-          .map((c) => ({ title: c.message.split('\n')[0], paths: c.paths }))
+          .map((c) => ({
+            title: c.message.split('\n')[0],
+            paths: c.paths,
+            at: c.committedAt,
+          }))
           .filter((c) => !prTitles.has(c.title.replace(/ \(#\d+\)$/, ''))),
       ];
+      history.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
       warnings.push(...pastFixNotes(changedBefore, history, 3));
     }
 

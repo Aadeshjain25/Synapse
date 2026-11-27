@@ -16,7 +16,7 @@ describe('pastFixNotes', () => {
         history,
       ),
     ).toEqual([
-      'src/auth/login.ts needed 2 bug fixes before; latest: "fix: login redirect loop" (PR #84). Re-check the cases those fixes covered.',
+      'src/auth/login.ts needed 2 bug fixes in the last 6 months; latest: "fix: login redirect loop" (PR #84). Re-check the cases those fixes covered.',
     ]);
   });
 
@@ -26,6 +26,21 @@ describe('pastFixNotes', () => {
     ).toEqual([
       'src/csv.ts was fixed before in the same code: "fix: crash in parseRows". Make sure this change doesn\'t bring that bug back.',
     ]);
+  });
+
+  it('ignores fixes older than six months', () => {
+    const old = new Date('2025-01-01');
+    expect(
+      pastFixNotes(
+        [{ path: 'src/a.ts', functions: [] }],
+        [
+          { title: 'fix: one', paths: ['src/a.ts'], at: old },
+          { title: 'fix: two', paths: ['src/a.ts'], at: old },
+        ],
+        5,
+        new Date('2026-11-28'),
+      ),
+    ).toEqual([]);
   });
 
   it('stays quiet for one unrelated fix', () => {
