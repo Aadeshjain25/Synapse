@@ -26,6 +26,10 @@ export interface Snapshot {
   files: { id: string; path: string }[];
   symbols: PlanSymbol[];
   importers: Map<string, string[]>;
+  /** Symbol id → paths of the files whose code uses it (calls, references, top-level use). */
+  callers: Map<string, Set<string>>;
+  /** Source text by path (for impact checks). */
+  contents: Map<string, string>;
 }
 
 /** The code graph at one commit, built exactly like a scan does (no database). */
@@ -71,7 +75,21 @@ export function snapshotAt(dir: string, sha: string): Snapshot {
     list.push(from);
     importers.set(to, list);
   }
+  const callers = new Map<string, Set<string>>();
+  const fileOfSymbol = new Map(graph.symbols.map((x) => [x.id, x.filePath]));
+  const addCaller = (symbolId: string, path: string | undefined) => {
+    if (!path) return;
+    const set = callers.get(symbolId) ?? new Set<string>();
+    set.add(path);
+    callers.set(symbolId, set);
+  };
+  for (const e of graph.edges)
+    addCaller(e.toSymbolId, fileOfSymbol.get(e.fromSymbolId));
+  for (const [symbolId, fileIds] of graph.usedAtTopLevel)
+    for (const fid of fileIds) addCaller(symbolId, pathById.get(fid));
   return {
+    callers,
+    contents,
     files,
     symbols: graph.symbols.map((s) => ({
       id: s.id,
