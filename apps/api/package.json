@@ -21,7 +21,8 @@
     "dev": "nest start --watch",
     "lint:fix": "eslint \"{src,test}/**/*.ts\" --fix",
     "check-types": "tsc --noEmit",
-    "eval:accuracy": "ts-node --transpile-only src/eval/run-eval.ts"
+    "eval:accuracy": "ts-node --transpile-only src/eval/run-eval.ts",
+    "eval:mistakes": "ts-node --transpile-only src/eval/mistakes/run-mistakes.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
