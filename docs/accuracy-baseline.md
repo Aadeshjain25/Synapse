@@ -66,3 +66,19 @@ What the numbers taught us:
 3. Anchor and expand: imports, callers, co-change.
 4. A hand-checked clean set of ~50 tasks.
 5. Per-repo learned weights.
+
+## Mistake eval baseline (27 Nov 2026, work in progress)
+
+Would a done-check catch the files a change forgot? Mined from git history
+of nest, vite, excalidraw, fastapi, commerce, express and this repo (no LLM).
+
+| Case type | Cases | Caught in top 5 | Caught in top 10 |
+|---|---|---|---|
+| Planted (real commit, caller edits removed) | 280 | 72.1% | 79.6% |
+| Real bugs traced with SZZ (fix → cause) | 173 | 25.4% | 40.5% |
+
+- About 85% of traced bugs were fixed inside files the original change
+  already touched: most mistakes are in the changed code itself, not in a
+  forgotten file.
+- Top reason a forgotten file was missed: it uses the changed name, but the
+  graph didn't link it (161 of 385 misses).
