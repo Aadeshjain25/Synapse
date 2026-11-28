@@ -23,6 +23,7 @@ import {
 } from './diff';
 import { touchedSymbols } from './impact';
 import { rankChangedFunctions } from './risk';
+import { repoArgs } from '../args';
 
 const FIX =
   /\b(fix(e[sd])?|bug|regression|regress|broke(n)?|crash(es|ing)?|hotfix)\b/i;
@@ -40,7 +41,18 @@ interface Result {
   ours1: boolean;
   ours3: boolean;
   churn1: boolean;
+  churn3: boolean;
+  /** Chance a random pick of 1 (or 3) changed functions includes a right one. */
   random1: number;
+  random3: number;
+}
+
+/** P(at least one of `right` answers among `pick` drawn from `n` without replacement). */
+export function randomHit(n: number, right: number, pick: number): number {
+  if (pick >= n) return right > 0 ? 1 : 0;
+  let miss = 1;
+  for (let i = 0; i < pick; i++) miss *= (n - right - i) / (n - i);
+  return 1 - Math.max(0, miss);
 }
 
 function arg(name: string, fallback: string): string {
@@ -112,12 +124,21 @@ function run(dir: string, repo: string, limit: number, out: Result[]) {
       ours1: answer.has(key(ranked[0])),
       ours3: ranked.slice(0, 3).some((r) => answer.has(key(r))),
       churn1: answer.has(key(byChurn[0])),
-      random1: right / ranked.length,
+      churn3: byChurn.slice(0, 3).some((r) => answer.has(key(r))),
+      random1: randomHit(ranked.length, right, 1),
+      random3: randomHit(ranked.length, right, 3),
     });
     n++;
     process.stderr.write(`\r${repo} ${n}/${limit}`);
   }
   process.stderr.write('\n');
+}
+
+function median(xs: number[]): number {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
 function summarize(rs: Result[]) {
@@ -128,9 +149,12 @@ function summarize(rs: Result[]) {
     'avg functions changed': (
       rs.reduce((t, r) => t + r.candidates, 0) / Math.max(1, rs.length)
     ).toFixed(1),
-    'random pick': pct(rs.reduce((t, r) => t + r.random1, 0)),
-    'biggest edit first': pct(rs.filter((r) => r.churn1).length),
+    'median functions changed': median(rs.map((r) => r.candidates)),
+    'random top 1': pct(rs.reduce((t, r) => t + r.random1, 0)),
+    'biggest edit top 1': pct(rs.filter((r) => r.churn1).length),
     'Synapse top 1': pct(rs.filter((r) => r.ours1).length),
+    'random top 3': pct(rs.reduce((t, r) => t + r.random3, 0)),
+    'biggest edit top 3': pct(rs.filter((r) => r.churn3).length),
     'Synapse top 3': pct(rs.filter((r) => r.ours3).length),
   };
 }
@@ -138,11 +162,7 @@ function summarize(rs: Result[]) {
 function main() {
   const perRepo = Number(arg('per-repo', '30'));
   const outPath = arg('out', '');
-  const repos = process.argv
-    .slice(2)
-    .filter(
-      (x, i, all) => !x.startsWith('--') && !all[i - 1]?.startsWith('--'),
-    );
+  const repos = repoArgs(process.argv.slice(2));
   const results: Result[] = [];
   for (const spec of repos) {
     const [dirRaw, nameRaw] = spec.split('=');
@@ -164,4 +184,4 @@ function main() {
   if (outPath) writeFileSync(outPath, JSON.stringify({ results }, null, 2));
 }
 
-main();
+if (require.main === module) main();

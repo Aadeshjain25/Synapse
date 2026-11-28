@@ -82,3 +82,54 @@ of nest, vite, excalidraw, fastapi, commerce, express and this repo (no LLM).
   forgotten file.
 - Top reason a forgotten file was missed: it uses the changed name, but the
   graph didn't link it (161 of 385 misses).
+
+Note on the numbers above: the planted and SZZ cases were mined with simple
+commit-subject rules, so some "bugs" are refactors or follow-ups rather than
+real defects, and some "causes" are only the last commit to touch the line.
+Treat 25.4% / 40.5% as a noisy lower-bound read of the forgotten-file check,
+not a quotable figure. That test also asks a narrower question than the one
+below: it looks only for *files the change forgot*, while ~85% of traced bugs
+sit in the changed code itself.
+
+## Re-read check (28 Nov 2026): which changed functions to look at again
+
+`check_change` lists the changed functions most worth a second look (most
+rewritten first, then most called, then most fixed before). Real bugs (SZZ):
+a fix commit is traced with `git blame` to the commit that wrote the lines it
+fixed; the functions that commit changed are the candidates and the ones the
+fix rewrote are the answer. Only changes touching 2+ functions count.
+
+```
+pnpm --filter api eval:locate -- <nest> <vite> <excalidraw> <commerce> <express> <synapse> --per-repo 30
+```
+
+Repos (full clones): nestjs/nest, vitejs/vite, excalidraw/excalidraw,
+vercel/commerce, expressjs/express, this repo. 30 bugs each, 180 in all.
+
+| Repo | Cases | Median fns changed | Random top 3 | Biggest edit top 3 | Synapse top 3 | Synapse top 1 | Biggest edit top 1 |
+|---|---|---|---|---|---|---|---|
+| nest | 30 | 4.5 | 66.7% | 76.7% | 76.7% | 56.7% | 60.0% |
+| vite | 30 | 9 | 56.6% | 80.0% | 80.0% | 56.7% | 56.7% |
+| excalidraw | 30 | 31 | 31.2% | 60.0% | 56.7% | 20.0% | 26.7% |
+| commerce | 30 | 5.5 | 62.7% | 83.3% | 83.3% | 63.3% | 56.7% |
+| express | 30 | 4 | 60.9% | 90.0% | 90.0% | 66.7% | 66.7% |
+| synapse | 30 | 43 | 23.4% | 70.0% | 70.0% | 33.3% | 40.0% |
+| **All** | **180** | **11.5** | **50.2%** | **76.7%** | **76.1%** | **49.4%** | **51.1%** |
+
+Random top 3 is the exact chance that 3 functions picked at random include a
+right one (per case, then averaged), not a simulation.
+
+What this says:
+- Pointing at 3 functions beats chance clearly: 76% vs 50%.
+- **All of that gain comes from edit size.** Sorting by lines rewritten
+  matches the full ranking (76.7% vs 76.1%) and is slightly better at top 1.
+  Callers and past fixes add nothing measurable here yet.
+- So the honest claim is "the 3 most-rewritten functions hold the bug 3 times
+  in 4, vs 1 in 2 by chance", and it is a heuristic any tool can copy. It is
+  not yet evidence for the code graph or history.
+- The 78% quoted in commit 5db3c3d is this same measurement (76.1% here; the
+  repo heads have moved since).
+
+Next: find a signal that beats biggest-edit on this set (call-shape changes,
+fixed-before at function level, error-handling edits) or drop the extra
+ranking terms. 180 cases is small; differences under ~5 points are noise.

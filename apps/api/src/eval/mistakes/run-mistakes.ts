@@ -24,6 +24,7 @@ import {
   touchedSymbols,
   type ChangeInput,
 } from './impact';
+import { repoArgs } from '../args';
 
 const FIX =
   /\b(fix(e[sd])?|bug|regression|regress|broke(n)?|crash(es|ing)?|hotfix)\b/i;
@@ -222,11 +223,7 @@ function main() {
   const plantedN = Number(arg('planted', '40'));
   const szzN = Number(arg('szz', '40'));
   const outPath = arg('out', '');
-  const repos = process.argv
-    .slice(2)
-    .filter(
-      (a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'),
-    );
+  const repos = repoArgs(process.argv.slice(2));
   const results: Result[] = [];
   const stats: Record<string, Record<string, number>> = {};
   for (const spec of repos) {
