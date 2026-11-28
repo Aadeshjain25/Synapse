@@ -2,7 +2,7 @@
 /** Public site settings. Change these before launch. */
 export const SITE = {
   name: "Synapse",
-  tagline: "No blame, just context. Every line knows why it exists.",
+  tagline: "Your AI writes the code. Synapse checks what it broke.",
   description:
     "Synapse is your team's memory, for humans and AI agents. It knows why every line exists, tells your AI exactly what to touch before it codes, and catches what it broke after.",
   /** What search engines show: says what Synapse is, in the words people search for. */

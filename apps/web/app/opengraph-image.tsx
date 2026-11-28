@@ -1,11 +1,11 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "Synapse — No blame, just context. Every line knows why it exists.";
+  "Synapse — Your AI writes the code. Synapse checks what it broke.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-/** Social preview (LinkedIn, X, Slack): cited-node mark + tagline + a citation chip. */
+/** Social preview (LinkedIn, X, Slack): cited-node mark + tagline + a broken-call chip, like the PR bot shows. */
 export default function OpengraphImage() {
   return new ImageResponse(
     <div
@@ -38,18 +38,18 @@ export default function OpengraphImage() {
         <span style={{ fontSize: 40, fontWeight: 600 }}>Synapse</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <span style={{ fontSize: 72, fontWeight: 600, letterSpacing: -2 }}>
-          Every line knows why it exists.
+        <span style={{ fontSize: 66, fontWeight: 600, letterSpacing: -2 }}>
+          Your AI writes the code.
         </span>
         <span
           style={{
-            fontSize: 72,
+            fontSize: 66,
             fontWeight: 600,
             letterSpacing: -2,
             color: "#8b8b94",
           }}
         >
-          No blame. Just context.
+          Synapse checks what it broke.
         </span>
       </div>
       <div
@@ -63,26 +63,22 @@ export default function OpengraphImage() {
           background: "#111113",
           fontSize: 26,
           fontFamily: "monospace",
-          width: 640,
+          alignSelf: "flex-start",
         }}
       >
         <span
           style={{
             display: "flex",
-            width: 34,
-            height: 34,
+            width: 16,
+            height: 16,
             borderRadius: 8,
-            background: "#8b5cf6",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 20,
+            background: "#dc2626",
           }}
-        >
-          1
+        />
+        <span>retry.ts:41</span>
+        <span style={{ color: "#a1a1aa" }}>
+          passes 2 arguments, now takes 3
         </span>
-        <span style={{ color: "#8b8b94" }}>auth/</span>
-        <span>auth.service.ts</span>
-        <span style={{ marginLeft: "auto", color: "#a1a1aa" }}>L128–139</span>
       </div>
     </div>,
     size,
