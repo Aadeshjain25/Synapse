@@ -23,14 +23,10 @@ const ROUTES = DEMO_QUESTIONS.map((q) => q.clusters);
 
 /** Headline words; `accent` words use the serif italic gradient. */
 const HEADLINE: { text: string; muted?: boolean; accent?: boolean }[][] = [
+  [{ text: "Your AI writes the code." }],
   [
-    { text: "Every line knows" },
-    { text: "why", accent: true },
-    { text: "it exists." },
-  ],
-  [
-    { text: "No blame. Just", muted: true },
-    { text: "context.", accent: true },
+    { text: "Synapse checks what it", muted: true },
+    { text: "broke.", accent: true },
   ],
 ];
 
@@ -259,9 +255,10 @@ export function Hero() {
             className="mt-6 max-w-[520px] animate-[fade-up_.8s_cubic-bezier(.2,.7,.2,1)_both] text-lg leading-relaxed text-muted-foreground"
             style={{ animationDelay: "750ms" }}
           >
-            Codebase memory for AI coding agents. Synapse tells Claude Code and
-            Cursor exactly which files, callers and tests matter before they
-            code, and catches what they broke after, on every PR.
+            On every pull request, Synapse shows the calls a change breaks, the
+            code that broke here before and the functions to re-read, from your
+            repo&apos;s own history. Claude Code and Cursor run the same check
+            before they say done.
           </p>
 
           <Link
