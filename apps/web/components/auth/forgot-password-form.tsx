@@ -13,19 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ME_QUERY_KEY } from "@/hooks/use-me";
-import { ApiError } from "@/lib/api";
 import { authApi } from "@/lib/auth";
-
-function resetError(e: unknown): string {
-  if (!(e instanceof ApiError))
-    return "Something went wrong. Please try again.";
-  if (e.status === 429) return "Too many tries. Wait a minute and try again.";
-  if (e.message === "code_expired")
-    return "That code has expired or had too many wrong tries. Send a new one.";
-  if (e.message === "code_invalid")
-    return "That code isn't right. Check the email and try again.";
-  return e.message;
-}
+import { emailCodeError } from "@/lib/auth-errors";
 
 /** Forgot password: email → 6-digit code + new password → signed in. */
 export function ForgotPasswordForm() {
@@ -52,7 +41,7 @@ export function ForgotPasswordForm() {
       if (step === "code") setResent(true);
       setStep("code");
     } catch (e) {
-      setError(resetError(e));
+      setError(emailCodeError(e));
     } finally {
       setPending(false);
     }
@@ -68,7 +57,7 @@ export function ForgotPasswordForm() {
       startNavigationProgress();
       router.replace("/workspaces");
     } catch (e) {
-      setError(resetError(e));
+      setError(emailCodeError(e));
       setPending(false);
     }
   }

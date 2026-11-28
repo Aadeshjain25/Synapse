@@ -39,6 +39,8 @@ import {
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
+import { argsAt, arityAt, arityProblem } from './call-shape';
+import { pastFixNotes, type PastChange } from './past-fixes';
 import { recheckFirst } from './recheck';
 import {
   formatCommands,
@@ -118,6 +120,7 @@ const BROAD_DECISION_LINES = 40;
 const MAX_DIFF_BYTES = 400_000;
 const CHECK_PARSE_FILES = 20;
 const CODE_FILE = /\.((c|m)?(t|j)sx?|pyi?)$/;
+const JS_LIKE = /\.(c|m)?(t|j)sx?$/;
 
 export { MCP_TOOLS, type McpTool } from './mcp-tools.definitions';
 
@@ -1514,6 +1517,21 @@ export class McpToolsService {
           );
         if (!callers.length) continue;
         const where = `\`${hit.sym.qualifiedName}\` (${hit.path}:${hit.sym.startLine})`;
+        if (hit.change === 'signature') {
+          const broken = await this.callsThatNoLongerFit(
+            workspaceId,
+            repo,
+            hit,
+            touched.find((t) => t.file.oldPath === hit.path)?.file,
+            callers,
+          );
+          if (broken?.length) {
+            warnings.push(
+              `Changed the parameters of ${where}; ${broken.length} call${broken.length === 1 ? '' : 's'} outside this change no longer fit${broken.length === 1 ? 's' : ''}: ${broken.slice(0, 5).join('; ')}${broken.length > 5 ? ` and ${broken.length - 5} more` : ''}`,
+            );
+            continue;
+          }
+        }
         const list = `${callers.slice(0, 5).join(', ')}${callers.length > 5 ? ` and ${callers.length - 5} more` : ''}`;
         warnings.push(
           hit.change === 'removed'
@@ -1545,6 +1563,71 @@ export class McpToolsService {
       warnings.push(
         `Touches a ${l.decision.status === 'CONFIRMED' ? 'confirmed ' : ''}decision: "${l.decision.summary}" (${l.path}${l.startLine ? ` ${lines(l.startLine, l.endLine)}` : ''}${l.decision.pullRequest ? `, PR #${l.decision.pullRequest.number}` : ''}). Make sure it still holds.`,
       );
+    }
+
+    // Bugs cluster: remind the agent what was fixed before in these files.
+    const changedBefore = touched.map(({ file, ranges }) => {
+      const fileId = fileByPath.get(file.oldPath as string)?.id;
+      return {
+        path: file.oldPath as string,
+        functions: data.symbols
+          .filter(
+            (s) =>
+              s.fileId === fileId && overlaps(ranges, s.startLine, s.endLine),
+          )
+          .map((s) => s.name),
+      };
+    });
+    if (changedBefore.length) {
+      const paths = changedBefore.map((c) => c.path);
+      const [commitsHere, prFiles] = await Promise.all([
+        this.prisma.commitRef.findMany({
+          where: { repositoryId: repo.id, paths: { hasSome: paths } },
+          orderBy: { committedAt: 'desc' },
+          select: { message: true, paths: true, committedAt: true },
+          take: 300,
+        }),
+        this.prisma.pullRequestFile.findMany({
+          where: {
+            repositoryId: repo.id,
+            path: { in: paths },
+            pullRequest: { mergedAt: { not: null } },
+          },
+          orderBy: { pullRequest: { mergedAt: 'desc' } },
+          select: {
+            path: true,
+            pullRequest: {
+              select: { number: true, title: true, mergedAt: true },
+            },
+          },
+          take: 300,
+        }),
+      ]);
+      const byPr = new Map<number, PastChange>();
+      for (const f of prFiles) {
+        const pr = byPr.get(f.pullRequest.number) ?? {
+          title: f.pullRequest.title,
+          paths: [],
+          pr: f.pullRequest.number,
+          at: f.pullRequest.mergedAt ?? undefined,
+        };
+        pr.paths.push(f.path);
+        byPr.set(f.pullRequest.number, pr);
+      }
+      // Squash merges show up twice (PR + its commit): keep the PR.
+      const prTitles = new Set([...byPr.values()].map((p) => p.title));
+      const history: PastChange[] = [
+        ...byPr.values(),
+        ...commitsHere
+          .map((c) => ({
+            title: c.message.split('\n')[0],
+            paths: c.paths,
+            at: c.committedAt,
+          }))
+          .filter((c) => !prTitles.has(c.title.replace(/ \(#\d+\)$/, ''))),
+      ];
+      history.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+      warnings.push(...pastFixNotes(changedBefore, history, 3));
     }
 
     // 2. What the change adds: rebuild each new file (scanned version + diff),
@@ -1668,6 +1751,61 @@ export class McpToolsService {
         `Not in the last scan: ${unknownFiles.map((f) => f.oldPath).join(', ')}`,
       );
     return out.join('\n');
+  }
+
+  /**
+   * For a re-declared TS/JS function: the call sites (outside the change)
+   * whose argument count the new signature no longer accepts. Null when it
+   * can't tell (not TS/JS, source unavailable, signature not found).
+   */
+  private async callsThatNoLongerFit(
+    workspaceId: string,
+    repo: RepoWithInstallation,
+    hit: { sym: { name: string; startLine: number }; path: string },
+    file: DiffFile | undefined,
+    callers: string[],
+  ): Promise<string[] | null> {
+    if (!file || !JS_LIKE.test(hit.path)) return null;
+    // The diff is against the agent's HEAD: rebuild on that version.
+    const { lines: base } = await this.liveSource(workspaceId, repo, hit.path);
+    if (!base) return null;
+    const before = arityAt(
+      hit.path,
+      base.join('\n'),
+      hit.sym.name,
+      hit.sym.startLine,
+    );
+    const after = arityAt(
+      file.newPath ?? hit.path,
+      (applyHunks(base, file.patch) ?? []).join('\n'),
+      hit.sym.name,
+      hit.sym.startLine,
+      200,
+    );
+    if (!before || !after) return null;
+    const broken: string[] = [];
+    const texts = new Map<string, string | null>();
+    for (const site of callers.slice(0, 20)) {
+      const [path, lineText] = [
+        site.slice(0, site.lastIndexOf(':')),
+        site.slice(site.lastIndexOf(':') + 1),
+      ];
+      if (!JS_LIKE.test(path)) continue;
+      if (!texts.has(path)) {
+        if (texts.size >= 8) continue;
+        texts.set(
+          path,
+          (await this.source(workspaceId, repo, path))?.join('\n') ?? null,
+        );
+      }
+      const text = texts.get(path);
+      if (!text) continue;
+      const passed = argsAt(path, text, hit.sym.name, Number(lineText));
+      if (passed === null) continue;
+      const problem = arityProblem(before, after, passed);
+      if (problem) broken.push(`${site} ${problem}`);
+    }
+    return broken;
   }
 
   // ─── data ───────────────────────────────────────────────────────────────
