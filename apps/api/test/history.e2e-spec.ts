@@ -371,4 +371,76 @@ describe('History sync (e2e)', () => {
       .expect(202);
     expect(res.body).toEqual({ queued: false });
   });
+
+  it('GET history/backtest says when there is not enough history', async () => {
+    const res = await request(app.getHttpServer())
+      .get(
+        `/api/v1/workspaces/${workspaceId}/repositories/${repositoryId}/history/backtest`,
+      )
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      status: 'not-enough-history',
+      needed: 20,
+    });
+  });
+
+  it('GET history/backtest replays stored commits: flagged, caught, false alarms, missed', async () => {
+    const repo = await prisma.repository.create({
+      data: {
+        workspaceId,
+        githubRepoId: `bt-${Date.now()}`,
+        owner: 'acme',
+        name: 'backtest',
+        fullName: 'acme/backtest',
+        defaultBranch: 'main',
+        visibility: 'PRIVATE',
+      },
+    });
+    const day = 24 * 3600 * 1000;
+    const at = (daysAgo: number) => new Date(now - daysAgo * day);
+    const commit = (message: string, paths: string[], daysAgo: number) => ({
+      repositoryId: repo.id,
+      sha: randomUUID().replace(/-/g, '').padEnd(40, '0'),
+      message,
+      paths,
+      committedAt: at(daysAgo),
+    });
+    await prisma.commitRef.createMany({
+      data: [
+        commit('fix crash in parser', ['src/hot.ts'], 260),
+        commit('fix parser regression', ['src/hot.ts'], 250),
+        commit('speed up parser', ['src/hot.ts'], 150), // flagged, then fixed
+        commit('fix parser edge case', ['src/hot.ts'], 130), // flagged, no fix after
+        commit('add export', ['src/cold.ts'], 145), // missed
+        commit('fix export bug', ['src/cold.ts'], 120),
+        ...Array.from({ length: 20 }, (_, i) =>
+          commit(`add thing ${i}`, ['src/quiet.ts'], 110 - i),
+        ),
+      ],
+    });
+    const res = await request(app.getHttpServer())
+      .get(
+        `/api/v1/workspaces/${workspaceId}/repositories/${repo.id}/history/backtest`,
+      )
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      status: 'ready',
+      scored: 24,
+      flagged: 2,
+      caught: 1,
+      falseAlarms: 1,
+      missed: 1,
+    });
+  });
+
+  it('GET history/backtest is 404 for a repository outside the workspace', async () => {
+    await request(app.getHttpServer())
+      .get(
+        `/api/v1/workspaces/${workspaceId}/repositories/${randomUUID()}/history/backtest`,
+      )
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(404);
+  });
 });

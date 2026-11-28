@@ -29,6 +29,7 @@ import { CurrentMembership } from '../workspaces/decorators/current-membership.d
 import { RequireRole } from '../workspaces/decorators/require-role.decorator';
 import { WorkspaceAccessGuard } from '../workspaces/guards/workspace-access.guard';
 import { WORKSPACE_ID_PARAM } from '../workspaces/workspace-roles';
+import { backtest, type BacktestReport, type HistoryChange } from './backtest';
 import { HistorySyncService } from './history-sync.service';
 
 class HistoryStatusDto {
@@ -104,6 +105,62 @@ export class HistoryController {
         grouped.map((g) => [g.status, g._count._all]),
       ),
     };
+  }
+
+  @Get('backtest')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Would have caught: replay stored history with the fixed-before warning (MEMBER+)',
+    description:
+      'For each past merged change, whether the warning would have fired and whether a bug fix touched the same files within 60 days. Reports flagged, caught, false alarms and missed.',
+  })
+  @ApiOkResponse({
+    schema: {
+      example: {
+        status: 'ready',
+        scored: 120,
+        flagged: 40,
+        caught: 6,
+        falseAlarms: 34,
+        missed: 3,
+      },
+    },
+  })
+  async backtest(
+    @CurrentMembership() membership: Membership,
+    @Param('repositoryId', ParseUUIDPipe) repositoryId: string,
+  ): Promise<BacktestReport> {
+    await this.findRepository(membership.workspaceId, repositoryId);
+    const [pulls, commits] = await Promise.all([
+      this.prisma.pullRequest.findMany({
+        where: { repositoryId, mergedAt: { not: null } },
+        select: {
+          number: true,
+          title: true,
+          mergedAt: true,
+          files: { select: { path: true } },
+        },
+      }),
+      this.prisma.commitRef.findMany({
+        where: { repositoryId, NOT: { paths: { isEmpty: true } } },
+        select: { message: true, paths: true, committedAt: true },
+      }),
+    ]);
+    const history: HistoryChange[] = pulls.map((p) => ({
+      title: p.title,
+      paths: p.files.map((f) => f.path),
+      at: p.mergedAt!,
+      pr: p.number,
+    }));
+    // Squash merges show up twice (PR + its commit): keep the PR.
+    const prTitles = new Set(history.map((h) => h.title));
+    for (const c of commits) {
+      const title = c.message.split('\n')[0];
+      if (prTitles.has(title.replace(/ \(#\d+\)$/, ''))) continue;
+      history.push({ title, paths: c.paths, at: c.committedAt });
+    }
+    return backtest(history);
   }
 
   private async findRepository(workspaceId: string, repositoryId: string) {

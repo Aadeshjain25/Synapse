@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { BacktestReport } from "@/components/app/backtest-report";
 import { EmptyState } from "@/components/app/empty-state";
 import { SlowHint } from "@/components/app/slow-hint";
 import { ExploreProvider } from "@/components/explore/explore-context";
@@ -48,7 +49,7 @@ import { relativeTime } from "@/lib/format";
 import { repositoriesApi } from "@/lib/repositories";
 import { cn } from "@/lib/utils";
 
-type Tab = "explore" | "cleanup";
+type Tab = "explore" | "cleanup" | "caught";
 
 function ScanSummary({ overview }: { overview: ExploreOverview }) {
   const { scan, latest } = overview;
@@ -280,7 +281,9 @@ function ExploreView() {
   const [filter, setFilter] = useState("");
   const [treeOpen, setTreeOpen] = useState(false);
 
-  const tab: Tab = params.get("tab") === "cleanup" ? "cleanup" : "explore";
+  const rawTab = params.get("tab");
+  const tab: Tab =
+    rawTab === "cleanup" || rawTab === "caught" ? rawTab : "explore";
   const selected = params.get("file");
 
   const setParams = (next: Record<string, string | null>) => {
@@ -473,6 +476,7 @@ function ExploreView() {
             [
               ["explore", "Explore"],
               ["cleanup", "Cleanup"],
+              ["caught", "Would have caught"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -527,6 +531,14 @@ function ExploreView() {
               ) : undefined
             }
           />
+        ) : tab === "caught" ? (
+          <div className="scroll-thin lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+            <BacktestReport
+              workspaceId={workspaceId}
+              repositoryId={repositoryId}
+              htmlUrl={repo?.htmlUrl ?? null}
+            />
+          </div>
         ) : tab === "cleanup" ? (
           <div className="scroll-thin lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
             <CleanupTab workspaceId={workspaceId} repositoryId={repositoryId} />
