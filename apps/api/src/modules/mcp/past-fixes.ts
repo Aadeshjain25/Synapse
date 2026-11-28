@@ -18,7 +18,9 @@ export interface PastChange {
  * 60 days 66.7% of the time, vs 24.4% for the rest (all-time counts warned on
  * half of all changes and were less precise).
  */
-const RECENT_DAYS = 180;
+export const RECENT_DAYS = 180;
+/** Recent fixes in one file before the check warns. */
+export const MIN_RECENT_FIXES = 2;
 
 export interface ChangedFile {
   path: string;
@@ -30,6 +32,9 @@ const FIX =
   /\b(fix(e[sd])?|bug|regression|regress|broke(n)?|crash(es|ing)?|hotfix|revert)\b/i;
 const NOT_FIX = /\b(typos?|lint|docs?|readme|changelog|format(ting)?)\b/i;
 
+/** A change whose title says it fixed a bug. */
+export const isFix = (title: string) => FIX.test(title) && !NOT_FIX.test(title);
+
 export function pastFixNotes(
   changed: ChangedFile[],
   history: PastChange[],
@@ -37,9 +42,7 @@ export function pastFixNotes(
   now = new Date(),
 ): string[] {
   const since = now.getTime() - RECENT_DAYS * 24 * 3600 * 1000;
-  const fixes = history.filter(
-    (h) => FIX.test(h.title) && !NOT_FIX.test(h.title),
-  );
+  const fixes = history.filter((h) => isFix(h.title));
   const notes: { score: number; text: string }[] = [];
   for (const file of changed) {
     const all = fixes.filter((h) => h.paths.includes(file.path));
@@ -53,7 +56,7 @@ export function pastFixNotes(
     );
     // One unrelated fix in a busy file is noise; a pattern or a fix naming
     // the same function is worth a line.
-    if (here.length < 2 && !named.length) continue;
+    if (here.length < MIN_RECENT_FIXES && !named.length) continue;
     const latest = named[0] ?? here[0];
     const label = `"${latest.title.split('\n')[0].slice(0, 100)}"${latest.pr ? ` (PR #${latest.pr})` : ''}`;
     notes.push({
