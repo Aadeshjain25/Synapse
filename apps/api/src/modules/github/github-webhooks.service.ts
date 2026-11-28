@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   InstallationStatus,
   Prisma,
+  PrFlagOutcome,
   RepositoryStatus,
   ScanTrigger,
 } from '@prisma/client';
@@ -32,6 +33,7 @@ interface PushEvent extends InstallationEvent {
 interface PullRequestEvent extends InstallationEvent {
   number: number;
   repository: { id: number };
+  pull_request?: { merged?: boolean };
 }
 
 /** pull_request actions after which the PR bot refreshes its comment. */
@@ -268,6 +270,21 @@ export class GithubWebhooksService {
         { singletonKey: `${repo.id}:${event.number}` },
       );
     }
+    // Merged or closed: flags the bot raised and nobody acted on are settled
+    // as ignored (acted-on tracking). No GitHub call, so no job.
+    if (event.action === 'closed' && repos.length)
+      await this.prisma.prFlag.updateMany({
+        where: {
+          repositoryId: { in: repos.map((r) => r.id) },
+          number: event.number,
+          outcome: PrFlagOutcome.OPEN,
+        },
+        data: {
+          outcome: PrFlagOutcome.IGNORED,
+          reason: event.pull_request?.merged ? 'merged' : 'closed',
+          resolvedAt: new Date(),
+        },
+      });
     const reviewer = repos.find((r) => r.prBotEnabled);
     if (REVIEW_ACTIONS.has(event.action) && reviewer) {
       await this.jobs.enqueue(

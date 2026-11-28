@@ -42,7 +42,19 @@ export interface AdminStats {
     }[];
   };
   referrals: ReferralRow[];
+  /** PR bot flags raised in the last 90 days, by kind (acted-on tracking). */
+  prFlags?: PrFlagRate[];
   generatedAt: string;
+}
+
+export interface PrFlagRate {
+  kind: string;
+  raised: number;
+  acted: number;
+  ignored: number;
+  open: number;
+  /** acted / (acted + ignored); null until one is settled. */
+  actedRate: number | null;
 }
 
 /** One creator link (?ref=…): what it brought in, all time. */

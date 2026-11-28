@@ -69,6 +69,8 @@ describe('PR bot (e2e)', () => {
   let headSha = 'a'.repeat(40);
   /** Commit the mini repo is scanned at (scanMiniRepo's default). */
   const SCAN_SHA = 'c'.repeat(40);
+  /** PR 8's head and its new charge() parameter (a later push makes it optional). */
+  const pr8 = { head: 'f'.repeat(40), param: 'amount: number' };
   const comments: { id: number; body: string }[] = [];
   const writes: { path: string; method: string; body: string }[] = [];
   let failWrites: number | null = null;
@@ -181,7 +183,7 @@ describe('PR bot (e2e)', () => {
             state: 'open',
             draft: false,
             user: { login: 'arjun' },
-            head: { sha: 'f'.repeat(40) },
+            head: { sha: pr8.head },
           });
         // PR 8: charge() now needs an amount; main.ts still calls charge().
         if (path.startsWith(pathFor('/pulls/8/files')))
@@ -191,10 +193,13 @@ describe('PR bot (e2e)', () => {
               status: 'modified',
               additions: 1,
               deletions: 1,
-              patch:
-                '@@ -1,2 +1,2 @@\n-export function charge() { return retry(); }\n+export function charge(amount: number) { return retry() + amount; }\n function retry() { return 1; }',
+              patch: `@@ -1,2 +1,2 @@\n-export function charge() { return retry(); }\n+export function charge(${pr8.param}) { return retry() + (amount ?? 0); }\n function retry() { return 1; }`,
             },
           ]);
+        if (path.startsWith(pathFor('/compare/')))
+          return Promise.resolve({
+            files: [{ filename: 'src/payments/webhook.ts' }],
+          });
         const contents = /\/contents\/(.+)\?ref=(\w+)/.exec(path);
         if (contents) {
           const file = decodeURIComponent(contents[1]);
@@ -320,6 +325,58 @@ describe('PR bot (e2e)', () => {
   it('draws no X-ray when nothing outside the PR breaks', () => {
     // PR 7 only changed the body of charge().
     expect(writes[0].body).not.toContain('```mermaid');
+  });
+
+  it('keeps every flag it showed, and marks one acted on when a push fixes it', async () => {
+    const flags = (number: number) =>
+      prisma.prFlag.findMany({
+        where: { repositoryId: repository.id, number },
+        orderBy: { key: 'asc' },
+      });
+    // PR 7's comment showed what the PR adds and the cleanup nearby.
+    expect((await flags(7)).map((f) => f.kind).sort()).toEqual([
+      'duplicate',
+      'existing_dead_code',
+      'n_plus_one',
+      'unused_export',
+    ]);
+    // PR 8, first head: the broken call, plus cleanup nearby in webhook.ts.
+    expect(await flags(8)).toEqual([
+      expect.objectContaining({
+        kind: 'broken_call',
+        key: 'broken_call:src/main.ts#charge',
+        path: 'src/main.ts',
+        line: 3,
+        outcome: 'OPEN',
+        raisedSha: 'f'.repeat(40),
+      }),
+      expect.objectContaining({
+        kind: 'existing_dead_code',
+        path: 'src/payments/webhook.ts',
+        outcome: 'OPEN',
+      }),
+    ]);
+
+    // The developer makes the new argument optional: main.ts fits again.
+    pr8.head = '9'.repeat(40);
+    pr8.param = 'amount?: number';
+    await expect(bot.review(repository.id, 8)).resolves.toBe('updated');
+    expect(writes.at(-1)!.body).not.toContain('```mermaid');
+    expect(await flags(8)).toEqual([
+      // Fixable: the bot stopped raising it.
+      expect.objectContaining({
+        kind: 'broken_call',
+        outcome: 'ACTED',
+        reason: 'gone',
+        resolvedSha: '9'.repeat(40),
+      }),
+      // Look-again: still raised, but the push changed webhook.ts.
+      expect.objectContaining({
+        kind: 'existing_dead_code',
+        outcome: 'ACTED',
+        reason: 'touched',
+      }),
+    ]);
   });
 
   it('records a missing permission instead of retrying forever', async () => {

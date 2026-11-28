@@ -423,6 +423,7 @@ model Repository {
   issues       IssueRef[]
   decisions    Decision[]
   prReviews    PrReview[]
+  prFlags      PrFlag[]
 
   /// The same GitHub repo can be connected by different workspaces, once each.
   @@unique([workspaceId, githubRepoId])
@@ -806,6 +807,40 @@ model PrReview {
 
   @@unique([repositoryId, number])
   @@map("pr_reviews")
+}
+
+enum PrFlagOutcome {
+  OPEN
+  ACTED
+  IGNORED
+}
+
+/// One thing the PR bot pointed at, kept across pushes, and what happened
+/// next. The acted-on rate per kind says which checks earn their place.
+model PrFlag {
+  id           String        @id @default(uuid()) @db.Uuid
+  repositoryId String        @map("repository_id") @db.Uuid
+  number       Int
+  /// broken_call | removed_used | fixed_before | duplicate | n_plus_one | unused_export | existing_dead_code
+  kind         String
+  /// Stable identity across pushes (kind + path + what it is about).
+  key          String
+  path         String
+  line         Int?
+  raisedSha    String        @map("raised_sha") @db.VarChar(40)
+  raisedAt     DateTime      @default(now()) @map("raised_at")
+  outcome      PrFlagOutcome @default(OPEN)
+  /// ACTED: "gone" (no longer raised) or "touched" (a later push changed the file).
+  /// IGNORED: "merged" or "closed" with the flag still open.
+  reason       String?
+  resolvedSha  String?       @map("resolved_sha") @db.VarChar(40)
+  resolvedAt   DateTime?     @map("resolved_at")
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, number, key])
+  @@index([raisedAt, kind])
+  @@map("pr_flags")
 }
 
 /// Personal token for AI agents (Claude Code, Cursor…) to call Synapse's MCP
