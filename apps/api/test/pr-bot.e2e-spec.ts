@@ -67,6 +67,8 @@ describe('PR bot (e2e)', () => {
   };
 
   let headSha = 'a'.repeat(40);
+  /** Commit the mini repo is scanned at (scanMiniRepo's default). */
+  const SCAN_SHA = 'c'.repeat(40);
   const comments: { id: number; body: string }[] = [];
   const writes: { path: string; method: string; body: string }[] = [];
   let failWrites: number | null = null;
@@ -173,15 +175,44 @@ describe('PR bot (e2e)', () => {
               patch: '@@ -0,0 +1,10 @@\n+...',
             },
           ]);
-        const contents = /\/contents\/(.+)\?ref=/.exec(path);
+        if (path === pathFor('/pulls/8'))
+          return Promise.resolve({
+            number: 8,
+            state: 'open',
+            draft: false,
+            user: { login: 'arjun' },
+            head: { sha: 'f'.repeat(40) },
+          });
+        // PR 8: charge() now needs an amount; main.ts still calls charge().
+        if (path.startsWith(pathFor('/pulls/8/files')))
+          return Promise.resolve([
+            {
+              filename: 'src/payments/webhook.ts',
+              status: 'modified',
+              additions: 1,
+              deletions: 1,
+              patch:
+                '@@ -1,2 +1,2 @@\n-export function charge() { return retry(); }\n+export function charge(amount: number) { return retry() + amount; }\n function retry() { return 1; }',
+            },
+          ]);
+        const contents = /\/contents\/(.+)\?ref=(\w+)/.exec(path);
         if (contents) {
           const file = decodeURIComponent(contents[1]);
+          // The scanned commit serves the base files; a PR head its own.
+          const text =
+            contents[2] === SCAN_SHA || !(file in head)
+              ? base[file]
+              : head[file];
+          if (text === undefined)
+            return Promise.reject(new GithubApiError(404, 'no such file'));
           return Promise.resolve({
             encoding: 'base64',
-            size: head[file].length,
-            content: Buffer.from(head[file]).toString('base64'),
+            size: text.length,
+            content: Buffer.from(text).toString('base64'),
           });
         }
+        if (path.startsWith(pathFor('/issues/8/comments')))
+          return Promise.resolve([]);
         if (path.startsWith(pathFor('/issues/7/comments')))
           return Promise.resolve(comments);
         return Promise.reject(new GithubApiError(404, `unexpected ${path}`));
@@ -275,13 +306,29 @@ describe('PR bot (e2e)', () => {
     });
   });
 
+  it('draws an X-ray when a new signature breaks a call outside the PR', async () => {
+    await expect(bot.review(repository.id, 8)).resolves.toBe('posted');
+    const body = writes.at(-1)!.body;
+    expect(body).toContain('#### X-ray\n```mermaid\nflowchart LR');
+    expect(body).toContain('charge<br/>webhook.ts · signature changed');
+    expect(body).toContain(
+      'main.ts:3<br/>passes 0 arguments, now takes 1"]:::broken',
+    );
+    expect(body).toContain('🔴 `main.ts:3` passes 0 arguments, now takes 1');
+  });
+
+  it('draws no X-ray when nothing outside the PR breaks', () => {
+    // PR 7 only changed the body of charge().
+    expect(writes[0].body).not.toContain('```mermaid');
+  });
+
   it('records a missing permission instead of retrying forever', async () => {
     await prisma.prReview.deleteMany({
       where: { repositoryId: repository.id },
     });
     comments.length = 0;
     failWrites = 403;
-    headSha = 'c'.repeat(40);
+    headSha = 'e'.repeat(40);
     await expect(bot.review(repository.id, 7)).resolves.toBe('no-permission');
     failWrites = null;
   });

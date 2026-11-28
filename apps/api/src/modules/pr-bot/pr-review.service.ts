@@ -16,7 +16,10 @@ import type { AppConfig } from '../../config/app.config';
 import { PrismaService } from '../../core/database/prisma.service';
 import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
 import { GithubApiError, GithubApiService } from '../github/github-api.service';
+import { ExploreService } from '../explore/explore.service';
 import { parseHunkRanges } from '../history/patch';
+import { argsAt, arityAt, arityProblem } from '../mcp/call-shape';
+import { applyHunks } from '../mcp/diff';
 import { isTestPath } from '../scans/pipeline/cleanup/paths';
 import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ScansService } from '../scans/scans.service';
@@ -28,6 +31,7 @@ import {
   renderComment,
   sensitiveAreas,
   suggestSplit,
+  type BrokenCall,
   type ChangedFile,
   type Flag,
   type Hotspot,
@@ -69,6 +73,9 @@ export const PR_REVIEW_LIMITS = {
 };
 
 const CODE_FILE = /\.((c|m)?(t|j)sx?|pyi?)$/;
+const JS_LIKE = /\.(c|m)?(t|j)sx?$/;
+/** Signature checks per PR: changed functions, and caller files read for each. */
+const SIGNATURE_LIMITS = { targets: 6, callerFiles: 8, callSites: 20 };
 const FIX_TITLE = /^(fix|hotfix|bugfix)\b|\bfix(e[sd])?\b|\bbug\b/i;
 const REVERT_TITLE = /^revert\b/i;
 
@@ -94,6 +101,7 @@ export class PrReviewService implements OnApplicationBootstrap {
     @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
     config: ConfigService,
     private readonly plans: PlansService,
+    private readonly explore: ExploreService,
   ) {
     this.webUrl = config.getOrThrow<AppConfig>('app').webUrl;
   }
@@ -250,7 +258,7 @@ export class PrReviewService implements OnApplicationBootstrap {
   // ─── facts ──────────────────────────────────────────────────────────────
 
   private async buildModel(
-    repo: { id: string; workspaceId: string },
+    repo: { id: string; workspaceId: string; owner: string; name: string },
     installationId: string,
     base: string,
     pull: GhPullDetail,
@@ -396,11 +404,21 @@ export class PrReviewService implements OnApplicationBootstrap {
     const groups = new Map<string, ImpactGroup>();
     const dependents = new Set<string>();
     let removedStillUsed = 0;
+    // Per changed symbol: other files in this PR that call it (the X-ray
+    // shows them as already updated).
+    const updated = new Map<string, Set<string>>();
     for (const edge of incoming) {
       const callerPath = edge.fromSymbol.file.path;
-      if (prPaths.has(callerPath)) continue;
       const target = symbolById.get(edge.toSymbolId);
       if (!target) continue;
+      if (prPaths.has(callerPath)) {
+        if (callerPath !== pathOfFile.get(target.fileId))
+          updated.set(
+            target.id,
+            (updated.get(target.id) ?? new Set()).add(callerPath),
+          );
+        continue;
+      }
       dependents.add(callerPath);
       const removed = removedIds.has(target.id);
       if (removed) removedStillUsed++;
@@ -417,6 +435,8 @@ export class PrReviewService implements OnApplicationBootstrap {
       });
       groups.set(target.id, group);
     }
+    for (const [id, group] of groups)
+      if (updated.has(id)) group.updatedFiles = updated.get(id)!.size;
     // Files that import a changed file depend on it too (top-level usage
     // never shows up as a symbol edge).
     const changedFileIds = new Set(changed.map((c) => c.fileId));
@@ -429,6 +449,18 @@ export class PrReviewService implements OnApplicationBootstrap {
         Number(b.removed) - Number(a.removed) ||
         b.callers.length - a.callers.length,
     );
+    if (scan.commitSha)
+      await this.checkSignatures(
+        repo,
+        installationId,
+        scan.commitSha,
+        [...groups.entries()].map(([id, group]) => ({
+          group,
+          sym: symbolById.get(id)!,
+        })),
+        fileByBasePath,
+        ghFiles,
+      );
 
     // The why: decisions on the touched lines first, confirmed first.
     const why: WhyItem[] = decisionLinks
@@ -554,6 +586,84 @@ export class PrReviewService implements OnApplicationBootstrap {
       exploreUrl,
       scanned: true,
     };
+  }
+
+  /**
+   * For changed TS/JS functions used outside the PR: did the PR change how
+   * many arguments they take, and which outside calls no longer fit? Old
+   * code comes from the scanned commit, new code is that plus the PR's diff
+   * (as check_change does). Best effort: anything it can't read is skipped,
+   * and a failure here never stops the comment.
+   */
+  private async checkSignatures(
+    repo: { owner: string; name: string },
+    installationId: string,
+    commitSha: string,
+    targets: {
+      group: ImpactGroup;
+      sym: { qualifiedName: string; startLine: number };
+    }[],
+    fileByBasePath: Map<string, ChangedFile>,
+    ghFiles: GhPullFileDetail[],
+  ): Promise<void> {
+    const text = async (path: string) => {
+      try {
+        return (
+          await this.explore.textAt(
+            installationId,
+            repo.owner,
+            repo.name,
+            commitSha,
+            path,
+          )
+        ).join('\n');
+      } catch {
+        return null;
+      }
+    };
+    const patchOf = new Map(
+      ghFiles.map((f) => [f.previous_filename ?? f.filename, f]),
+    );
+    const callerTexts = new Map<string, string | null>();
+    try {
+      for (const { group, sym } of targets
+        .filter((t) => !t.group.removed && JS_LIKE.test(t.group.targetPath))
+        .slice(0, SIGNATURE_LIMITS.targets)) {
+        const gh = patchOf.get(group.targetPath);
+        const file = fileByBasePath.get(group.targetPath);
+        if (!gh?.patch || !file || file.status === 'removed') continue;
+        const old = await text(group.targetPath);
+        if (old === null) continue;
+        const name = sym.qualifiedName.slice(
+          sym.qualifiedName.lastIndexOf('.') + 1,
+        );
+        const before = arityAt(group.targetPath, old, name, sym.startLine);
+        const next = applyHunks(old.split('\n'), gh.patch);
+        const after =
+          next && arityAt(file.path, next.join('\n'), name, sym.startLine, 200);
+        if (!before || !after) continue;
+        const changed = before.min !== after.min || before.max !== after.max;
+        const broken: BrokenCall[] = [];
+        let checked = 0;
+        if (changed)
+          for (const c of group.callers.slice(0, SIGNATURE_LIMITS.callSites)) {
+            if (!JS_LIKE.test(c.path)) continue;
+            if (!callerTexts.has(c.path)) {
+              if (callerTexts.size >= SIGNATURE_LIMITS.callerFiles) continue;
+              callerTexts.set(c.path, await text(c.path));
+            }
+            const body = callerTexts.get(c.path);
+            const passed = body ? argsAt(c.path, body, name, c.line) : null;
+            if (passed === null) continue;
+            checked++;
+            const problem = arityProblem(before, after, passed);
+            if (problem) broken.push({ path: c.path, line: c.line, problem });
+          }
+        group.signature = { changed, broken, checked };
+      }
+    } catch (error) {
+      this.logger.warn(`PR bot signature check skipped: ${String(error)}`);
+    }
   }
 
   /**

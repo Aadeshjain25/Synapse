@@ -1,4 +1,5 @@
 import type { LineRange } from '../history/patch';
+import { renderXray } from './xray';
 
 /**
  * Pure logic behind the PR bot: risk, split suggestions and the comment
@@ -30,7 +31,27 @@ export interface ImpactGroup {
   target: string;
   targetPath: string;
   removed: boolean;
+  /** Callers outside this PR. */
   callers: ImpactCaller[];
+  /** Other files that call it and that this PR also changed (already updated). */
+  updatedFiles?: number;
+  /**
+   * TS/JS only, when it could be checked: whether the PR changed how many
+   * arguments it takes, and the calls outside the PR that no longer fit.
+   */
+  signature?: {
+    changed: boolean;
+    broken: BrokenCall[];
+    /** Calls whose arguments were actually counted (the rest weren't read). */
+    checked: number;
+  };
+}
+
+export interface BrokenCall {
+  path: string;
+  line: number;
+  /** e.g. "passes 2 arguments, now takes 3". */
+  problem: string;
 }
 
 export interface WhyItem {
@@ -293,6 +314,9 @@ export function renderComment(model: ReviewModel): string {
     out.push('');
   }
 
+  const xray = renderXray(model);
+  if (xray) out.push('#### X-ray', xray, '');
+
   if (model.impact.length) {
     out.push('#### What this change can break');
     for (const g of model.impact.slice(0, 6)) {
@@ -305,6 +329,10 @@ export function renderComment(model: ReviewModel): string {
       out.push(
         `- ${g.removed ? '⚠️ removed ' : ''}${code(g.target)} is used by ${callers}${more}`,
       );
+      for (const b of g.signature?.broken.slice(0, 3) ?? [])
+        out.push(
+          `  - 🔴 ${code(`${fileName(b.path)}:${b.line}`)} ${b.problem}`,
+        );
     }
     if (model.impact.length > 6) {
       out.push(`- …and ${s(model.impact.length - 6, 'more changed symbol')}`);
