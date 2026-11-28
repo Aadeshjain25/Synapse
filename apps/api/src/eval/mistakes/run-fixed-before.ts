@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, resolve } from 'node:path';
 
 import { isRankableSource } from '../cases';
+import { repoArgs } from '../args';
 
 const FIX =
   /\b(fix(e[sd])?|bug|regression|regress|broke(n)?|crash(es|ing)?|hotfix|revert)\b/i;
@@ -128,11 +129,7 @@ function main() {
   const from = Number(arg('commits', '3000'));
   const min = Number(arg('min', '2'));
   const recent = Number(arg('recent', '0'));
-  const repos = process.argv
-    .slice(2)
-    .filter(
-      (x, i, all) => !x.startsWith('--') && !all[i - 1]?.startsWith('--'),
-    );
+  const repos = repoArgs(process.argv.slice(2), ['--any-change']);
   const rows: Record<string, string | number>[] = [];
   const total: Counts = { warned: 0, warnedBug: 0, quiet: 0, quietBug: 0 };
   const row = (repo: string, c: Counts) => {

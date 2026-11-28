@@ -21,6 +21,7 @@ import {
 import * as engine from './engine';
 import { historyAt, rankFiles, snapshotAt } from './engine';
 import { commits } from './git-snapshot';
+import { repoArgs } from './args';
 
 interface Result extends EvalCase, CaseScore {
   ranked: string[];
@@ -35,11 +36,7 @@ function arg(name: string, fallback: string): string {
 function main(): void {
   const perRepo = Number(arg('per-repo', '60'));
   const out = arg('out', '');
-  const repos = process.argv
-    .slice(2)
-    .filter(
-      (a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'),
-    );
+  const repos = repoArgs(process.argv.slice(2));
   if (!repos.length) {
     console.error(
       'usage: run-eval <repo-dir>[=name] ... [--per-repo 60] [--out report.json]',
