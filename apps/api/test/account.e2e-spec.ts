@@ -124,6 +124,9 @@ describe('Account deletion and admin numbers (e2e)', () => {
     expect(body.users.day).toBeGreaterThan(0);
     expect(body.plans.trial).toBeGreaterThan(0);
     expect(res.body).toHaveProperty('publicPages.questions.total');
+    expect(Array.isArray((res.body as { prFlags: unknown }).prFlags)).toBe(
+      true,
+    );
 
     // Warming public repos is admin-only; bad names are dropped, not scanned.
     await http()

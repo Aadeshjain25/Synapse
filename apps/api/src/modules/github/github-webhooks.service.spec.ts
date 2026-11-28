@@ -20,6 +20,7 @@ describe('GithubWebhooksService', () => {
     },
     githubInstallation: { findUnique: jest.fn(), update: jest.fn() },
     repository: { updateMany: jest.fn(), findMany: jest.fn() },
+    prFlag: { updateMany: jest.fn() },
     $transaction: jest.fn(),
   };
   const scans = { request: jest.fn() };
@@ -261,6 +262,27 @@ describe('GithubWebhooksService', () => {
       expect(
         jobs.enqueue.mock.calls.some(([name]) => name === 'pr-review'),
       ).toBe(false);
+    });
+
+    it('a merged PR settles the flags nobody acted on as ignored', async () => {
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-1', prBotEnabled: true },
+      ]);
+      await service.handle('d-merged', 'pull_request', {
+        action: 'closed',
+        number: 11,
+        installation: { id: 42 },
+        repository: { id: 7 },
+        pull_request: { merged: true },
+      });
+      expect(prisma.prFlag.updateMany).toHaveBeenCalledWith({
+        where: { repositoryId: { in: ['r-1'] }, number: 11, outcome: 'OPEN' },
+        data: {
+          outcome: 'IGNORED',
+          reason: 'merged',
+          resolvedAt: expect.any(Date) as Date,
+        },
+      });
     });
 
     it('ignores PR actions that change nothing we store', async () => {

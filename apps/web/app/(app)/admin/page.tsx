@@ -12,6 +12,7 @@ import {
   adminApi,
   type AdminStats,
   type CountWindow,
+  type PrFlagRate,
   type ReferralRow,
 } from "@/lib/admin";
 import { ApiError } from "@/lib/api";
@@ -149,6 +150,7 @@ export default function AdminPage() {
             </span>
           </Card>
           <PublicPages p={s.publicPages} />
+          <PrFlags rows={s.prFlags ?? []} />
           <Referrals rows={s.referrals ?? []} />
           <WarmUp />
           <Card className="gap-3 p-5">
@@ -292,6 +294,69 @@ function Referrals({ rows }: { rows: ReferralRow[] }) {
                   <td className="py-2 pr-3 text-right">{inr(r.revenueInr)}</td>
                   <td className="py-2 text-right font-medium">
                     {inr(r.shareInr)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const FLAG_LABEL: Record<string, string> = {
+  broken_call: "Call the new signature breaks",
+  removed_used: "Removed but still used",
+  fixed_before: "Fixed before (re-read)",
+  duplicate: "Duplicate of existing code",
+  n_plus_one: "Call inside a loop",
+  unused_export: "New export nothing uses",
+  existing_dead_code: "Cleanup nearby",
+};
+
+/** Acted-on tracking: do people do something about what the PR bot shows? */
+function PrFlags({ rows }: { rows: PrFlagRate[] }) {
+  return (
+    <Card className="gap-3 p-5">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-sm font-semibold">
+          PR bot: are people acting on it? (90 days)
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Acted = fixed (the bot stopped raising it) or, for &quot;fixed
+          before&quot; and cleanup, the file changed in a later push. Ignored =
+          still open when the PR merged or closed. Rate = acted / (acted +
+          ignored). Under ~40% after a few weeks: quiet that check down.
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No flags raised yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="py-1.5 pr-3 font-normal">Check</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Raised</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Acted</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Ignored</th>
+                <th className="py-1.5 pr-3 text-right font-normal">Open</th>
+                <th className="py-1.5 text-right font-normal">Acted-on rate</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {rows.map((r) => (
+                <tr key={r.kind}>
+                  <td className="py-2 pr-3">{FLAG_LABEL[r.kind] ?? r.kind}</td>
+                  <td className="py-2 pr-3 text-right">{r.raised}</td>
+                  <td className="py-2 pr-3 text-right">{r.acted}</td>
+                  <td className="py-2 pr-3 text-right">{r.ignored}</td>
+                  <td className="py-2 pr-3 text-right">{r.open}</td>
+                  <td className="py-2 text-right font-medium">
+                    {r.actedRate === null
+                      ? "–"
+                      : `${Math.round(r.actedRate * 100)}%`}
                   </td>
                 </tr>
               ))}

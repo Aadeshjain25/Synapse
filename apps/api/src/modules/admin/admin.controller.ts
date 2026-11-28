@@ -25,6 +25,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { monthKey } from '../plans/plans';
+import { actedOnRates } from '../pr-bot/acted-on';
 import { PublicReposModule } from '../public-repos/public-repos.module';
 import {
   POPULAR_REPOS,
@@ -88,6 +89,22 @@ export class ReferralRowDto {
   shareInr!: number;
 }
 
+export class PrFlagRateDto {
+  @ApiProperty({ example: 'broken_call' }) kind!: string;
+  @ApiProperty() raised!: number;
+  @ApiProperty({ description: 'Fixed, or the file changed in a later push' })
+  acted!: number;
+  @ApiProperty({ description: 'Still open when the PR merged or closed' })
+  ignored!: number;
+  @ApiProperty({ description: 'PR still open' }) open!: number;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'acted / (acted + ignored)',
+  })
+  actedRate!: number | null;
+}
+
 export class AdminStatsDto {
   @ApiProperty({ type: CountWindowDto }) users!: CountWindowDto;
   @ApiProperty({ type: CountWindowDto }) workspaces!: CountWindowDto;
@@ -116,6 +133,11 @@ export class AdminStatsDto {
       'Creator referral links (?ref=…), all time: visitors, signups, paying workspaces, revenue and the creator share',
   })
   referrals!: ReferralRowDto[];
+  @ApiProperty({
+    type: [PrFlagRateDto],
+    description: 'PR bot flags raised in the last 90 days, by kind',
+  })
+  prFlags!: PrFlagRateDto[];
   @ApiProperty() generatedAt!: string;
 }
 
@@ -175,6 +197,7 @@ export class AdminService {
       grants,
       wsPlans,
       payments,
+      flagGroups,
     ] = await Promise.all([
       windows((where) => this.prisma.user.count({ where })),
       windows((where) => this.prisma.workspace.count({ where })),
@@ -216,6 +239,11 @@ export class AdminService {
         _count: { _all: true },
         _sum: { amount: true },
       }),
+      this.prisma.prFlag.groupBy({
+        by: ['kind', 'outcome'],
+        where: { raisedAt: { gte: new Date(now.getTime() - 90 * 24 * HOUR) } },
+        _count: { _all: true },
+      }),
     ]);
 
     const scans = { succeeded: 0, failed: 0, running: 0 };
@@ -256,6 +284,13 @@ export class AdminService {
       plans,
       paymentsThisMonth: payments._count._all,
       revenueThisMonthInr: (payments._sum.amount ?? 0) / 100,
+      prFlags: actedOnRates(
+        flagGroups.map((g) => ({
+          kind: g.kind,
+          outcome: g.outcome,
+          count: g._count._all,
+        })),
+      ),
       generatedAt: now.toISOString(),
     };
   }

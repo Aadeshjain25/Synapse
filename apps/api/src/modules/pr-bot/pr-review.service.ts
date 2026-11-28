@@ -9,6 +9,7 @@ import {
   FindingType,
   InstallationStatus,
   Prisma,
+  PrFlagOutcome,
   PullRequestState,
 } from '@prisma/client';
 
@@ -20,9 +21,11 @@ import { ExploreService } from '../explore/explore.service';
 import { parseHunkRanges } from '../history/patch';
 import { argsAt, arityAt, arityProblem } from '../mcp/call-shape';
 import { applyHunks } from '../mcp/diff';
+import { isFix, MIN_RECENT_FIXES, RECENT_DAYS } from '../mcp/past-fixes';
 import { isTestPath } from '../scans/pipeline/cleanup/paths';
 import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ScansService } from '../scans/scans.service';
+import { raisedFlags, settle } from './acted-on';
 import { changedCodeFlags, type ParsedChange } from './changed-code';
 import {
   COMMENT_MARKER,
@@ -76,7 +79,6 @@ const CODE_FILE = /\.((c|m)?(t|j)sx?|pyi?)$/;
 const JS_LIKE = /\.(c|m)?(t|j)sx?$/;
 /** Signature checks per PR: changed functions, and caller files read for each. */
 const SIGNATURE_LIMITS = { targets: 6, callerFiles: 8, callSites: 20 };
-const FIX_TITLE = /^(fix|hotfix|bugfix)\b|\bfix(e[sd])?\b|\bbug\b/i;
 const REVERT_TITLE = /^revert\b/i;
 
 export type ReviewOutcome =
@@ -249,10 +251,92 @@ export class PrReviewService implements OnApplicationBootstrap {
         summary,
       },
     });
+    // Only flags someone could see are tracked.
+    if (commentId && model.scanned)
+      await this.trackFlags(
+        repositoryId,
+        number,
+        installationId,
+        base,
+        existing?.headSha ?? null,
+        pull.head.sha,
+        model,
+      );
     this.logger.log(
       `PR bot ${repo.fullName}#${number}: ${outcome}, risk ${model.risk.level}`,
     );
     return outcome;
+  }
+
+  /**
+   * Acted-on tracking (acted-on.ts): settle the flags still open from earlier
+   * pushes against what changed since, then record the ones this comment
+   * raises for the first time. Never stops the comment.
+   */
+  private async trackFlags(
+    repositoryId: string,
+    number: number,
+    installationId: string,
+    base: string,
+    previousSha: string | null,
+    headSha: string,
+    model: ReviewModel,
+  ): Promise<void> {
+    try {
+      const raised = raisedFlags(model);
+      const open = await this.prisma.prFlag.findMany({
+        where: { repositoryId, number, outcome: PrFlagOutcome.OPEN },
+        select: { key: true, kind: true, path: true },
+      });
+      if (open.length && previousSha && previousSha !== headSha) {
+        let touched: Set<string> | null = null;
+        try {
+          const compare = await this.github.getForInstallation<{
+            files?: { filename: string; previous_filename?: string }[];
+          }>(installationId, `${base}/compare/${previousSha}...${headSha}`);
+          touched = new Set(
+            (compare.files ?? []).flatMap((f) =>
+              f.previous_filename
+                ? [f.filename, f.previous_filename]
+                : [f.filename],
+            ),
+          );
+        } catch (error) {
+          // Force-pushed away: settle on what is no longer raised only.
+          if (!(error instanceof GithubApiError)) throw error;
+        }
+        const now = new Date();
+        for (const s of settle(open, raised, touched))
+          await this.prisma.prFlag.update({
+            where: {
+              repositoryId_number_key: { repositoryId, number, key: s.key },
+            },
+            data: {
+              outcome: PrFlagOutcome.ACTED,
+              reason: s.reason,
+              resolvedSha: headSha,
+              resolvedAt: now,
+            },
+          });
+      }
+      if (raised.length)
+        await this.prisma.prFlag.createMany({
+          data: raised.map((f) => ({
+            repositoryId,
+            number,
+            kind: f.kind,
+            key: f.key,
+            path: f.path,
+            line: f.line,
+            raisedSha: headSha,
+          })),
+          skipDuplicates: true,
+        });
+    } catch (error) {
+      this.logger.warn(
+        `PR bot flag tracking skipped for #${number}: ${String(error)}`,
+      );
+    }
   }
 
   // ─── facts ──────────────────────────────────────────────────────────────
@@ -380,6 +464,7 @@ export class PrReviewService implements OnApplicationBootstrap {
                 state: true,
                 authorLogin: true,
                 revertsNumber: true,
+                mergedAt: true,
               },
             },
           },
@@ -498,6 +583,7 @@ export class PrReviewService implements OnApplicationBootstrap {
     const hotspotMap = new Map<string, Hotspot>();
     const ownerCounts = new Map<string, number>();
     const author = pull.user?.login ?? null;
+    const now = Date.now();
     for (const t of touched) {
       const pr = t.pullRequest;
       if (pr.number === pull.number) continue;
@@ -506,8 +592,17 @@ export class PrReviewService implements OnApplicationBootstrap {
         fixes: 0,
         reverts: 0,
       };
-      if (pr.revertsNumber !== null || REVERT_TITLE.test(pr.title)) h.reverts++;
-      else if (pr.state === PullRequestState.MERGED && FIX_TITLE.test(pr.title))
+      // Only recent fixes count: the rule measured at 2.7x (past-fixes.ts).
+      const recent =
+        !!pr.mergedAt &&
+        now - pr.mergedAt.getTime() <= RECENT_DAYS * 24 * 3600 * 1000;
+      if (pr.revertsNumber !== null || REVERT_TITLE.test(pr.title)) {
+        if (recent || !pr.mergedAt) h.reverts++;
+      } else if (
+        pr.state === PullRequestState.MERGED &&
+        recent &&
+        isFix(pr.title)
+      )
         h.fixes++;
       hotspotMap.set(t.path, h);
       if (
@@ -523,7 +618,7 @@ export class PrReviewService implements OnApplicationBootstrap {
       }
     }
     const hotspots = [...hotspotMap.values()]
-      .filter((h) => h.reverts > 0 || h.fixes >= 2)
+      .filter((h) => h.reverts > 0 || h.fixes >= MIN_RECENT_FIXES)
       .sort((a, b) => b.reverts - a.reverts || b.fixes - a.fixes)
       .slice(0, 3);
     const owners: Owner[] = [...ownerCounts.entries()]
