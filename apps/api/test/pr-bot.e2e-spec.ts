@@ -340,7 +340,7 @@ describe('PR bot (e2e)', () => {
       'n_plus_one',
       'unused_export',
     ]);
-    // PR 8's broken call, raised on its first head.
+    // PR 8, first head: the broken call, plus cleanup nearby in webhook.ts.
     expect(await flags(8)).toEqual([
       expect.objectContaining({
         kind: 'broken_call',
@@ -350,6 +350,11 @@ describe('PR bot (e2e)', () => {
         outcome: 'OPEN',
         raisedSha: 'f'.repeat(40),
       }),
+      expect.objectContaining({
+        kind: 'existing_dead_code',
+        path: 'src/payments/webhook.ts',
+        outcome: 'OPEN',
+      }),
     ]);
 
     // The developer makes the new argument optional: main.ts fits again.
@@ -358,10 +363,18 @@ describe('PR bot (e2e)', () => {
     await expect(bot.review(repository.id, 8)).resolves.toBe('updated');
     expect(writes.at(-1)!.body).not.toContain('```mermaid');
     expect(await flags(8)).toEqual([
+      // Fixable: the bot stopped raising it.
       expect.objectContaining({
+        kind: 'broken_call',
         outcome: 'ACTED',
         reason: 'gone',
         resolvedSha: '9'.repeat(40),
+      }),
+      // Look-again: still raised, but the push changed webhook.ts.
+      expect.objectContaining({
+        kind: 'existing_dead_code',
+        outcome: 'ACTED',
+        reason: 'touched',
       }),
     ]);
   });
