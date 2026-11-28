@@ -101,7 +101,7 @@ function Examples({
 }
 
 /**
- * "Would have caught": the fixed-before warning replayed on this repo's own
+ * "Would have warned": the fixed-before warning replayed on this repo's own
  * history. Shows false alarms and misses next to the catches, and leads with
  * the comparison (flagged vs not), because in a busy repo most files get
  * fixed again sooner or later.
@@ -148,10 +148,14 @@ export function BacktestReport({
     );
 
   const unflagged = r.scored - r.flagged;
+  const ratio =
+    r.unflaggedFixRate > 0 ? r.flaggedFixRate / r.unflaggedFixRate : null;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h2 className="text-base font-medium">Would Synapse have caught it?</h2>
+        <h2 className="text-base font-medium">
+          Where would Synapse have warned you?
+        </h2>
         <p className="text-sm text-muted-foreground">
           We replayed {r.scored} merged changes from {day(r.from)} to{" "}
           {day(r.to)}. For each one, using only the history before it, Synapse
@@ -161,44 +165,60 @@ export function BacktestReport({
       </div>
 
       {r.flagged > 0 && unflagged > 0 && (
-        <p className="rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
-          Changes Synapse warned about needed a bug fix in the same file{" "}
-          <strong>{pct(r.flaggedFixRate)}</strong> of the time, vs{" "}
-          <strong>{pct(r.unflaggedFixRate)}</strong> for the rest.
-        </p>
+        <div className="flex flex-col gap-1 rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
+          <p>
+            {ratio !== null && ratio >= 1.2 ? (
+              <>
+                Files Synapse warned about needed bug fixes{" "}
+                <strong>{ratio.toFixed(1)}x as often</strong> as the rest.
+              </>
+            ) : (
+              <>
+                In this repository, files Synapse warned about did not need
+                fixes clearly more often than the rest.
+              </>
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {pct(r.flaggedFixRate)} of warned changes were followed by a bug fix
+            in the same file within 60 days, vs {pct(r.unflaggedFixRate)} of the
+            others. Files that change a lot also get fixed a lot, so part of
+            this gap is how busy a file is.
+          </p>
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat
-          label="Flagged"
+          label="Warned"
           value={`${r.flagged} of ${r.scored}`}
           hint="changes Synapse would have warned on"
         />
         <Stat
-          label="Then needed a fix"
+          label="Then the file needed a fix"
           value={String(r.caught)}
-          hint="flagged, and a flagged file was fixed within 60 days"
+          hint="warned, and a warned file was fixed within 60 days"
         />
         <Stat
           label="False alarms"
           value={String(r.falseAlarms)}
-          hint="flagged, but no fix followed in those files"
+          hint="warned, but no fix followed in those files"
         />
         <Stat
           label="Missed"
           value={String(r.missed)}
-          hint="not flagged, but one of its files was fixed within 60 days"
+          hint="no warning, but one of its files was fixed within 60 days"
         />
       </div>
 
       <Examples
-        title="Warned, then fixed"
+        title="Warned, then the file needed a fix"
         items={r.caughtExamples}
         htmlUrl={htmlUrl}
         pathsLabel="warned on"
       />
       <Examples
-        title="Missed"
+        title="No warning, but the file needed a fix"
         items={r.missedExamples}
         htmlUrl={htmlUrl}
         pathsLabel="later fixed in"

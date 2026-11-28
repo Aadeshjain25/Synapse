@@ -49,7 +49,7 @@ import { relativeTime } from "@/lib/format";
 import { repositoriesApi } from "@/lib/repositories";
 import { cn } from "@/lib/utils";
 
-type Tab = "explore" | "cleanup" | "caught";
+type Tab = "explore" | "cleanup" | "warned";
 
 function ScanSummary({ overview }: { overview: ExploreOverview }) {
   const { scan, latest } = overview;
@@ -283,7 +283,7 @@ function ExploreView() {
 
   const rawTab = params.get("tab");
   const tab: Tab =
-    rawTab === "cleanup" || rawTab === "caught" ? rawTab : "explore";
+    rawTab === "cleanup" || rawTab === "warned" ? rawTab : "explore";
   const selected = params.get("file");
 
   const setParams = (next: Record<string, string | null>) => {
@@ -476,7 +476,7 @@ function ExploreView() {
             [
               ["explore", "Explore"],
               ["cleanup", "Cleanup"],
-              ["caught", "Would have caught"],
+              ["warned", "Would have warned"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -531,7 +531,7 @@ function ExploreView() {
               ) : undefined
             }
           />
-        ) : tab === "caught" ? (
+        ) : tab === "warned" ? (
           <div className="scroll-thin lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
             <BacktestReport
               workspaceId={workspaceId}

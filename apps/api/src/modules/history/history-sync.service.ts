@@ -44,8 +44,17 @@ export const HISTORY_LIMITS = {
   issueCommentPages: 1,
   commitPages: 1,
   issuesPerPull: 5,
-  /** Default-branch commits read for history search and co-change. */
-  maxCommits: 300,
+  /**
+   * Default-branch commits read for history search, co-change and the
+   * "would have warned" report: the last `commitDays` days, at most
+   * `maxCommits`. The report needs months, not a count: 300 commits is a
+   * few weeks in a busy repo. The first sync costs one GitHub call per
+   * commit; later syncs only read what is new.
+   */
+  maxCommits: 1500,
+  commitDays: 365,
+  /** Commits saved per database batch (progress survives a rate limit). */
+  commitBatch: 50,
   /** Commit detail requests in flight at once. */
   commitConcurrency: 5,
   /** Paths kept per commit (huge commits say little about any one file). */
@@ -203,34 +212,57 @@ export class HistorySyncService implements OnApplicationBootstrap {
     repo: RepoWithInstallation,
     installationId: string,
   ): Promise<number> {
-    const listed: GhCommit[] = [];
-    const pages = Math.ceil(historyLimits(repo).maxCommits / 100);
-    for (let page = 1; page <= pages; page++) {
+    const limits = historyLimits(repo);
+    const oldest = Date.now() - limits.commitDays * 24 * 3600 * 1000;
+    // Newest first. Stop at the first commit already read, at the window's
+    // edge, or at the cap; merges carry no change of their own.
+    const fresh: GhCommit[] = [];
+    let listed = 0;
+    outer: for (let page = 1; listed < limits.maxCommits; page++) {
       const batch = await this.get<GhCommit[]>(
         installationId,
         `${base(repo)}/commits?sha=${encodeURIComponent(repo.defaultBranch)}&per_page=100&page=${page}`,
       );
-      listed.push(...batch);
+      const known = new Set(
+        (
+          await this.prisma.commitRef.findMany({
+            where: {
+              repositoryId: repo.id,
+              sha: { in: batch.map((c) => c.sha) },
+              NOT: { paths: { isEmpty: true } },
+            },
+            select: { sha: true },
+          })
+        ).map((c) => c.sha),
+      );
+      for (const c of batch) {
+        const at = c.commit.author?.date;
+        if (known.has(c.sha) || (at && new Date(at).getTime() < oldest))
+          break outer;
+        if (++listed > limits.maxCommits) break outer;
+        if ((c.parents?.length ?? 1) <= 1) fresh.push(c);
+      }
       if (batch.length < 100) break;
     }
-    const known = new Set(
-      (
-        await this.prisma.commitRef.findMany({
-          where: {
-            repositoryId: repo.id,
-            sha: { in: listed.map((c) => c.sha) },
-            NOT: { paths: { isEmpty: true } },
-          },
-          select: { sha: true },
-        })
-      ).map((c) => c.sha),
-    );
-    // Newest first; merges carry no change of their own.
-    const fresh: GhCommit[] = [];
-    for (const c of listed) {
-      if (known.has(c.sha)) break;
-      if ((c.parents?.length ?? 1) <= 1) fresh.push(c);
-    }
+    // Oldest first, saved in batches: if GitHub rate-limits us halfway, the
+    // saved part is the oldest stretch, so the retry (which stops at the
+    // newest commit it knows) still reads every commit after it.
+    fresh.reverse();
+    for (let i = 0; i < fresh.length; i += limits.commitBatch)
+      await this.saveCommits(
+        repo,
+        installationId,
+        fresh.slice(i, i + limits.commitBatch),
+      );
+    return fresh.length;
+  }
+
+  /** Reads each commit's changed files and stores the commits in one batch. */
+  private async saveCommits(
+    repo: RepoWithInstallation,
+    installationId: string,
+    fresh: GhCommit[],
+  ): Promise<void> {
     const withPaths: { commit: GhCommit; paths: string[] }[] = [];
     for (let i = 0; i < fresh.length; i += HISTORY_LIMITS.commitConcurrency) {
       const details = await Promise.all(
@@ -269,7 +301,6 @@ export class HistorySyncService implements OnApplicationBootstrap {
         }),
       ),
     );
-    return fresh.length;
   }
 
   async syncPullRequest(repositoryId: string, number: number): Promise<number> {
