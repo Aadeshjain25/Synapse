@@ -592,6 +592,14 @@ class FileParser {
             n,
             kind,
           );
+          // `this.handle.bind(this)`, `this.handle.call(…)`: the method
+          // itself is used (passed on), not just a member of a field.
+          this.ref(
+            from,
+            { type: 'this', member: object.name.text },
+            object,
+            SymbolEdgeKind.REFERENCES,
+          );
           return;
         }
         if (ts.isIdentifier(object)) {
@@ -763,8 +771,9 @@ class FileParser {
     if (kind === CodeSymbolKind.FUNCTION || kind === CodeSymbolKind.METHOD) {
       const body = bodyOf(node);
       if (body) {
-        const print = fingerprint(body);
+        const print = fingerprint(body, symbol.name);
         symbol.fingerprint = print.hash;
+        symbol.exactHash = print.exactHash;
         symbol.tokenCount = print.tokenCount;
         symbol.shingles = print.shingles;
         for (const hit of findApiCalls(body, this.sf)) {

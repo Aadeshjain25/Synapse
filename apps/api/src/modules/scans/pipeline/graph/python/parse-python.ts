@@ -220,8 +220,12 @@ export function parsePython(path: string, content: string): FileAnalysis {
     const symbol = analysis.symbols[block.symbol];
     symbol.endLine = Math.max(symbol.endLine, block.lastLine);
     if (block.kind === 'def' && block.body?.length) {
-      const print = fingerprintTokens(normalise(block.body));
+      const print = fingerprintTokens(
+        normalise(block.body),
+        normalise(block.body, symbol.name),
+      );
       symbol.fingerprint = print.hash;
+      symbol.exactHash = print.exactHash;
       symbol.tokenCount = print.tokenCount;
       symbol.shingles = print.shingles;
     }
@@ -795,19 +799,34 @@ function split(tokens: PyToken[]): PyToken[][] {
  * A body as a stream of syntax: local names and literal values erased (so a
  * renamed copy still matches), attribute and callee names kept.
  */
-function normalise(lines: PyLine[]): string[] {
+/**
+ * The body as a token stream: names of locals and literal values erased.
+ * With `selfName`, the exact stream instead: literal values, attributes and
+ * callees kept; plain names numbered in order of appearance (so renamed
+ * variables still match) and the function's own name erased.
+ */
+function normalise(lines: PyLine[], selfName?: string): string[] {
+  const exact = selfName !== undefined;
+  const numbered = new Map<string, string>();
+  const keep = (v: string) => {
+    if (v === selfName) return 'self-name';
+    let n = numbered.get(v);
+    if (!n) numbered.set(v, (n = `v${numbered.size}`));
+    return n;
+  };
   const out: string[] = [];
   let base: number | null = null;
   for (const line of lines) {
     base ??= line.indent;
     out.push(`nl${Math.max(0, line.indent - base)}`);
     line.tokens.forEach((t, i) => {
-      if (t.type === 'string' || t.type === 'number') out.push('lit');
+      if (t.type === 'string' || t.type === 'number')
+        out.push(exact ? `lit:${t.value}` : 'lit');
       else if (t.type === 'op') out.push(t.value);
       else if (KEYWORDS.has(t.value)) out.push(t.value);
       else if (isOp(line.tokens[i - 1], '.')) out.push(`.${t.value}`);
       else if (isOp(line.tokens[i + 1], '(')) out.push(`call:${t.value}`);
-      else out.push('id');
+      else out.push(exact ? `id:${keep(t.value)}` : 'id');
     });
   }
   return out;
