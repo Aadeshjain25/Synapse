@@ -348,6 +348,44 @@ describe('History sync (e2e)', () => {
     await prisma.pullRequest.deleteMany({ where: { repositoryId, number: 9 } });
   });
 
+  it('one sync per repository: a live one is left alone, a dead one is taken over', async () => {
+    const sync = app.get(HistorySyncService);
+    const beatAt = async () =>
+      (
+        await prisma.repository.findUniqueOrThrow({
+          where: { id: repositoryId },
+        })
+      ).historySyncBeatAt;
+    const setBeat = (minutesAgo: number) =>
+      prisma.repository.update({
+        where: { id: repositoryId },
+        data: { historySyncBeatAt: new Date(Date.now() - minutesAgo * 60_000) },
+      });
+
+    // Another process is syncing (fresh heartbeat): this one skips.
+    await setBeat(0);
+    calls.length = 0;
+    await expect(sync.syncRepository(repositoryId)).resolves.toBeNull();
+    expect(calls).toHaveLength(0);
+    expect(await sync.recoverInterrupted(repositoryId)).toBe(0);
+
+    // Its server died 10 minutes ago (a deploy): the sync runs here, and
+    // unlocks when done.
+    await setBeat(10);
+    await expect(sync.syncRepository(repositoryId)).resolves.not.toBeNull();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(await beatAt()).toBeNull();
+
+    // Recovery finds the dropped sync and starts it again by itself.
+    await setBeat(10);
+    calls.length = 0;
+    expect(await sync.recoverInterrupted(repositoryId)).toBe(1);
+    for (let i = 0; i < 50 && (await beatAt()) !== null; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    expect(await beatAt()).toBeNull();
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
   it('GET history returns status and counts to members', async () => {
     const res = await request(app.getHttpServer())
       .get(

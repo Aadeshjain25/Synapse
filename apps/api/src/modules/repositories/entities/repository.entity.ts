@@ -51,6 +51,14 @@ export class RepositoryEntity implements Repository {
   @ApiPropertyOptional({ nullable: true, type: String })
   historySyncError!: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Date,
+    description:
+      'Heartbeat of the history sync running now; null when none runs.',
+  })
+  historySyncBeatAt!: Date | null;
+
   @ApiProperty({ description: 'PR bot comments on pull requests' })
   prBotEnabled!: boolean;
 

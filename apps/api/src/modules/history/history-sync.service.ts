@@ -3,11 +3,13 @@ import {
   Injectable,
   Logger,
   OnApplicationBootstrap,
+  OnModuleDestroy,
 } from '@nestjs/common';
 import {
   DecisionStatus,
   GithubInstallation,
   InstallationStatus,
+  Prisma,
   PullRequestState,
   Repository,
 } from '@prisma/client';
@@ -39,6 +41,12 @@ import type {
 export const HISTORY_LIMITS = {
   /** Pull requests read per sync (newest updated first). */
   maxPulls: 300,
+  /** Only merged pull requests (closed and open ones are skipped, not counted). */
+  mergedOnly: false,
+  /** Pages of the pull request list read at most (100 per page). */
+  pullPages: 10,
+  /** Pull requests read at once. */
+  pullConcurrency: 4,
   filePages: 3,
   reviewCommentPages: 2,
   issueCommentPages: 1,
@@ -63,9 +71,32 @@ export const HISTORY_LIMITS = {
 
 /**
  * Public repo pages (no signup) share one GitHub token across every visitor:
- * read less history per repository so the token's hourly budget lasts.
+ * read less history per repository so the token's hourly budget lasts, and
+ * so big repositories (hoppscotch) finish in a minute or two. The last 100
+ * merged pull requests carry the "why"; open, closed and bot churn don't.
  */
-export const PUBLIC_HISTORY = { maxPulls: 60, maxCommits: 100 };
+export const PUBLIC_HISTORY = {
+  maxPulls: 100,
+  mergedOnly: true,
+  pullPages: 3,
+  maxCommits: 100,
+};
+
+/** A running sync refreshes its lock (historySyncBeatAt) this often. */
+export const HISTORY_BEAT_MS = 30_000;
+/** A lock not refreshed for this long belongs to a process that died. */
+export const HISTORY_STALE_MS = 3 * 60_000;
+/** While a sync runs somewhere, look for dropped ones again this often. */
+const HISTORY_RECHECK_MS = 2 * 60_000;
+
+/** This process lost the sync's lock to another one: stop quietly. */
+class LostLock extends Error {}
+
+interface Lock {
+  at: Date;
+  lost: boolean;
+  pending: Promise<unknown>;
+}
 const historyLimits = (repo: {
   installation: { installationId: string } | null;
 }) =>
@@ -90,8 +121,11 @@ export interface SyncResult {
  * last successful sync are read again.
  */
 @Injectable()
-export class HistorySyncService implements OnApplicationBootstrap {
+export class HistorySyncService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   private readonly logger = new Logger(HistorySyncService.name);
+  private recheck?: NodeJS.Timeout;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -113,6 +147,57 @@ export class HistorySyncService implements OnApplicationBootstrap {
         this.syncPullRequest(repositoryId, number).then(() => undefined),
       { retryLimit: 2, expireInSeconds: 5 * 60 },
     );
+    await this.recoverInterrupted();
+    await this.recheckWhileRunning();
+  }
+
+  onModuleDestroy(): void {
+    if (this.recheck) clearTimeout(this.recheck);
+  }
+
+  /**
+   * History syncs whose process died mid-run (a deploy): their lock went
+   * stale. The queue would only retry the job once it expires (30 min), so
+   * the sync is started again here, in this process. Returns how many.
+   */
+  async recoverInterrupted(repositoryId?: string): Promise<number> {
+    const dropped = await this.prisma.repository.findMany({
+      where: {
+        ...(repositoryId ? { id: repositoryId } : {}),
+        historySyncBeatAt: { lt: new Date(Date.now() - HISTORY_STALE_MS) },
+      },
+      select: { id: true, fullName: true },
+    });
+    for (const repo of dropped) {
+      this.logger.log(`history ${repo.fullName}: interrupted, starting again`);
+      void this.syncRepository(repo.id).catch((err: unknown) =>
+        this.logger.warn(
+          `history ${repo.fullName}: recovery failed: ${String(err)}`,
+        ),
+      );
+    }
+    return dropped.length;
+  }
+
+  /**
+   * While a sync runs (here or in another process), check for dropped ones
+   * again in HISTORY_RECHECK_MS; stops when none run, so an idle server
+   * leaves the database alone.
+   */
+  async recheckWhileRunning(): Promise<void> {
+    const running = await this.prisma.repository.count({
+      where: { historySyncBeatAt: { not: null } },
+    });
+    if (!running || this.recheck) return;
+    this.recheck = setTimeout(() => {
+      this.recheck = undefined;
+      this.recoverInterrupted()
+        .then(() => this.recheckWhileRunning())
+        .catch((err: unknown) =>
+          this.logger.warn(`History recheck failed: ${String(err)}`),
+        );
+    }, HISTORY_RECHECK_MS);
+    this.recheck.unref();
   }
 
   enqueue(repositoryId: string, full = false): Promise<string | null> {
@@ -156,6 +241,17 @@ export class HistorySyncService implements OnApplicationBootstrap {
   ): Promise<SyncResult | null> {
     const repo = await this.loadRepository(repositoryId);
     if (!repo) return null;
+    // One sync per repository at a time, across processes (see claim).
+    const lock = await this.claim(repo.id);
+    if (!lock) {
+      this.logger.log(`history ${repo.fullName}: already syncing elsewhere`);
+      return null;
+    }
+    const beat = setInterval(
+      () => this.refresh(repo.id, lock),
+      HISTORY_BEAT_MS,
+    );
+    beat.unref();
     const installationId = repo.installation?.installationId as string;
     const startedAt = new Date();
     const since =
@@ -164,26 +260,48 @@ export class HistorySyncService implements OnApplicationBootstrap {
         : null;
     const result: SyncResult = { pulls: 0, decisions: 0 };
     const limits = historyLimits(repo);
+    const owned = () => {
+      if (lock.lost) throw new LostLock();
+    };
 
     try {
-      outer: for (let page = 1; result.pulls < limits.maxPulls; page++) {
+      const listing = limits.mergedOnly ? 'closed' : 'all';
+      outer: for (
+        let page = 1;
+        page <= limits.pullPages && result.pulls < limits.maxPulls;
+        page++
+      ) {
         const pulls = await this.get<GhPull[]>(
           installationId,
-          `${base(repo)}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`,
+          `${base(repo)}/pulls?state=${listing}&sort=updated&direction=desc&per_page=100&page=${page}`,
         );
+        // This page's pull requests to read, in order, up to the cap.
+        const take: GhPull[] = [];
+        let older = false;
         for (const pull of pulls) {
-          if (since !== null && new Date(pull.updated_at).getTime() < since)
-            break outer;
-          result.decisions += await this.processPull(
-            repo,
-            installationId,
-            pull,
-          );
-          if (++result.pulls >= limits.maxPulls) break outer;
+          if (since !== null && new Date(pull.updated_at).getTime() < since) {
+            older = true;
+            break;
+          }
+          if (limits.mergedOnly && !pull.merged_at) continue;
+          take.push(pull);
+          if (result.pulls + take.length >= limits.maxPulls) break;
         }
-        if (pulls.length < 100) break;
+        for (let i = 0; i < take.length; i += limits.pullConcurrency) {
+          owned();
+          const counts = await Promise.all(
+            take
+              .slice(i, i + limits.pullConcurrency)
+              .map((pull) => this.processPullOnce(repo, installationId, pull)),
+          );
+          for (const n of counts) result.decisions += n;
+          result.pulls += counts.length;
+        }
+        if (older || pulls.length < 100) break outer;
       }
+      owned();
       const commits = await this.syncCommits(repo, installationId);
+      owned();
       await this.prisma.repository.update({
         where: { id: repo.id },
         data: { historySyncedAt: startedAt, historySyncError: null },
@@ -194,11 +312,97 @@ export class HistorySyncService implements OnApplicationBootstrap {
       if (!repo.historySyncedAt) await this.firstReview(repo);
       return result;
     } catch (error) {
+      if (error instanceof LostLock) {
+        // Another process took the sync over; its result stands.
+        this.logger.warn(`history ${repo.fullName}: taken over, stopping`);
+        return null;
+      }
       await this.prisma.repository.update({
         where: { id: repo.id },
         data: { historySyncError: describeError(error) },
       });
       throw error; // let the queue retry (rate limits, GitHub hiccups)
+    } finally {
+      clearInterval(beat);
+      await this.release(repo.id, lock);
+    }
+  }
+
+  /**
+   * Takes the repository's sync lock: free, or stale (its process stopped
+   * beating). Null when a live sync holds it.
+   */
+  private async claim(repositoryId: string): Promise<Lock | null> {
+    const at = new Date();
+    const { count } = await this.prisma.repository.updateMany({
+      where: {
+        id: repositoryId,
+        OR: [
+          { historySyncBeatAt: null },
+          {
+            historySyncBeatAt: {
+              lt: new Date(at.getTime() - HISTORY_STALE_MS),
+            },
+          },
+        ],
+      },
+      data: { historySyncBeatAt: at },
+    });
+    return count ? { at, lost: false, pending: Promise.resolve() } : null;
+  }
+
+  /** Heartbeat: moves the lock forward, or notices it was taken over. */
+  private refresh(repositoryId: string, lock: Lock): void {
+    const next = new Date();
+    lock.pending = this.prisma.repository
+      .updateMany({
+        where: { id: repositoryId, historySyncBeatAt: lock.at },
+        data: { historySyncBeatAt: next },
+      })
+      .then(({ count }) => {
+        if (count) lock.at = next;
+        else lock.lost = true;
+      })
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `history ${repositoryId}: heartbeat failed: ${String(err)}`,
+        ),
+      );
+  }
+
+  private async release(repositoryId: string, lock: Lock): Promise<void> {
+    await lock.pending;
+    if (lock.lost) return;
+    await this.prisma.repository
+      .updateMany({
+        where: { id: repositoryId, historySyncBeatAt: lock.at },
+        data: { historySyncBeatAt: null },
+      })
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `history ${repositoryId}: unlock failed: ${String(err)}`,
+        ),
+      );
+  }
+
+  /**
+   * processPull, read in parallel with others: two pull requests linking the
+   * same issue can race on its row, so a unique-key clash is retried once.
+   */
+  private async processPullOnce(
+    repo: RepoWithInstallation,
+    installationId: string,
+    pull: GhPull,
+  ): Promise<number> {
+    try {
+      return await this.processPull(repo, installationId, pull);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        return this.processPull(repo, installationId, pull);
+      throw error;
     }
   }
 
