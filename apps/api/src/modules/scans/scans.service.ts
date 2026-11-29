@@ -13,6 +13,22 @@ import type { ScanDto } from './dto/scan.dto';
 
 const PENDING: ScanStatus[] = [ScanStatus.QUEUED, ScanStatus.RUNNING];
 
+/** A running scan touches its row this often (`updatedAt`), as a heartbeat. */
+export const HEARTBEAT_MS = 30_000;
+/**
+ * A RUNNING scan whose heartbeat is older than this lost its process (a
+ * deploy or crash). Several missed beats, so a busy event loop isn't
+ * mistaken for a dead one.
+ */
+export const INTERRUPTED_AFTER_MS = 3 * 60_000;
+
+/** Set on a scan that was re-queued once after an interruption, so it can't loop. */
+export const wasRequeued = (stats: Prisma.JsonValue | null): boolean =>
+  typeof stats === 'object' &&
+  stats !== null &&
+  !Array.isArray(stats) &&
+  stats.requeued === true;
+
 /**
  * Creating and reading scans. Every public method that takes a workspaceId
  * filters by it, so another workspace's repository behaves like a 404.
@@ -41,6 +57,8 @@ export class ScansService {
       throw new NotFoundException('Repository not found or not active.');
     }
 
+    // A scan cut off by a restart must not block new ones forever.
+    await this.recoverInterrupted(repositoryId);
     const pending = await this.prisma.scan.findFirst({
       where: { repositoryId, status: { in: PENDING } },
       orderBy: { createdAt: 'desc' },
@@ -61,6 +79,61 @@ export class ScansService {
     });
     await this.enqueue(scan.id);
     return scan;
+  }
+
+  /**
+   * Scans whose process died mid-run (no heartbeat for INTERRUPTED_AFTER_MS):
+   * re-queued and handed to the worker once; a second interruption marks
+   * them FAILED, so a repository that crashes the server can't loop. Then
+   * the next visit (or push) starts a fresh scan. All repositories when no
+   * id is given.
+   */
+  async recoverInterrupted(
+    repositoryId?: string,
+  ): Promise<{ requeued: number; failed: number }> {
+    const cut = await this.prisma.scan.findMany({
+      where: {
+        ...(repositoryId ? { repositoryId } : {}),
+        status: ScanStatus.RUNNING,
+        updatedAt: { lt: new Date(Date.now() - INTERRUPTED_AFTER_MS) },
+      },
+      select: { id: true, stats: true },
+    });
+    if (!cut.length) return { requeued: 0, failed: 0 };
+    const again = cut.filter((s) => !wasRequeued(s.stats)).map((s) => s.id);
+    const twice = cut.filter((s) => wasRequeued(s.stats)).map((s) => s.id);
+    const stale = { lt: new Date(Date.now() - INTERRUPTED_AFTER_MS) };
+    if (again.length) {
+      await this.prisma.scan.updateMany({
+        where: {
+          id: { in: again },
+          status: ScanStatus.RUNNING,
+          updatedAt: stale,
+        },
+        data: {
+          status: ScanStatus.QUEUED,
+          startedAt: null,
+          stats: { requeued: true },
+        },
+      });
+      for (const id of again) await this.enqueue(id);
+    }
+    if (twice.length) {
+      await this.prisma.scan.updateMany({
+        where: {
+          id: { in: twice },
+          status: ScanStatus.RUNNING,
+          updatedAt: stale,
+        },
+        data: {
+          status: ScanStatus.FAILED,
+          finishedAt: new Date(),
+          error:
+            'The scan was interrupted twice by a server restart. Run it again.',
+        },
+      });
+    }
+    return { requeued: again.length, failed: twice.length };
   }
 
   /** Hand an existing QUEUED scan to the worker (idempotent per scan). */

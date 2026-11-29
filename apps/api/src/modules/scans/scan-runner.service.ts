@@ -18,26 +18,21 @@ import {
   type ScanContext,
   type ScanStep,
 } from './pipeline/scan-context';
-import { ScansService } from './scans.service';
+import { HEARTBEAT_MS, ScansService, wasRequeued } from './scans.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 /**
- * At startup, a RUNNING scan older than this belonged to the process that just
- * stopped. The margin covers a deploy, when old and new instances overlap.
+ * While another process still runs a scan (a deploy: old and new instances
+ * overlap), check again this often, so a scan the old instance drops is
+ * picked up in minutes instead of at the next 30-minute sweep.
  */
-const INTERRUPTED_AFTER_MS = 2 * 60_000;
+const RECHECK_MS = 2 * 60_000;
 /** A scan still RUNNING after this is stopped (the job itself expires at 20 min). */
 const TOO_LONG_MS = 21 * 60_000;
 // Every 30 min, not 5: Neon only scales to zero after ~5 idle minutes, so a
 // 5-minute sweep kept the database awake around the clock.
 const SWEEP_EVERY_MS = 30 * 60_000;
 
-/** Set on a scan that was re-queued once after a restart, so it can't loop. */
-const wasRequeued = (stats: Prisma.JsonValue | null): boolean =>
-  typeof stats === 'object' &&
-  stats !== null &&
-  !Array.isArray(stats) &&
-  stats.requeued === true;
 /** Successful scans whose graph is kept; older ones keep only their row + stats. */
 export const KEEP_GRAPHS = 3;
 
@@ -51,6 +46,7 @@ export class ScanRunnerService
   implements OnApplicationBootstrap, OnModuleDestroy
 {
   private sweeper?: NodeJS.Timeout;
+  private recheck?: NodeJS.Timeout;
 
   private readonly logger = new Logger(ScanRunnerService.name);
 
@@ -80,23 +76,43 @@ export class ScanRunnerService
 
   onModuleDestroy(): void {
     if (this.sweeper) clearInterval(this.sweeper);
+    if (this.recheck) clearTimeout(this.recheck);
   }
 
   /** Runs one scan. Safe to call twice: only a QUEUED scan can be claimed. */
   async run(scanId: string): Promise<void> {
+    // startedAt doubles as this run's ownership token: if the scan is
+    // re-queued and claimed by another process, this run's writes stop.
+    const claimedAt = new Date();
     const claimed = await this.prisma.scan.updateMany({
       where: { id: scanId, status: ScanStatus.QUEUED },
-      data: { status: ScanStatus.RUNNING, startedAt: new Date(), error: null },
+      data: { status: ScanStatus.RUNNING, startedAt: claimedAt, error: null },
     });
     if (claimed.count === 0) return;
+    const mine = {
+      id: scanId,
+      status: ScanStatus.RUNNING,
+      startedAt: claimedAt,
+    };
 
     const scan = await this.prisma.scan.findUniqueOrThrow({
       where: { id: scanId },
       include: { repository: { include: { installation: true } } },
     });
+    // Re-run after an interruption: clear what the dead run half-wrote.
+    if (wasRequeued(scan.stats)) await this.purgeGraph([scanId]);
     const { repository, ...scanRow } = scan;
     const context: ScanContext = { scan: scanRow, repository, stats: {} };
     const started = Date.now();
+    // Heartbeat: proves this process is alive (see recoverInterrupted).
+    const beat = setInterval(() => {
+      this.prisma.scan
+        .updateMany({ where: mine, data: { updatedAt: new Date() } })
+        .catch((err: unknown) =>
+          this.logger.warn(`scan ${scanId}: heartbeat failed: ${String(err)}`),
+        );
+    }, HEARTBEAT_MS);
+    beat.unref();
 
     try {
       for (const step of this.steps) {
@@ -107,9 +123,9 @@ export class ScanRunnerService
         );
       }
       const finishedAt = new Date();
-      await this.prisma.$transaction([
-        this.prisma.scan.update({
-          where: { id: scanId },
+      const [done] = await this.prisma.$transaction([
+        this.prisma.scan.updateMany({
+          where: mine,
           data: {
             status: ScanStatus.SUCCEEDED,
             finishedAt,
@@ -125,6 +141,12 @@ export class ScanRunnerService
           data: { lastScannedAt: finishedAt },
         }),
       ]);
+      if (done.count === 0) {
+        // Another process took this scan over (or it was stopped): its
+        // result stands, not this one.
+        this.logger.warn(`scan ${scanId}: no longer ours, result dropped`);
+        return;
+      }
       this.logger.log(`scan ${scanId} succeeded in ${Date.now() - started} ms`);
       // First successful scan of this repository: tell whoever asked for it.
       if (!repository.lastScannedAt) {
@@ -153,8 +175,8 @@ export class ScanRunnerService
         `scan ${scanId} failed: ${(error as Error).stack ?? String(error)}`,
       );
       if (!(error instanceof ScanError)) Sentry.captureException(error);
-      await this.prisma.scan.update({
-        where: { id: scanId },
+      const failed = await this.prisma.scan.updateMany({
+        where: mine,
         data: {
           status: ScanStatus.FAILED,
           finishedAt: new Date(),
@@ -162,6 +184,8 @@ export class ScanRunnerService
           commitSha: context.commitSha ?? scan.commitSha,
         },
       });
+      // Taken over by another process: the graph rows are its now.
+      if (failed.count === 0) return;
       // A repository that never scanned: explain why, by email.
       if (!repository.lastScannedAt) {
         void this.notify?.scanFinished(
@@ -174,6 +198,8 @@ export class ScanRunnerService
       await this.purgeGraph([scanId]).catch((purgeError: unknown) =>
         this.logger.warn(`scan ${scanId}: purge failed: ${String(purgeError)}`),
       );
+    } finally {
+      clearInterval(beat);
     }
   }
 
@@ -237,40 +263,14 @@ export class ScanRunnerService
   }
 
   /**
-   * After a restart: scans cut off mid-run are queued again once (a second
-   * interruption marks them FAILED, so a repo that crashes the server can't
-   * loop), and QUEUED scans are handed to the worker.
+   * After a restart: scans whose process died mid-run are queued again once
+   * (see ScansService.recoverInterrupted), and QUEUED scans are handed to
+   * the worker. Scans another process is still running (a deploy overlap)
+   * are checked again every RECHECK_MS until they end, so one the old
+   * instance drops on shutdown is picked up within minutes.
    */
   async recover(): Promise<void> {
-    const cut = await this.prisma.scan.findMany({
-      where: {
-        status: ScanStatus.RUNNING,
-        startedAt: { lt: new Date(Date.now() - INTERRUPTED_AFTER_MS) },
-      },
-      select: { id: true, stats: true },
-    });
-    const again = cut.filter((s) => !wasRequeued(s.stats)).map((s) => s.id);
-    const twice = cut.filter((s) => wasRequeued(s.stats)).map((s) => s.id);
-    if (again.length) {
-      await this.prisma.scan.updateMany({
-        where: { id: { in: again }, status: ScanStatus.RUNNING },
-        data: {
-          status: ScanStatus.QUEUED,
-          startedAt: null,
-          stats: { requeued: true },
-        },
-      });
-    }
-    if (twice.length) {
-      await this.prisma.scan.updateMany({
-        where: { id: { in: twice }, status: ScanStatus.RUNNING },
-        data: {
-          status: ScanStatus.FAILED,
-          finishedAt: new Date(),
-          error: 'Interrupted twice by a server restart. Run the scan again.',
-        },
-      });
-    }
+    const { requeued, failed } = await this.scans.recoverInterrupted();
     const queued = await this.prisma.scan.findMany({
       where: { status: ScanStatus.QUEUED },
       select: { id: true },
@@ -278,11 +278,40 @@ export class ScanRunnerService
       take: 100,
     });
     for (const { id } of queued) await this.scans.enqueue(id);
-    if (cut.length || queued.length) {
+    if (requeued || failed || queued.length) {
       this.logger.log(
-        `Recovered scans: ${again.length} re-queued after a restart, ${twice.length} failed, ${queued.length} queued`,
+        `Recovered scans: ${requeued} re-queued after a restart, ${failed} failed, ${queued.length} queued`,
       );
     }
+    await this.recheckWhileRunning();
+  }
+
+  /**
+   * While scans are RUNNING (here or in another process), look for dropped
+   * ones again in RECHECK_MS. Stops when none run, so an idle server leaves
+   * the database alone.
+   */
+  async recheckWhileRunning(): Promise<void> {
+    const running = await this.prisma.scan.count({
+      where: { status: ScanStatus.RUNNING },
+    });
+    if (!running || this.recheck) return;
+    this.recheck = setTimeout(() => {
+      this.recheck = undefined;
+      this.scans
+        .recoverInterrupted()
+        .then(({ requeued, failed }) => {
+          if (requeued || failed)
+            this.logger.log(
+              `Recovered scans: ${requeued} re-queued after an interruption, ${failed} failed`,
+            );
+          return this.recheckWhileRunning();
+        })
+        .catch((err: unknown) =>
+          this.logger.warn(`Scan recheck failed: ${String(err)}`),
+        );
+    }, RECHECK_MS);
+    this.recheck.unref();
   }
 
   /** Stops scans that have been RUNNING far longer than any scan should. */

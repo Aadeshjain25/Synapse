@@ -78,12 +78,13 @@ function writeState(full: string, state: PublicRepoState): void {
 /* Scanning                                                                  */
 /* ------------------------------------------------------------------------ */
 
+// The scan maps the code only; PR history is read after, while the page is
+// already usable (see HistoryNote).
 const STEPS = [
   "Downloading the repository",
   "Reading every file",
   "Building the code graph",
   "Finding dead code and duplicates",
-  "Reading pull request history",
 ];
 
 function Scanning({ state }: { state: PublicRepoState | undefined }) {
@@ -106,7 +107,8 @@ function Scanning({ state }: { state: PublicRepoState | undefined }) {
         </p>
         <p className="text-sm text-muted-foreground">
           First time anyone opened this repository. Most take under a minute;
-          after that it opens instantly for everyone.
+          after that it opens instantly for everyone. Pull request history loads
+          afterwards, once the code is ready.
         </p>
       </div>
       <ol className="flex flex-col gap-2.5">
@@ -560,15 +562,23 @@ export function PublicRepoView({
     refetchOnMount: false,
     placeholderData: remembered ?? undefined,
   });
+  // Poll while the code is mapped (every 3s), then, less often, until the
+  // PR history is read too.
   const status = useQuery({
     queryKey: publicKeys.status(full),
     queryFn: () => publicApi.status(owner, name),
     enabled:
-      !!open.data && !open.isPlaceholderData && open.data.status !== "ready",
+      !!open.data &&
+      !open.isPlaceholderData &&
+      (open.data.status !== "ready" || open.data.historyReady === false),
     gcTime: 60 * 60_000,
     refetchInterval: (q) => {
-      const s = q.state.data?.status;
-      return s === "ready" || s === "failed" ? false : 3000;
+      const s = q.state.data;
+      if (!s) return 3000;
+      if (s.status === "failed") return false;
+      if (s.status === "ready")
+        return s.historyReady === false ? 15_000 : false;
+      return 3000;
     },
   });
   const state =
@@ -665,9 +675,31 @@ export function PublicRepoView({
             <p className="text-sm">
               {state.error ?? "Synapse couldn't map this repository."}
             </p>
+            {/* Opening again starts a fresh scan of a failed repository. */}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={open.isFetching}
+              onClick={() => {
+                void status.refetch();
+                void open.refetch();
+              }}
+            >
+              {open.isFetching && (
+                <Loader2 aria-hidden className="animate-spin" />
+              )}
+              Try again
+            </Button>
           </div>
         ) : (
           <>
+            {state.historyReady === false && (
+              <p className="-mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 aria-hidden className="size-3.5 animate-spin" />
+                The code is ready. Pull request history is still loading, so
+                answers about why code exists get richer in a minute or two.
+              </p>
+            )}
             <div
               className="flex animate-[fade-up_.5s_cubic-bezier(.2,.7,.2,1)_both] gap-1 border-b"
               role="tablist"

@@ -25,7 +25,7 @@ import {
 } from '../github/github-api.service';
 import { ExploreService } from '../explore/explore.service';
 import { McpToolsService, ToolInputError } from '../mcp/mcp-tools.service';
-import { ScansService } from '../scans/scans.service';
+import { INTERRUPTED_AFTER_MS, ScansService } from '../scans/scans.service';
 import {
   engineConfidence,
   isOverviewQuestion,
@@ -123,6 +123,11 @@ export interface PublicRepoState {
   error: string | null;
   scannedAt: string | null;
   commitSha: string | null;
+  /**
+   * PR history (the "why") is read after the code: false while it still
+   * loads. Code answers, Cleanup and Files work before it's done.
+   */
+  historyReady: boolean;
 }
 
 export interface AskAnswer {
@@ -727,7 +732,16 @@ export class PublicReposService {
   }
 
   private async state(repo: Repository): Promise<PublicRepoState> {
-    const latest = await this.latestScan(repo.id);
+    let latest = await this.latestScan(repo.id);
+    // The page polls this: a scan whose server died (a deploy) is picked up
+    // again here instead of showing "Mapping the code…" forever.
+    if (
+      latest?.status === ScanStatus.RUNNING &&
+      Date.now() - latest.updatedAt.getTime() > INTERRUPTED_AFTER_MS
+    ) {
+      await this.scans.recoverInterrupted(repo.id);
+      latest = await this.latestScan(repo.id);
+    }
     const ready = await this.prisma.scan.findFirst({
       where: { repositoryId: repo.id, status: ScanStatus.SUCCEEDED },
       orderBy: { finishedAt: 'desc' },
@@ -749,6 +763,8 @@ export class PublicReposService {
       error: status === 'failed' ? (latest?.error ?? 'The scan failed.') : null,
       scannedAt: ready?.finishedAt?.toISOString() ?? null,
       commitSha: ready?.commitSha ?? null,
+      // A sync that failed for good isn't "still loading" either.
+      historyReady: !!repo.historySyncedAt || !!repo.historySyncError,
     };
   }
 
