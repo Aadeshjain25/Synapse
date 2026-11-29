@@ -27,6 +27,10 @@ import { ExploreService } from '../explore/explore.service';
 import { McpToolsService, ToolInputError } from '../mcp/mcp-tools.service';
 import { INTERRUPTED_AFTER_MS, ScansService } from '../scans/scans.service';
 import {
+  HISTORY_STALE_MS,
+  HistorySyncService,
+} from '../history/history-sync.service';
+import {
   engineConfidence,
   isOverviewQuestion,
   normalizeQuestion,
@@ -176,6 +180,7 @@ export class PublicReposService {
     private readonly explore: ExploreService,
     private readonly checker: AnswerCheckService,
     private readonly plans: PlansService,
+    private readonly history: HistorySyncService,
   ) {}
 
   /**
@@ -742,6 +747,13 @@ export class PublicReposService {
       await this.scans.recoverInterrupted(repo.id);
       latest = await this.latestScan(repo.id);
     }
+    // Same for the PR history read after it: a dropped sync starts again.
+    if (
+      !repo.historySyncedAt &&
+      repo.historySyncBeatAt &&
+      Date.now() - repo.historySyncBeatAt.getTime() > HISTORY_STALE_MS
+    )
+      await this.history.recoverInterrupted(repo.id);
     const ready = await this.prisma.scan.findFirst({
       where: { repositoryId: repo.id, status: ScanStatus.SUCCEEDED },
       orderBy: { finishedAt: 'desc' },

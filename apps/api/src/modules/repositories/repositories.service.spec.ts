@@ -35,6 +35,7 @@ const makeRepository = (overrides: Partial<Repository> = {}): Repository => ({
   lastScannedAt: null,
   historySyncedAt: null,
   historySyncError: null,
+  historySyncBeatAt: null,
   prBotEnabled: true,
   createdAt: new Date('2026-10-10T00:00:00Z'),
   updatedAt: new Date('2026-10-10T00:00:00Z'),

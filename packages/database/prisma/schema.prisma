@@ -415,6 +415,8 @@ model Repository {
   historySyncedAt  DateTime?            @map("history_synced_at")
   /// Last history sync failure, shown to users; NULL after a successful sync.
   historySyncError String?              @map("history_sync_error")
+  /// Heartbeat of the history sync running now (a lock); NULL when none runs.
+  historySyncBeatAt DateTime?           @map("history_sync_beat_at")
   /// Post Synapse's context comment on pull requests (Phase 3).
   prBotEnabled     Boolean              @default(true) @map("pr_bot_enabled")
   createdAt        DateTime             @default(now()) @map("created_at")
