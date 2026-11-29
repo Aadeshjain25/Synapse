@@ -131,7 +131,6 @@ export const PLANS: PlanCard[] = [
       "More than 50 developers",
       "Everything in Team",
       "Pay by invoice",
-      "Self-hosting: ask us",
       "Priority support",
     ],
   },
