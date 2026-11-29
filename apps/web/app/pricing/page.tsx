@@ -90,22 +90,33 @@ function Tier({ plan }: { plan: PlanCard }) {
         </div>
         <p className="text-sm text-muted-foreground">{plan.blurb}</p>
       </div>
-      <div className="flex items-baseline gap-2">
-        <span className="font-display text-4xl font-semibold tracking-tight">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+          <span className="font-display text-4xl font-semibold tracking-tight">
+            {plan.priceInr === null
+              ? "Custom"
+              : plan.priceInr === 0
+                ? "₹0"
+                : formatInr(plan.priceInr)}
+          </span>
+          {plan.priceInr !== null && (
+            <span className="text-sm text-muted-foreground">
+              {plan.priceInr === 0
+                ? "forever"
+                : plan.perSeat
+                  ? "/ developer"
+                  : "/ month"}
+            </span>
+          )}
+        </div>
+        <span className="text-xs text-muted-foreground">
           {plan.priceInr === null
-            ? "Custom"
+            ? "For more than 50 developers"
             : plan.priceInr === 0
-              ? "₹0"
-              : formatInr(plan.priceInr)}
-        </span>
-        <span className="text-sm text-muted-foreground">
-          {plan.priceInr === null
-            ? ""
-            : plan.priceInr === 0
-              ? "forever"
+              ? "No card needed"
               : plan.perSeat
-                ? `/ developer / month · ${plan.usd}`
-                : `/ month · ${plan.usd}`}
+                ? `per month · ${plan.usd}`
+                : plan.usd.replace(/^about/, "About")}
         </span>
       </div>
       <ul className="flex flex-1 flex-col gap-2.5 text-sm">
