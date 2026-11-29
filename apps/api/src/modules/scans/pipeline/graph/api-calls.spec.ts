@@ -34,6 +34,27 @@ describe('findApiCalls', () => {
     ).toEqual(['loop:prisma.user.findUnique']);
   });
 
+  it('does not flag paging: a query on the page counter, or on what that page loaded', () => {
+    expect(
+      hits(`async function f(repo) {
+        for (let page = 1; page < 10; page++) {
+          const batch = await this.github.list(repo, page);
+          const known = await this.prisma.commitRef.findMany({
+            where: { sha: { in: batch.map((c) => c.sha) } },
+          });
+        }
+        let cursor = 0;
+        while (cursor < 500) {
+          await this.prisma.row.findMany({ skip: cursor, take: 100 });
+          cursor += 100;
+        }
+        let n = 0;
+        do { await this.prisma.row.findMany({ skip: n * 100 }); } while (++n < 5);
+        for (const id of ids) { await this.prisma.user.findUnique({ where: { id } }); }
+      }`),
+    ).toEqual(['loop:prisma.user.findUnique']);
+  });
+
   it('flags the same call repeated with the same arguments', () => {
     expect(
       hits(`async function f() {
