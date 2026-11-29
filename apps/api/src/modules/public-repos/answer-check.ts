@@ -242,3 +242,265 @@ export function buildFlowPrompt(question: string, flow: string): string {
     flow,
   ].join('\n');
 }
+
+// ─── showing the function the answer names ──────────────────────────────
+
+/** A function or method definition from the code graph. */
+export interface Definition {
+  name: string;
+  qualifiedName: string;
+  path: string;
+  startLine: number;
+  endLine: number;
+}
+
+/** Longest definition shown whole; longer ones are trimmed or focused. */
+const DEFINITION_LINES = 30;
+/** Most lines a bug-report focus keeps inside a long function. */
+const FOCUS_LINES = 16;
+
+const NOT_NAMES = new Set([
+  'if',
+  'for',
+  'while',
+  'switch',
+  'return',
+  'function',
+  'catch',
+  'typeof',
+  'await',
+  'async',
+  'new',
+  'this',
+  'super',
+  'import',
+  'require',
+  'console',
+  'JavaScript',
+  'TypeScript',
+  'GitHub',
+]);
+
+/**
+ * Functions an answer names: `name()` or `Class.method` in backticks, a
+ * call like `name(`, or a camelCase / snake_case word. In order, once each.
+ */
+export function namedFunctions(text: string): string[] {
+  const found: string[] = [];
+  const add = (raw: string | undefined) => {
+    const name = raw?.replace(/\(\)?$/, '');
+    if (!name || name.length < 4 || NOT_NAMES.has(name)) return;
+    if (!found.includes(name)) found.push(name);
+  };
+  for (const m of text.matchAll(
+    /`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)(?:\(\))?`/g,
+  ))
+    add(m[1]);
+  // A bare call: not the `refresh` of `AuthService.refresh(`.
+  for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g))
+    add(m[1]);
+  for (const m of text.matchAll(
+    /\b([a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+|[a-z]+(?:_[a-z0-9]+)+)\b/g,
+  ))
+    add(m[1]);
+  return found;
+}
+
+/**
+ * "X is broken / shows Y instead of Z / steps to reproduce": a bug report
+ * rather than "where would I add …". Long questions usually are reports.
+ */
+export function isBugReport(question: string): boolean {
+  return (
+    question.length > 220 ||
+    /\b(bugs?|errors?|fails?|failing|failed|broken|wrong|incorrect|crash(es|ed)?|expected|actual(ly)?|instead of|doesn'?t|does not|isn'?t|not (working|respected|preserved)|regression|reproduce|ignored|lost|missing)\b/i.test(
+      question,
+    )
+  );
+}
+
+const REPORT_STOP = new Set(
+  [
+    'the and that this with from when then than have has had was were are',
+    'for not but you your they them their there what which while into onto',
+    'about after before because should would could will just only also very',
+    'some any each other more most such like using used use does did done',
+    'being been here how why where who whom all can its our out get got set',
+    'via per bug bugs issue error errors expected actual actually behavior',
+    'behaviour instead file files code version steps reproduce happens',
+    'happen still even when',
+  ]
+    .join(' ')
+    .split(' '),
+);
+
+/** Issue-template sections that say nothing about the code. */
+const TEMPLATE_SECTION =
+  /^(is there an existing issue|platform|browser|operating system|os|deployment type|version|environment|additional (context|information)|code of conduct)\b/i;
+
+/**
+ * A bug report without its template: section headings, checkboxes and the
+ * Platform / Browser / OS / Deployment answers are dropped.
+ */
+export function reportText(report: string): string {
+  const kept: string[] = [];
+  let skipping = false;
+  // GitHub sends issue bodies with \r\n line endings.
+  for (const line of report.split(/\r?\n/)) {
+    const heading = /^\s*#{1,6}\s*(.*)$/.exec(line);
+    if (heading) {
+      skipping = TEMPLATE_SECTION.test(heading[1].trim());
+      continue;
+    }
+    if (skipping || /^\s*[-*]\s*\[[ xX]\]/.test(line)) continue;
+    kept.push(line);
+  }
+  return kept.join('\n');
+}
+
+/**
+ * The report's own words worth finding in code: `text/plain`,
+ * `content-type`, `mimeType` (matched case-insensitively), not filler.
+ */
+export function reportWords(question: string): string[] {
+  const words = new Set<string>();
+  for (const m of reportText(question).matchAll(
+    /[A-Za-z]\w*(?:[/-][A-Za-z]\w*)*/g,
+  )) {
+    const w = m[0].toLowerCase();
+    if (REPORT_STOP.has(w)) continue;
+    if (/[/-]/.test(w)) {
+      words.add(w);
+      // "content-type" is also written contentType / "Content-Type".
+      words.add(w.replace(/[/-]/g, ''));
+    } else if (w.length >= 4) words.add(w);
+  }
+  return [...words];
+}
+
+/**
+ * The lines of a definition to show for a bug report: the whole function
+ * when it's short, otherwise the stretch (at most FOCUS_LINES) that covers
+ * the most of the report's different words (rare ones in this function
+ * weigh more; the earlier stretch wins a tie), trimmed to its matching
+ * lines and padded by one. Without a match: its head.
+ */
+export function focusLines(
+  lines: string[],
+  def: { startLine: number; endLine: number },
+  words: string[],
+): { startLine: number; endLine: number } {
+  const start = def.startLine;
+  const end = Math.max(
+    start,
+    Math.min(def.endLine, lines.length || def.endLine),
+  );
+  if (end - start + 1 <= DEFINITION_LINES)
+    return { startLine: start, endLine: end };
+  const head = { startLine: start, endLine: start + DEFINITION_LINES - 1 };
+  if (!words.length) return head;
+  // Which of the report's words each line contains.
+  const found: Set<string>[] = [];
+  const linesWith = new Map<string, number>();
+  for (let n = start; n <= end; n++) {
+    const text = (lines[n - 1] ?? '').toLowerCase();
+    const flat = text.replace(/[\s_]/g, '');
+    const here = new Set(
+      words.filter((w) => text.includes(w) || flat.includes(w)),
+    );
+    found[n] = here;
+    for (const w of here) linesWith.set(w, (linesWith.get(w) ?? 0) + 1);
+  }
+  // Rare words weigh more; "text/plain" style tokens more than plain words.
+  const weight = (w: string) =>
+    (/[/-]/.test(w) ? 2 : 1) / (linesWith.get(w) ?? 1);
+  let best = { from: start, total: 0 };
+  for (let from = start; from <= end; from++) {
+    const covered = new Set<string>();
+    for (let n = from; n < from + FOCUS_LINES && n <= end; n++)
+      for (const w of found[n]) covered.add(w);
+    let total = 0;
+    for (const w of covered) total += weight(w);
+    if (total > best.total + 1e-9) best = { from, total };
+  }
+  if (!best.total) return head;
+  // Trim to the matching lines inside the window, with a line around them.
+  const hits: number[] = [];
+  for (let n = best.from; n < best.from + FOCUS_LINES && n <= end; n++)
+    if (found[n].size > 0) hits.push(n);
+  return {
+    startLine: Math.max(start, Math.min(...hits) - 1),
+    endLine: Math.min(end, Math.max(...hits) + 1),
+  };
+}
+
+/**
+ * When the answer names a function, show its definition, not the line that
+ * calls it: a pick in the same file outside the definition (a call site) is
+ * replaced by it, and a definition elsewhere goes first. Bug reports are
+ * focused on the lines that match the report's words. Only definitions the
+ * code graph found are used, so nothing is invented.
+ */
+export function preferDefinitions(
+  question: string,
+  result: CheckResult,
+  definitions: Definition[],
+  sources: Map<string, string[]>,
+): CheckResult {
+  if (!definitions.length || result.notSure) return result;
+  const names = namedFunctions(
+    [result.summary, ...result.picks.map((p) => p.why)].join('\n'),
+  );
+  const bug = isBugReport(question);
+  const words = bug ? reportWords(question) : [];
+  const picks = [...result.picks];
+  const shown = new Set<string>();
+  for (const name of names) {
+    const matches = definitions.filter(
+      (d) => d.name === name || d.qualifiedName === name,
+    );
+    // The same name in several files: the one the answer already points at,
+    // then the first the engine ranked (definitions come in that order).
+    const def =
+      matches.find((d) => picks.some((p) => p.path === d.path)) ?? matches[0];
+    if (!def || shown.has(`${def.path}:${def.startLine}`)) continue;
+    shown.add(`${def.path}:${def.startLine}`);
+    const lines = sources.get(def.path) ?? [];
+    const range = bug
+      ? focusLines(lines, def, words)
+      : {
+          startLine: def.startLine,
+          endLine: Math.min(def.endLine, def.startLine + DEFINITION_LINES - 1),
+        };
+    const pick: CheckedPick = {
+      path: def.path,
+      symbol: def.qualifiedName,
+      ...range,
+      why: '',
+    };
+    const inside = picks.findIndex(
+      (p) =>
+        p.path === def.path &&
+        p.startLine >= def.startLine &&
+        p.endLine <= def.endLine,
+    );
+    // Already inside it, or a call site in the same file: show the
+    // definition there, keeping the reason.
+    const same =
+      inside >= 0 ? inside : picks.findIndex((p) => p.path === def.path);
+    if (same >= 0) {
+      picks[same] = { ...pick, why: picks[same].why };
+      continue;
+    }
+    picks.unshift({ ...pick, why: `Defines ${def.qualifiedName}.` });
+  }
+  // One pick per place, at most 3.
+  const seen = new Set<string>();
+  const unique = picks.filter((p) => {
+    const key = `${p.path}:${p.startLine}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { ...result, picks: unique.slice(0, 3) };
+}

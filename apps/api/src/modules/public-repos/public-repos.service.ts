@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
+  CodeSymbolKind,
   InstallationStatus,
   Plan,
   RepositoryStatus,
@@ -36,7 +37,12 @@ import {
   normalizeQuestion,
   parseCandidates,
   buildFlowPrompt,
+  namedFunctions,
+  preferDefinitions,
+  type Candidate,
+  type CheckResult,
   type CheckedPick,
+  type Definition,
 } from './answer-check';
 import {
   AnswerCheckService,
@@ -223,17 +229,100 @@ export class PublicReposService {
         (await this.explore.source(repo.workspaceId, repo.id, path)).lines,
       ai,
     );
+    const shown =
+      result && scan
+        ? await this.withDefinitions(
+            repo,
+            scan.id,
+            question,
+            result,
+            candidates,
+          )
+        : result;
     return {
       kind: 'change',
       markdown,
       confidence,
       ai: {
         status,
-        notSure: result?.notSure ?? false,
-        summary: result?.summary ?? '',
-        picks: result?.picks ?? [],
+        notSure: shown?.notSure ?? false,
+        summary: shown?.summary ?? '',
+        picks: shown?.picks ?? [],
       },
     };
+  }
+
+  /**
+   * The answer names a function (convertPostDataToHoppBody): show where it's
+   * defined, not the line that calls it, focused on the report's words for
+   * a bug report. Definitions come from the scanned graph, files the engine
+   * ranked first; any failure keeps the answer as the model gave it.
+   */
+  private async withDefinitions(
+    repo: Repository,
+    scanId: string,
+    question: string,
+    result: CheckResult,
+    candidates: Candidate[],
+  ): Promise<CheckResult> {
+    if (result.notSure) return result;
+    const names = namedFunctions(
+      [result.summary, ...result.picks.map((p) => p.why)].join('\n'),
+    ).slice(0, 8);
+    if (!names.length) return result;
+    try {
+      const rows = await this.prisma.codeSymbol.findMany({
+        where: {
+          scanId,
+          kind: { in: [CodeSymbolKind.FUNCTION, CodeSymbolKind.METHOD] },
+          OR: [{ name: { in: names } }, { qualifiedName: { in: names } }],
+        },
+        select: {
+          name: true,
+          qualifiedName: true,
+          startLine: true,
+          endLine: true,
+          file: { select: { path: true } },
+        },
+        take: 40,
+      });
+      if (!rows.length) return result;
+      const rank = new Map(candidates.map((c, i) => [c.path, i]));
+      const definitions: Definition[] = rows
+        .map((r) => ({
+          name: r.name,
+          qualifiedName: r.qualifiedName,
+          path: r.file.path,
+          startLine: r.startLine,
+          endLine: r.endLine,
+        }))
+        .sort(
+          (a, b) =>
+            (rank.get(a.path) ?? 99) - (rank.get(b.path) ?? 99) ||
+            a.path.localeCompare(b.path) ||
+            a.startLine - b.startLine,
+        );
+      const sources = new Map<string, string[]>();
+      for (const path of [...new Set(definitions.map((d) => d.path))].slice(
+        0,
+        4,
+      ))
+        sources.set(
+          path,
+          (await this.explore.source(repo.workspaceId, repo.id, path)).lines,
+        );
+      return preferDefinitions(
+        question,
+        result,
+        definitions.filter((d) => sources.has(d.path)),
+        sources,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `ask ${repo.fullName}: definitions skipped: ${String(error)}`,
+      );
+      return result;
+    }
   }
 
   /** An engine-only answer (no AI step): tools that answer exactly. */
