@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
-import { Plan, RepositoryStatus } from '@prisma/client';
+import { Plan, RepositoryStatus, RepositoryVisibility } from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import type { PlanDto } from './plans.dto';
@@ -8,7 +8,9 @@ import {
   monthKey,
   nextReset,
   PLAN_LABEL,
+  PLAN_LIMITS,
   UPGRADE_HINT,
+  type PlanLimits,
   type EffectivePlan,
 } from './plans';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -17,9 +19,13 @@ const PLAN_FIELDS = {
   plan: true,
   trialEndsAt: true,
   paidUntil: true,
+  seats: true,
   nextPlan: true,
+  nextSeats: true,
   nextPaidUntil: true,
 } as const;
+
+const PUBLIC = RepositoryVisibility.PUBLIC;
 
 /** Thrown when an action would go over the workspace's plan. */
 export class PlanLimitError extends ForbiddenException {}
@@ -57,17 +63,19 @@ export class PlansService {
       eff.plan !== ws.nextPlan
         ? { plan: ws.nextPlan, startsAt: ws.paidUntil?.toISOString() ?? null }
         : null;
-    const [developers, repositories, usage] = await Promise.all([
+    const [developers, repos, usage] = await Promise.all([
       this.seats(workspaceId),
-      this.repositoryCount(workspaceId),
+      this.repositoryCounts(workspaceId),
       this.prisma.workspaceUsage.findUnique({
         where: {
           workspaceId_month: { workspaceId, month: monthKey(now) },
         },
       }),
     ]);
+    const counted = countRepos(repos, eff.limits);
     return {
       plan: eff.plan,
+      seats: eff.seats,
       paidPlan: ws.plan,
       trial: eff.trial,
       trialEndsAt: eff.trial ? (ws.trialEndsAt?.toISOString() ?? null) : null,
@@ -81,24 +89,54 @@ export class PlansService {
       limits: eff.limits,
       usage: {
         developers,
-        repositories,
+        repositories: counted.repositories,
+        publicRepositories: counted.publicRepositories,
         briefs: usage?.briefs ?? 0,
         aiChecks: usage?.aiChecks ?? 0,
       },
-      scheduled,
+      scheduled: scheduled && {
+        ...scheduled,
+        seats: scheduled.plan === Plan.TEAM ? (ws.nextSeats ?? null) : null,
+      },
       resetsAt: nextReset(now).toISOString(),
     };
   }
 
-  /** Throws unless `adding` more repositories fit the plan. */
-  async assertRepositories(workspaceId: string, adding: number): Promise<void> {
-    if (adding <= 0) return;
+  /**
+   * Throws unless repositories of these visibilities fit the plan on top of
+   * the ones connected. On Free, public repositories have their own allowance.
+   */
+  async assertRepositories(
+    workspaceId: string,
+    adding: RepositoryVisibility[],
+  ): Promise<void> {
+    if (adding.length === 0) return;
     const { plan, limits } = await this.current(workspaceId);
-    const count = await this.repositoryCount(workspaceId);
-    if (count + adding > limits.repositories) {
+    const have = await this.repositoryCounts(workspaceId);
+    const publicAdded = adding.filter((v) => v === PUBLIC).length;
+    const after = countRepos(
+      {
+        public: have.public + publicAdded,
+        other: have.other + adding.length - publicAdded,
+      },
+      limits,
+    );
+    const now = countRepos(have, limits);
+    const name = PLAN_LABEL[plan];
+    if (
+      limits.publicRepositories > 0 &&
+      after.publicRepositories > limits.publicRepositories
+    ) {
       throw new PlanLimitError(
-        `The ${PLAN_LABEL[plan]} plan includes ${plural(limits.repositories, 'repository', 'repositories')}` +
-          ` and this workspace has ${count}. ${UPGRADE_HINT}`,
+        `The ${name} plan includes ${plural(limits.publicRepositories, 'public repository', 'public repositories')}` +
+          ` and this workspace has ${now.publicRepositories}. ${UPGRADE_HINT}`,
+      );
+    }
+    if (after.repositories > limits.repositories) {
+      const kind = limits.publicRepositories > 0 ? 'private ' : '';
+      throw new PlanLimitError(
+        `The ${name} plan includes ${plural(limits.repositories, `${kind}repository`, `${kind}repositories`)}` +
+          ` and this workspace has ${now.repositories}. ${UPGRADE_HINT}`,
       );
     }
   }
@@ -106,17 +144,19 @@ export class PlansService {
   /** Throws unless these GitHub repos (some may be connected already) fit. */
   async assertGithubRepos(
     workspaceId: string,
-    githubRepoIds: string[],
+    repos: { id: string; visibility: RepositoryVisibility }[],
   ): Promise<void> {
-    const ids = [...new Set(githubRepoIds)];
-    const already = await this.prisma.repository.count({
+    const byId = new Map(repos.map((r) => [r.id, r.visibility]));
+    const already = await this.prisma.repository.findMany({
       where: {
         workspaceId,
-        githubRepoId: { in: ids },
+        githubRepoId: { in: [...byId.keys()] },
         status: { not: RepositoryStatus.ARCHIVED },
       },
+      select: { githubRepoId: true },
     });
-    await this.assertRepositories(workspaceId, ids.length - already);
+    for (const r of already) byId.delete(r.githubRepoId);
+    await this.assertRepositories(workspaceId, [...byId.values()]);
   }
 
   /** Throws unless one more member (or invitation) fits the plan. */
@@ -131,17 +171,44 @@ export class PlansService {
     }
   }
 
-  async prBotAllowed(workspaceId: string): Promise<boolean> {
-    return (await this.current(workspaceId)).limits.prBot;
+  /**
+   * May the PR bot comment on this repository? Paid plans: always. Free:
+   * public repositories only, and only the first ones connected up to the
+   * public allowance (a workspace back from a trial may have more).
+   */
+  async prBotAllowed(repo: {
+    id: string;
+    workspaceId: string;
+    visibility: RepositoryVisibility;
+  }): Promise<boolean> {
+    const { limits } = await this.current(repo.workspaceId);
+    if (limits.prBot) return true;
+    if (!limits.prBotPublic || repo.visibility !== PUBLIC) return false;
+    if (limits.publicRepositories <= 0) return true;
+    const first = await this.prisma.repository.findMany({
+      where: {
+        workspaceId: repo.workspaceId,
+        visibility: PUBLIC,
+        status: { not: RepositoryStatus.ARCHIVED },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limits.publicRepositories,
+      select: { id: true },
+    });
+    return first.some((r) => r.id === repo.id);
   }
 
-  async assertPrBot(workspaceId: string): Promise<void> {
-    const { plan, limits } = await this.current(workspaceId);
-    if (!limits.prBot) {
-      throw new PlanLimitError(
-        `The PR bot is part of the Pro and Team plans; this workspace is on ${PLAN_LABEL[plan]}. ${UPGRADE_HINT}`,
-      );
-    }
+  async assertPrBot(repo: {
+    id: string;
+    workspaceId: string;
+    visibility: RepositoryVisibility;
+  }): Promise<void> {
+    if (await this.prBotAllowed(repo)) return;
+    const { plan } = await this.current(repo.workspaceId);
+    throw new PlanLimitError(
+      `On ${PLAN_LABEL[plan]}, the PR bot runs on public repositories only` +
+        ` (up to ${PLAN_LIMITS[Plan.FREE].publicRepositories}). For private ones, use Pro or Team. ${UPGRADE_HINT}`,
+    );
   }
 
   /**
@@ -222,10 +289,27 @@ export class PlansService {
     return ranked[0]?.id ?? null;
   }
 
-  private repositoryCount(workspaceId: string): Promise<number> {
-    return this.prisma.repository.count({
+  /** Connected (not archived) repositories, public and the rest. */
+  private async repositoryCounts(
+    workspaceId: string,
+  ): Promise<{ public: number; other: number }> {
+    const rows = await this.prisma.repository.groupBy({
+      by: ['visibility'],
       where: { workspaceId, status: { not: RepositoryStatus.ARCHIVED } },
+      _count: { _all: true },
     });
+    let pub = 0;
+    let other = 0;
+    for (const r of rows) {
+      if (r.visibility === PUBLIC) pub += r._count._all;
+      else other += r._count._all;
+    }
+    return { public: pub, other };
+  }
+
+  /** Members plus pending invitations: what a plan's seats must cover. */
+  developerCount(workspaceId: string): Promise<number> {
+    return this.seats(workspaceId);
   }
 
   private async seats(
@@ -247,6 +331,22 @@ export class PlansService {
     ]);
     return members + pending;
   }
+}
+
+/**
+ * What counts against each limit: with a public allowance (Free), public
+ * repositories count on their own; otherwise every repository counts.
+ */
+export function countRepos(
+  have: { public: number; other: number },
+  limits: Pick<PlanLimits, 'publicRepositories'>,
+): { repositories: number; publicRepositories: number } {
+  return limits.publicRepositories > 0
+    ? { repositories: have.other, publicRepositories: have.public }
+    : {
+        repositories: have.public + have.other,
+        publicRepositories: have.public,
+      };
 }
 
 function plural(n: number, one: string, many: string): string {

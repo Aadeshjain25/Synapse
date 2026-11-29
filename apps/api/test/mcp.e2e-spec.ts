@@ -859,7 +859,7 @@ describe('MCP server (e2e)', () => {
         })
         .expect(403);
       expect((repo.body as { message: string }).message).toContain(
-        'The Free plan includes 1 repository',
+        'The Free plan includes 1 private repository',
       );
       const invite = await http()
         .post(`/api/v1/workspaces/${ws()}/invitations`)
@@ -875,8 +875,57 @@ describe('MCP server (e2e)', () => {
         .send({ prBotEnabled: true })
         .expect(403);
       expect((bot.body as { message: string }).message).toContain(
-        'The PR bot is part of the Pro and Team plans',
+        'the PR bot runs on public repositories only',
       );
+    });
+
+    it('on Free, 2 public repositories fit on top of the private one, with the PR bot', async () => {
+      await expire();
+      const add = (id: string) =>
+        http()
+          .post(`/api/v1/workspaces/${ws()}/repositories`)
+          .set(auth())
+          .send({
+            githubRepoId: id,
+            owner: 'acme',
+            name: `oss-${id}`,
+            defaultBranch: 'main',
+            visibility: 'PUBLIC',
+          });
+      const made: string[] = [];
+      try {
+        for (const id of ['999101', '999102']) {
+          const res = await add(id).expect(201);
+          made.push((res.body as { id: string }).id);
+        }
+        const third = await add('999103').expect(403);
+        expect((third.body as { message: string }).message).toContain(
+          'The Free plan includes 2 public repositories',
+        );
+        await http()
+          .patch(`/api/v1/workspaces/${ws()}/repositories/${made[0]}`)
+          .set(auth())
+          .send({ prBotEnabled: true })
+          .expect(200);
+        const res = await http()
+          .get(`/api/v1/workspaces/${ws()}/plan`)
+          .set(auth())
+          .expect(200);
+        const plan = res.body as {
+          limits: { repositories: number; publicRepositories: number };
+          usage: { repositories: number; publicRepositories: number };
+        };
+        expect(plan.limits).toMatchObject({
+          repositories: 1,
+          publicRepositories: 2,
+        });
+        expect(plan.usage).toMatchObject({
+          repositories: 1,
+          publicRepositories: 2,
+        });
+      } finally {
+        await prisma.repository.deleteMany({ where: { id: { in: made } } });
+      }
     });
   });
 

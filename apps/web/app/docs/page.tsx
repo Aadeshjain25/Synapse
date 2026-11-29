@@ -242,11 +242,12 @@ export default function DocsPage() {
 
       <LegalSection title="Plans and limits">
         <p>
-          Free, Pro, Team and Growth plans differ in developers, repositories,
-          briefs per month (calls to <code>plan_change</code>) and the PR bot.
-          See <Link href="/pricing">pricing</Link>. When a month&apos;s briefs
-          run out, your agent is told and carries on without Synapse; other
-          tools keep working.
+          Free, Pro and Team plans differ in developers, repositories, briefs
+          per month (calls to <code>plan_change</code>) and the PR bot. Team is
+          priced per developer; Free includes the PR bot on 2 public
+          repositories. See <Link href="/pricing">pricing</Link>. When a
+          month&apos;s briefs run out, your agent is told and carries on without
+          Synapse; other tools keep working.
         </p>
       </LegalSection>
 

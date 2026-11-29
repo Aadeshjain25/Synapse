@@ -235,9 +235,12 @@ model Workspace {
   trialEndsAt DateTime? @default(dbgenerated("(now() + '14 days'::interval)")) @map("trial_ends_at")
   /// End of the paid period for `plan`; null = no end (set by hand).
   paidUntil   DateTime? @map("paid_until")
+  /// Paid Team seats (developers); null for other plans and the old flat Team.
+  seats       Int?
   /// A cheaper plan already paid for: it starts when `paidUntil` passes
   /// and runs until `nextPaidUntil`.
   nextPlan      Plan?     @map("next_plan")
+  nextSeats     Int?      @map("next_seats")
   nextPaidUntil DateTime? @map("next_paid_until")
   /// When the "trial ends soon" email went out (sent once).
   trialReminderSentAt DateTime? @map("trial_reminder_sent_at")
@@ -278,6 +281,8 @@ model Payment {
   id          String        @id @default(uuid()) @db.Uuid
   workspaceId String        @map("workspace_id") @db.Uuid
   plan        Plan
+  /// Team seats bought; null for other plans.
+  seats       Int?
   /// Razorpay order id (order_...).
   orderId     String        @unique @map("order_id")
   /// Razorpay payment id (pay_...), once paid.

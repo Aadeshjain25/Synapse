@@ -16,6 +16,7 @@ import { ApiError } from "@/lib/api";
 import { billingApi, openCheckout } from "@/lib/billing";
 import { errorMessage } from "@/lib/errors";
 import {
+  clampSeats,
   daysLeft,
   formatInr,
   PLAN_NAME,
@@ -23,9 +24,11 @@ import {
   type PlanId,
   planKeys,
   plansApi,
+  teamPriceInr,
   upgradeMailto,
   type PlanSummary,
 } from "@/lib/plans";
+import { SeatPicker } from "@/components/landing/team-seats";
 import { cn } from "@/lib/utils";
 
 function Meter({
@@ -90,13 +93,19 @@ function headline(p: PlanSummary): string {
       year: "numeric",
     });
     const next = p.scheduled
-      ? ` ${PLAN_NAME[p.scheduled.plan]} starts after that.`
+      ? ` ${planWithSeats(p.scheduled.plan, p.scheduled.seats)} starts after that.`
       : "";
-    return `You're on ${PLAN_NAME[p.plan]}, paid until ${until}.${next}`;
+    return `You're on ${planWithSeats(p.plan, p.seats)}, paid until ${until}.${next}`;
   }
   if (p.plan === "FREE")
-    return "1 developer, 1 repository and 50 briefs a month. Go Pro for yourself, or Team for your team.";
+    return "1 developer, 1 private repository, 2 public repositories with the PR bot, and 50 briefs a month. Go Pro for yourself, or Team for your team.";
   return `You're on ${PLAN_NAME[p.plan]}. Thanks for supporting Synapse.`;
+}
+
+function planWithSeats(plan: PlanId, seats: number | null): string {
+  return plan === "TEAM" && seats
+    ? `Team (${seats} developers)`
+    : PLAN_NAME[plan];
 }
 
 /** Razorpay Checkout for one month of a plan; falls back to email if billing is off. */
@@ -105,14 +114,17 @@ function useUpgrade(workspaceId: string) {
   const { data: me } = useMe();
   const [pending, setPending] = useState<PlanId | null>(null);
 
-  async function upgrade(plan: PlanId, workspaceName: string) {
+  async function upgrade(plan: PlanId, workspaceName: string, seats?: number) {
     setPending(plan);
     try {
-      const order = await billingApi.createOrder(workspaceId, plan);
-      const price = PLANS.find((x) => x.id === plan)?.priceInr ?? 0;
+      const order = await billingApi.createOrder(workspaceId, plan, seats);
+      const what =
+        plan === "TEAM" && seats
+          ? `Team plan, ${seats} developers, 1 month (${formatInr(teamPriceInr(seats))})`
+          : `${PLAN_NAME[plan]} plan, 1 month (${formatInr(PLANS.find((x) => x.id === plan)?.priceInr ?? 0)})`;
       const outcome = await openCheckout(order, {
         name: workspaceName,
-        description: `${PLAN_NAME[plan]} plan, 1 month (${formatInr(price)})`,
+        description: what,
         email: me?.email,
       });
       if (outcome.kind === "dismissed") {
@@ -125,7 +137,9 @@ function useUpgrade(workspaceId: string) {
       }
       const summary = await billingApi.verify(workspaceId, outcome.payment);
       queryClient.setQueryData(planKeys.detail(workspaceId), summary);
-      toast.success(`You're on ${PLAN_NAME[summary.plan]}. Thank you!`);
+      toast.success(
+        `You're on ${planWithSeats(summary.plan, summary.seats)}. Thank you!`,
+      );
     } catch (error) {
       if (error instanceof ApiError && error.status === 503) {
         toast.error("Online payment is unavailable right now.", {
@@ -168,23 +182,31 @@ export function PlanCard({
         month: "short",
       })
     : "";
-  // What to offer next: Pro or Team from Free/trial; Team from Pro; Growth from Team.
+  // What to offer: Pro from Free/trial; Team (any size) from everything
+  // else, including Team itself (to change the number of developers).
   const current = p && !p.trial ? p.plan : "FREE";
   const offers = useMemo<PlanId[]>(
-    () =>
-      current === "FREE"
-        ? ["PRO", "TEAM"]
-        : current === "PRO"
-          ? ["TEAM"]
-          : current === "TEAM"
-            ? ["GROWTH"]
-            : [],
+    () => (current === "FREE" ? ["PRO", "TEAM"] : ["TEAM"]),
     [current],
   );
-  const priceOf = (id: PlanId) => PLANS.find((x) => x.id === id)?.priceInr ?? 0;
+  const proPrice = PLANS.find((x) => x.id === "PRO")?.priceInr ?? 0;
 
-  // From the pricing page (?upgrade=PRO): open checkout once, then drop the param.
+  // Team seats: never fewer than the people (and invitations) already here.
+  const people = p?.usage.developers ?? 1;
   const params = useSearchParams();
+  const askedSeats = Number(params.get("seats"));
+  const [seats, setSeats] = useState<number | null>(null);
+  const teamSeats =
+    seats ??
+    clampSeats(
+      askedSeats || (p?.plan === "TEAM" && !p.trial ? p.seats : null) || 5,
+      people,
+    );
+  const sameTeam =
+    current === "TEAM" && p?.seats != null && p.seats === teamSeats;
+
+  // From the pricing page (?upgrade=PRO or ?upgrade=TEAM&seats=5): open
+  // checkout once, then drop the params.
   const asked = params.get("upgrade") as PlanId | null;
   const started = useRef(false);
   useEffect(() => {
@@ -192,8 +214,12 @@ export function PlanCard({
     if (!offers.includes(asked)) return;
     started.current = true;
     window.history.replaceState(null, "", window.location.pathname);
-    void upgrade(asked, workspaceName);
-  }, [p, canManage, asked, offers, upgrade, workspaceName]);
+    void upgrade(
+      asked,
+      workspaceName,
+      asked === "TEAM" ? teamSeats : undefined,
+    );
+  }, [p, canManage, asked, offers, upgrade, workspaceName, teamSeats]);
 
   return (
     <Card>
@@ -250,10 +276,22 @@ export function PlanCard({
               />
             )}
             <Meter
-              label="Repositories"
+              label={
+                p.limits.publicRepositories > 0
+                  ? "Private repositories"
+                  : "Repositories"
+              }
               used={p.usage.repositories}
               limit={p.limits.repositories}
             />
+            {p.limits.publicRepositories > 0 && (
+              <Meter
+                label="Public repositories"
+                used={p.usage.publicRepositories}
+                limit={p.limits.publicRepositories}
+                hint="Free for open source, with the PR bot"
+              />
+            )}
             <Meter
               label="Developers"
               used={p.usage.developers}
@@ -267,51 +305,89 @@ export function PlanCard({
             />
           </div>
           <div className="flex items-center gap-2 text-sm">
-            {p.limits.prBot ? (
+            {p.limits.prBot || p.limits.prBotPublic ? (
               <Check className="size-4 text-brand" aria-hidden />
             ) : (
               <Minus className="size-4 text-muted-foreground" aria-hidden />
             )}
-            <span className={cn(!p.limits.prBot && "text-muted-foreground")}>
-              PR bot {p.limits.prBot ? "included" : "is part of Pro and Team"}
+            <span>
+              {p.limits.prBot
+                ? "PR bot included"
+                : p.limits.prBotPublic
+                  ? "PR bot on public repositories; private ones need Pro or Team"
+                  : "PR bot is part of Pro and Team"}
             </span>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {canManage &&
-              offers.map((id, k) => (
-                <Button
-                  key={id}
-                  variant={k === 0 ? "default" : "outline"}
+          {canManage && offers.includes("TEAM") && (
+            <div className="flex flex-col gap-3 rounded-lg border border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium">
+                  Team · ₹699 per developer a month
+                </span>
+                <SeatPicker
+                  seats={teamSeats}
+                  onChange={setSeats}
+                  atLeast={people}
                   disabled={pending !== null}
-                  onClick={() => void upgrade(id, workspaceName)}
-                >
-                  {pending === id && (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  )}
-                  {current === "FREE" ? "Buy" : "Upgrade to"} {PLAN_NAME[id]} ·{" "}
-                  {formatInr(priceOf(id))}/mo
-                </Button>
-              ))}
-            {canManage && !p.trial && p.plan !== "FREE" && p.paidUntil && (
+                />
+              </div>
+              <Button
+                disabled={pending !== null}
+                onClick={() => void upgrade("TEAM", workspaceName, teamSeats)}
+              >
+                {pending === "TEAM" && (
+                  <Loader2 className="animate-spin" aria-hidden />
+                )}
+                {current === "TEAM"
+                  ? sameTeam
+                    ? "Renew Team for a month"
+                    : `Change to ${teamSeats} developers`
+                  : current === "FREE"
+                    ? "Buy Team"
+                    : "Switch to Team"}
+              </Button>
+            </div>
+          )}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {canManage && offers.includes("PRO") && (
               <Button
                 variant="outline"
                 disabled={pending !== null}
-                onClick={() => void upgrade(p.plan, workspaceName)}
+                onClick={() => void upgrade("PRO", workspaceName)}
               >
-                {pending === p.plan && (
+                {pending === "PRO" && (
                   <Loader2 className="animate-spin" aria-hidden />
                 )}
-                Renew {PLAN_NAME[p.plan]} for a month
+                Buy Pro · {formatInr(proPrice)}/mo
+              </Button>
+            )}
+            {canManage && current === "PRO" && p.paidUntil && (
+              <Button
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => void upgrade("PRO", workspaceName)}
+              >
+                {pending === "PRO" && (
+                  <Loader2 className="animate-spin" aria-hidden />
+                )}
+                Renew Pro for a month
               </Button>
             )}
             <Button asChild variant="outline">
               <Link href="/pricing">Compare plans</Link>
             </Button>
           </div>
+          {canManage && current === "GROWTH" && (
+            <p className="text-xs text-muted-foreground">
+              Growth is no longer sold. It runs until your paid period ends;
+              pick a Team size above to carry on.
+            </p>
+          )}
           {canManage && (
             <p className="text-xs text-muted-foreground">
               Paid securely with Razorpay (UPI, cards, netbanking). One payment
-              = 30 days; renew any time and the days add up. No tax added at
+              = 30 days; renew any time and the days add up. Adding developers
+              starts at once, and the days left are credited. No tax added at
               checkout.
             </p>
           )}

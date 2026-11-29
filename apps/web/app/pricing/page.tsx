@@ -7,6 +7,7 @@ import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
 import { PlanCta } from "@/components/landing/plan-cta";
 import { surface } from "@/components/landing/surface";
+import { TeamSeats } from "@/components/landing/team-seats";
 import { Button } from "@/components/ui/button";
 import { formatInr, PLANS, upgradeMailto, type PlanCard } from "@/lib/plans";
 import { SITE } from "@/lib/site";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Free for one developer. Team and Growth plans for teams shipping with AI agents. Every new workspace starts with a 14-day Team trial.",
+    "Free for one developer and for open source. Team is ₹699 per developer a month. Every new workspace starts with a 14-day Team trial.",
 };
 
 const FAQ = [
@@ -32,8 +33,16 @@ const FAQ = [
     a: "When you ask Synapse a question, an AI model reads the matching code and points to the exact lines. On paid plans this runs on our paid AI account, which doesn't use your code to train models. When the month's checks run out, you still get Synapse's own answer. Your AI agent's briefs never use it.",
   },
   {
+    q: "How does Team pricing work?",
+    a: "₹699 per developer a month, from 3 developers up to 50. You pay for the seats you pick, and invitations stop when they're full. Adding developers mid-month starts the bigger team at once, and the days left are credited at your old price. Over 50 developers? Talk to us about Enterprise.",
+  },
+  {
+    q: "Is it free for open source?",
+    a: "Yes. A Free workspace can connect 2 public repositories, and the PR bot comments on their pull requests at no cost, alongside 1 private repository.",
+  },
+  {
     q: "Can I change plans?",
-    a: "Any time. Moving up starts at once, and the days left on your old plan count towards the new one. Moving down starts when your current 30 days end, so you keep what you paid for.",
+    a: "Any time. Moving up (or adding developers) starts at once, and the days left on your old plan count towards the new one. Moving down starts when your current 30 days end, so you keep what you paid for.",
   },
   {
     q: "How does the trial work?",
@@ -58,7 +67,7 @@ function Tier({ plan }: { plan: PlanCard }) {
         ? { label: "Get Pro", href: "/signup" }
         : plan.id === "TEAM"
           ? { label: "Start 14-day trial", href: "/signup" }
-          : { label: "Talk to us", href: upgradeMailto("GROWTH") };
+          : { label: "Talk to us", href: upgradeMailto("ENTERPRISE") };
   return (
     <div
       className={cn(
@@ -83,10 +92,20 @@ function Tier({ plan }: { plan: PlanCard }) {
       </div>
       <div className="flex items-baseline gap-2">
         <span className="font-display text-4xl font-semibold tracking-tight">
-          {plan.priceInr === 0 ? "₹0" : formatInr(plan.priceInr)}
+          {plan.priceInr === null
+            ? "Custom"
+            : plan.priceInr === 0
+              ? "₹0"
+              : formatInr(plan.priceInr)}
         </span>
         <span className="text-sm text-muted-foreground">
-          {plan.priceInr === 0 ? "forever" : `/ month · ${plan.usd}`}
+          {plan.priceInr === null
+            ? ""
+            : plan.priceInr === 0
+              ? "forever"
+              : plan.perSeat
+                ? `/ developer / month · ${plan.usd}`
+                : `/ month · ${plan.usd}`}
         </span>
       </div>
       <ul className="flex flex-1 flex-col gap-2.5 text-sm">
@@ -97,12 +116,16 @@ function Tier({ plan }: { plan: PlanCard }) {
           </li>
         ))}
       </ul>
-      <PlanCta
-        plan={plan.id}
-        label={cta.label}
-        href={cta.href}
-        featured={featured}
-      />
+      {plan.perSeat ? (
+        <TeamSeats label={cta.label} href={cta.href} featured={featured} />
+      ) : (
+        <PlanCta
+          plan={plan.id}
+          label={cta.label}
+          href={cta.href}
+          featured={featured}
+        />
+      )}
     </div>
   );
 }
@@ -129,7 +152,7 @@ export default function PricingPage() {
                 benchmarks
               </Link>
               , agents with a Synapse brief used about a third fewer tokens. Pro
-              for yourself, Team for your team.
+              for yourself, Team for your team, Free for open source.
             </p>
           </div>
 

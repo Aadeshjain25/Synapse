@@ -148,8 +148,8 @@ export const emails = {
     return make(
       `Your Synapse trial ends ${when}`,
       [
-        `The free Team trial for ${workspace} ends ${when}. After that the workspace moves to Free (1 developer, 1 repository, 50 briefs a month) and keeps all its data.`,
-        'Just you? Pro is ₹799 a month. A team? Team is ₹2,999 a month.',
+        `The free Team trial for ${workspace} ends ${when}. After that the workspace moves to Free (1 developer, 1 private repository, 2 public ones with the PR bot, 50 briefs a month) and keeps all its data.`,
+        'Just you? Pro is ₹799 a month. A team? Team is ₹699 per developer a month, from 3 developers.',
       ],
       {
         label: 'Choose a plan',

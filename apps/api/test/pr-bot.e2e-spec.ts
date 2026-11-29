@@ -390,6 +390,33 @@ describe('PR bot (e2e)', () => {
     failWrites = null;
   });
 
+  it('on Free, reviews public repositories only', async () => {
+    await prisma.workspace.update({
+      where: { id: workspaceId },
+      data: { plan: 'FREE', trialEndsAt: new Date(Date.now() - 1000) },
+    });
+    try {
+      headSha = '1'.repeat(40);
+      await expect(bot.review(repository.id, 7)).resolves.toBe('skipped');
+      await prisma.repository.update({
+        where: { id: repository.id },
+        data: { visibility: 'PUBLIC' },
+      });
+      expect(['posted', 'updated']).toContain(
+        await bot.review(repository.id, 7),
+      );
+    } finally {
+      await prisma.repository.update({
+        where: { id: repository.id },
+        data: { visibility: 'PRIVATE' },
+      });
+      await prisma.workspace.update({
+        where: { id: workspaceId },
+        data: { trialEndsAt: new Date(Date.now() + 86_400_000) },
+      });
+    }
+  });
+
   it('can be switched off per repository (ADMIN+)', async () => {
     const res = await request(app.getHttpServer())
       .patch(`/api/v1/workspaces/${workspaceId}/repositories/${repository.id}`)

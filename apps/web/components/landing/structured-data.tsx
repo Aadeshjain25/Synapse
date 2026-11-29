@@ -33,7 +33,8 @@ export function StructuredData() {
           {
             "@type": "Offer",
             name: "Team",
-            price: "2999",
+            description: "Per developer per month, from 3 developers",
+            price: "699",
             priceCurrency: "INR",
           },
         ],

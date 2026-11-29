@@ -7,6 +7,7 @@ export interface Order {
   currency: string;
   keyId: string;
   plan: PlanId;
+  seats: number | null;
 }
 
 export interface CheckoutSuccess {
@@ -18,8 +19,12 @@ export interface CheckoutSuccess {
 const ws = (id: string) => `/workspaces/${encodeURIComponent(id)}/billing`;
 
 export const billingApi = {
-  createOrder: (workspaceId: string, plan: PlanId) =>
-    api.post<Order>(`${ws(workspaceId)}/orders`, { plan }),
+  /** Team needs `seats` (3 to 50); the API sets the price, never the browser. */
+  createOrder: (workspaceId: string, plan: PlanId, seats?: number) =>
+    api.post<Order>(
+      `${ws(workspaceId)}/orders`,
+      plan === "TEAM" ? { plan, seats } : { plan },
+    ),
   verify: (workspaceId: string, payment: CheckoutSuccess) =>
     api.post<PlanSummary>(`${ws(workspaceId)}/verify`, payment),
 };
