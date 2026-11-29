@@ -122,9 +122,9 @@ describe('showing the function an answer names', () => {
     // The lines with the bug (text/plain default, mimeType checks)…
     expect(pick.startLine).toBeLessThanOrEqual(97);
     expect(pick.endLine).toBeGreaterThanOrEqual(103);
-    // …inside the function, not the whole 81 lines of it.
-    expect(pick.startLine).toBeGreaterThanOrEqual(94);
-    expect(pick.endLine - pick.startLine).toBeLessThan(20);
+    // …from its signature, not the whole 81 lines of it.
+    expect(pick.startLine).toBe(94);
+    expect(pick.endLine - pick.startLine + 1).toBeLessThanOrEqual(30);
   });
 
   it('for a non-report question, shows the start of the definition', () => {
@@ -165,6 +165,13 @@ describe('showing the function an answer names', () => {
     expect(preferDefinitions(report, answer, [], new Map())).toBe(answer);
     const unsure = { notSure: true, summary: '', picks: [] };
     expect(preferDefinitions(report, unsure, [def], new Map())).toBe(unsure);
+  });
+
+  it('focusLines: words matching deep inside move the window there', () => {
+    const range = focusLines(har, def, ['application/x-www-form-urlencoded']);
+    expect(range.startLine).toBeGreaterThanOrEqual(129);
+    // A 30-line window, plus a line of context on each side.
+    expect(range.endLine - range.startLine + 1).toBeLessThanOrEqual(32);
   });
 
   it('focusLines: a short function is shown whole; no match shows its head', () => {

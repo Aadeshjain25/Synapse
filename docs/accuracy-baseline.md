@@ -133,3 +133,35 @@ What this says:
 Next: find a signal that beats biggest-edit on this set (call-shape changes,
 fixed-before at function level, error-handling edits) or drop the extra
 ranking terms. 180 cases is small; differences under ~5 points are noise.
+
+## Issue → code (bug reports)
+
+Can Ask point at the fix from the bug report alone? Cases are closed issues
+whose fix commit says "Fixes #N" (squash-merged PRs keep it), the report as
+the question, and the lines that commit changed as the answer. The graph is
+rebuilt at the fix's parent. Engine only: no AI step, so "named function →
+definition" isn't measured here.
+
+    pnpm --filter api eval:issues:fetch -- <clone> <owner/name> --out cases.json
+    pnpm --filter api eval:issues -- <clone> cases.json
+
+hoppscotch, 26 bug reports (generated `.d.ts` files dropped from the fixes):
+
+| | Synapse | Random |
+|---|---|---|
+| file@1 | 7.7% | 1.4% |
+| file@3 | 26.9% | 4.2% |
+| file@5 | 42.3% | |
+| function@3 (a function Ask shows the model contains the fix) | 19.2% | |
+
+Focus inside a long function, as if the answer named the fixed one (36
+functions over 30 lines that a fix changed): the shown range hits the
+changed lines 94.4% focused on the report's words vs 88.9% for the first 30
+lines, at the same size (~29 lines). At ~16 lines: 63.9% vs 55.6%. That's
+2 of 36: suggestive, not proof.
+
+What this says: from a raw report, the engine finds the fixed file in its
+top 3 about a quarter of the time, six times chance but far from good.
+Reports describe symptoms ("PWA starts to a 404 page"), not code words, and
+many cases are 2019–2022 code. One repo, 26 cases: treat as a baseline to
+move, not a claim.

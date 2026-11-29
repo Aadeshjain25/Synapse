@@ -26,7 +26,9 @@
     "eval:locate": "ts-node --transpile-only src/eval/mistakes/run-locate.ts",
     "eval:debug": "ts-node --transpile-only src/eval/debug-case.ts",
     "eval:fixed-before": "ts-node --transpile-only src/eval/mistakes/run-fixed-before.ts",
-    "eval:cleanup": "ts-node --transpile-only src/eval/run-cleanup.ts"
+    "eval:cleanup": "ts-node --transpile-only src/eval/run-cleanup.ts",
+    "eval:issues:fetch": "ts-node --transpile-only src/eval/issues/fetch-issues.ts",
+    "eval:issues": "ts-node --transpile-only src/eval/issues/run-issues.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",

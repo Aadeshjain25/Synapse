@@ -257,7 +257,7 @@ export interface Definition {
 /** Longest definition shown whole; longer ones are trimmed or focused. */
 const DEFINITION_LINES = 30;
 /** Most lines a bug-report focus keeps inside a long function. */
-const FOCUS_LINES = 16;
+const FOCUS_LINES = 30;
 
 const NOT_NAMES = new Set([
   'if',
@@ -389,7 +389,11 @@ export function focusLines(
   lines: string[],
   def: { startLine: number; endLine: number },
   words: string[],
+  /** Window size, and whether to trim it to its matching lines (eval knobs). */
+  opts: { size?: number; trim?: boolean } = {},
 ): { startLine: number; endLine: number } {
+  const size = opts.size ?? FOCUS_LINES;
+  const trim = opts.trim ?? true;
   const start = def.startLine;
   const end = Math.max(
     start,
@@ -414,19 +418,43 @@ export function focusLines(
   // Rare words weigh more; "text/plain" style tokens more than plain words.
   const weight = (w: string) =>
     (/[/-]/.test(w) ? 2 : 1) / (linesWith.get(w) ?? 1);
-  let best = { from: start, total: 0 };
+  // Best window: most (weighted) different words; on a tie, the one with
+  // more matching lines, then the earlier one.
+  let best = { from: start, total: 0, dense: 0 };
   for (let from = start; from <= end; from++) {
     const covered = new Set<string>();
-    for (let n = from; n < from + FOCUS_LINES && n <= end; n++)
+    let dense = 0;
+    for (let n = from; n < from + size && n <= end; n++) {
+      if (found[n].size) dense++;
       for (const w of found[n]) covered.add(w);
+    }
     let total = 0;
     for (const w of covered) total += weight(w);
-    if (total > best.total + 1e-9) best = { from, total };
+    if (
+      total > best.total + 1e-9 ||
+      (Math.abs(total - best.total) <= 1e-9 && dense > best.dense)
+    )
+      best = { from, total, dense };
   }
   if (!best.total) return head;
+  let firstHit = best.from;
+  while (firstHit < end && !found[firstHit].size) firstHit++;
+  // Matches start near the top: show from the signature, where defaults
+  // and first checks usually are (har.ts: `let contentType = "text/plain"`).
+  if (firstHit - start < size / 3) {
+    const to = Math.min(end, start + size - 1);
+    let last = to;
+    if (trim) while (last > start && !found[last].size) last--;
+    return { startLine: start, endLine: Math.min(to, last + 1) };
+  }
+  if (!trim)
+    return {
+      startLine: best.from,
+      endLine: Math.min(end, best.from + size - 1),
+    };
   // Trim to the matching lines inside the window, with a line around them.
   const hits: number[] = [];
-  for (let n = best.from; n < best.from + FOCUS_LINES && n <= end; n++)
+  for (let n = best.from; n < best.from + size && n <= end; n++)
     if (found[n].size > 0) hits.push(n);
   return {
     startLine: Math.max(start, Math.min(...hits) - 1),
