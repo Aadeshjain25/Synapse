@@ -25,6 +25,12 @@ export interface ParsedSymbol {
   words?: string;
   /** Token-kind shingles for near-duplicate search (PR 5). Not stored. */
   shingles?: number[];
+  /**
+   * Hash of the body with its real names and values kept (only the
+   * function's own name is erased): equal = a copy, not just the same shape.
+   * Not stored.
+   */
+  exactHash?: string;
 }
 
 export interface ImportBinding {

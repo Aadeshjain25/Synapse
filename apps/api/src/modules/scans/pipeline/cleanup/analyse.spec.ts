@@ -163,6 +163,77 @@ describe('analyseCleanup: duplicates and API calls', () => {
     expect(r.name(dup as FindingDraft)).toBe('b');
   });
 
+  it('same shape with different field names or values is MEDIUM "similar structure", not HIGH', () => {
+    // hoppscotch: updateUserLastActiveOn vs updateUserLastLoggedOn.
+    const update = (name: string, field: string, status: string) =>
+      `export async function ${name}(userUid: string) {
+        const user = await prisma.user.update({
+          where: { uid: userUid },
+          data: { ${field}: new Date(), status: '${status}' },
+        });
+        if (!user) { throw new Error('user not found: ' + userUid); }
+        return { ok: true, uid: user.uid, at: Date.now() };
+      }`;
+    const r = scan({
+      'src/main.ts':
+        "import { a } from './a';\nimport { b } from './b';\na('x');\nb('x');",
+      'src/a.ts': update('updateUserLastActiveOn', 'lastActiveOn', 'active'),
+      'src/b.ts': update('updateUserLastLoggedOn', 'lastLoggedOn', 'active'),
+    });
+    const dup = r.findings.find((f) => f.type === FindingType.DUPLICATE);
+    expect(dup).toMatchObject({
+      confidence: FindingConfidence.MEDIUM,
+      similarity: 1,
+      details: expect.objectContaining({
+        reason: 'similar_structure',
+      }) as unknown,
+    });
+    expect(dup?.message).toContain('similar structure');
+
+    // A different literal alone is enough too.
+    const lit = scan({
+      'src/main.ts':
+        "import { a } from './a';\nimport { b } from './b';\na('x');\nb('x');",
+      'src/a.ts': update('a', 'lastActiveOn', 'active'),
+      'src/b.ts': update('b', 'lastActiveOn', 'idle'),
+    });
+    expect(
+      lit.findings.find((f) => f.type === FindingType.DUPLICATE)?.confidence,
+    ).toBe(FindingConfidence.MEDIUM);
+
+    // The same body under another name (and renamed locals) stays HIGH.
+    const copy = scan({
+      'src/main.ts':
+        "import { a } from './a';\nimport { b } from './b';\na('x');\nb('x');",
+      'src/a.ts': update('touchUser', 'lastActiveOn', 'active'),
+      // Rename the local only: not prisma.user, not the 'user not found' text.
+      'src/b.ts': update('markUserActive', 'lastActiveOn', 'active')
+        .replace('const user', 'const row')
+        .replace('!user', '!row')
+        .replace('user.uid', 'row.uid'),
+    });
+    expect(
+      copy.findings.find((f) => f.type === FindingType.DUPLICATE)?.confidence,
+    ).toBe(FindingConfidence.HIGH);
+  });
+
+  it('this.method.bind(this) counts as a use of the method', () => {
+    const r = scan({
+      'src/main.ts':
+        "import { Server } from './server';\nnew Server().start();",
+      'src/server.ts': `export class Server {
+        start() { process.on('SIGTERM', this.stop.bind(this)); setTimeout(this.tick.call(this), 1); }
+        private stop() { return 1; }
+        private tick() { return 2; }
+        private unused() { return 3; }
+      }`,
+    });
+    const dead = r.findings
+      .filter((f) => f.type === FindingType.DEAD_CODE)
+      .map((f) => r.name(f));
+    expect(dead).toEqual(['Server.unused']);
+  });
+
   it('reports database calls inside loops', () => {
     const r = scan({
       'src/main.ts': "import { load } from './load';\nload([]);",

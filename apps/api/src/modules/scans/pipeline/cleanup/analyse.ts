@@ -439,7 +439,15 @@ function findDuplicates(symbols: GraphSymbol[]): FindingDraft[] {
     for (const copy of copies) {
       reported.add(copy.id);
       reported.add(original.id);
-      findings.push(duplicate(copy, original, 1, FindingConfidence.HIGH));
+      // Same shape is not the same code: updateUserLastActiveOn and
+      // updateUserLastLoggedOn differ only in a field name. HIGH only when
+      // the names and values match too; otherwise "similar structure".
+      const same = !!copy.exactHash && copy.exactHash === original.exactHash;
+      findings.push(
+        same
+          ? duplicate(copy, original, 1, FindingConfidence.HIGH)
+          : duplicate(copy, original, 1, FindingConfidence.MEDIUM, true),
+      );
     }
   }
 
@@ -520,8 +528,12 @@ function duplicate(
   original: GraphSymbol,
   similarity: number,
   confidence: FindingConfidence,
+  /** Same shape, different names or values (a template, not a copy). */
+  shapeOnly = false,
 ): FindingDraft {
   const pct = Math.round(similarity * 100);
+  const a = `${copy.qualifiedName} (${copy.filePath}:${copy.startLine})`;
+  const b = `${original.qualifiedName} (${original.filePath}:${original.startLine})`;
   return {
     type: FindingType.DUPLICATE,
     confidence,
@@ -529,16 +541,18 @@ function duplicate(
     symbolId: copy.id,
     relatedSymbolId: original.id,
     similarity,
-    message:
-      similarity === 1
-        ? `${copy.qualifiedName} (${copy.filePath}:${copy.startLine}) has the same logic as ${original.qualifiedName} (${original.filePath}:${original.startLine}). Reuse one of them.`
-        : `${copy.qualifiedName} (${copy.filePath}:${copy.startLine}) is ${pct}% similar to ${original.qualifiedName} (${original.filePath}:${original.startLine}). Consider reusing it.`,
+    message: shapeOnly
+      ? `${a} has a similar structure to ${b}, with different names or values. A shared helper could cover both.`
+      : similarity === 1
+        ? `${a} has the same logic as ${b}. Reuse one of them.`
+        : `${a} is ${pct}% similar to ${b}. Consider reusing it.`,
     details: {
       path: copy.filePath,
       line: copy.startLine,
       originalPath: original.filePath,
       originalLine: original.startLine,
       tokens: copy.tokenCount ?? 0,
+      ...(shapeOnly ? { reason: 'similar_structure' } : {}),
     },
   };
 }
