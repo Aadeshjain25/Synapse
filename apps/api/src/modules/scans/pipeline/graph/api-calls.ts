@@ -128,9 +128,10 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
   const line = (node: ts.Node) =>
     sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
-  // Names reassigned inside the enclosing for/while loops. A call whose
-  // arguments use one of them depends on the previous iteration (walking a
-  // chain: `node = await db.find(node.parentId)`), so it can't be batched.
+  // Names that change from one iteration to the next inside the enclosing
+  // for/while loops. A call whose arguments use one of them depends on the
+  // previous iteration (walking a chain: `node = await db.find(node.parentId)`,
+  // or paging: `page++`), so it can't be batched.
   let carried = new Set<string>();
 
   const visit = (node: ts.Node, inLoop: boolean): void => {
@@ -151,7 +152,7 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
     ) {
       loop = true;
       const outer = carried;
-      carried = new Set([...outer, ...assignedIn(node)]);
+      carried = new Set([...outer, ...carriedIn(node)]);
       ts.forEachChild(node, (child) => visit(child, loop));
       carried = outer;
       return;
@@ -226,9 +227,15 @@ export function findApiCalls(body: ts.Node, sf: ts.SourceFile): ApiCallHit[] {
   return hits;
 }
 
-/** Identifiers assigned (`x = …`, `x += …`) anywhere inside a node. */
-function assignedIn(node: ts.Node): string[] {
-  const names: string[] = [];
+/**
+ * Loop-carried names inside a loop: identifiers updated in it (`x = …`,
+ * `x += …`, `x++`, `--x`, the for-loop incrementor included), plus names
+ * declared in it from one of those (`const batch = await get(page)`), so a
+ * query on `batch` counts as paging too.
+ */
+function carriedIn(loop: ts.Node): Set<string> {
+  const names = new Set<string>();
+  const decls: ts.VariableDeclaration[] = [];
   const walk = (n: ts.Node) => {
     if (
       ts.isBinaryExpression(n) &&
@@ -236,18 +243,35 @@ function assignedIn(node: ts.Node): string[] {
       n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
       ts.isIdentifier(n.left)
     )
-      names.push(n.left.text);
+      names.add(n.left.text);
+    if (
+      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+      (n.operator === ts.SyntaxKind.PlusPlusToken ||
+        n.operator === ts.SyntaxKind.MinusMinusToken) &&
+      ts.isIdentifier(n.operand)
+    )
+      names.add(n.operand.text);
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isIdentifier(n.name))
+      decls.push(n);
     ts.forEachChild(n, walk);
   };
-  walk(node);
+  walk(loop);
+  // Follow `const a = f(page); const b = g(a)` until nothing new is added.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const d of decls) {
+      const name = (d.name as ts.Identifier).text;
+      if (!names.has(name) && usesAny([d.initializer!], names)) {
+        names.add(name);
+        grew = true;
+      }
+    }
+  }
   return names;
 }
 
 /** Whether any of the expressions mentions one of the names. */
-function usesAny(
-  exprs: ts.NodeArray<ts.Expression>,
-  names: Set<string>,
-): boolean {
+function usesAny(exprs: readonly ts.Node[], names: Set<string>): boolean {
   if (!names.size) return false;
   let found = false;
   const walk = (n: ts.Node) => {

@@ -305,15 +305,22 @@ export class PrReviewService implements OnApplicationBootstrap {
           // Force-pushed away: settle on what is no longer raised only.
           if (!(error instanceof GithubApiError)) throw error;
         }
-        const now = new Date();
+        // One update per reason ("gone", "touched"), not one per flag.
+        const byReason = new Map<string, string[]>();
         for (const s of settle(open, raised, touched))
-          await this.prisma.prFlag.update({
+          byReason.set(s.reason, [...(byReason.get(s.reason) ?? []), s.key]);
+        const now = new Date();
+        for (const [reason, keys] of byReason)
+          await this.prisma.prFlag.updateMany({
             where: {
-              repositoryId_number_key: { repositoryId, number, key: s.key },
+              repositoryId,
+              number,
+              key: { in: keys },
+              outcome: PrFlagOutcome.OPEN,
             },
             data: {
               outcome: PrFlagOutcome.ACTED,
-              reason: s.reason,
+              reason,
               resolvedSha: headSha,
               resolvedAt: now,
             },
