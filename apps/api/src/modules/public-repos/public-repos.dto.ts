@@ -27,6 +27,11 @@ export class PublicRepoStateDto {
   scannedAt!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true })
   commitSha!: string | null;
+  @ApiProperty({
+    description:
+      'PR history has been read. Code results are available before it is.',
+  })
+  historyReady!: boolean;
 }
 
 export class PublicRepoSummaryDto {

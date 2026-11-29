@@ -95,6 +95,70 @@ describe('Public repo pages (e2e)', () => {
     expect(repos[0].scans).toHaveLength(1);
   });
 
+  it('a scan whose server died mid-run (a deploy) is picked up again, not stuck', async () => {
+    const repo = await prisma.repository.findFirstOrThrow({
+      where: { workspace: { slug: PUBLIC_WORKSPACE_SLUG } },
+      include: { scans: true },
+    });
+    const [scan] = repo.scans;
+    // The old instance claimed it, then stopped beating 10 minutes ago.
+    const dieMidRun = () =>
+      prisma.$executeRaw`UPDATE "scans" SET "status" = 'RUNNING',
+        "started_at" = now() - interval '12 minutes',
+        "updated_at" = now() - interval '10 minutes' WHERE "id" = ${scan.id}::uuid`;
+    try {
+      await dieMidRun();
+      const polled = await http().get(url('e2e-org/open-lib')).expect(200);
+      expect((polled.body as PublicRepoStateDto).status).toBe('queued');
+      const again = await prisma.scan.findUniqueOrThrow({
+        where: { id: scan.id },
+      });
+      expect(again).toMatchObject({
+        status: ScanStatus.QUEUED,
+        startedAt: null,
+        stats: { requeued: true },
+      });
+
+      // Cut off a second time: failed with a reason, and opening the page
+      // again starts a fresh scan.
+      await dieMidRun();
+      const failed = await http().get(url('e2e-org/open-lib')).expect(200);
+      expect(failed.body as PublicRepoStateDto).toMatchObject({
+        status: 'failed',
+        error: expect.stringContaining('interrupted') as unknown,
+      });
+      const reopened = await http().post(url('e2e-org/open-lib')).expect(200);
+      expect((reopened.body as PublicRepoStateDto).status).toBe('queued');
+      expect(
+        await prisma.scan.count({
+          where: { repositoryId: repo.id, status: ScanStatus.QUEUED },
+        }),
+      ).toBe(1);
+
+      // A live scan (fresh heartbeat) is left alone, however long it runs.
+      await prisma.$executeRaw`UPDATE "scans" SET "status" = 'RUNNING',
+        "started_at" = now() - interval '12 minutes', "updated_at" = now()
+        WHERE "repository_id" = ${repo.id}::uuid AND "status" = 'QUEUED'`;
+      const live = await http().get(url('e2e-org/open-lib')).expect(200);
+      expect((live.body as PublicRepoStateDto).status).toBe('running');
+    } finally {
+      // Back to one queued scan for the tests below.
+      await prisma.scan.deleteMany({
+        where: { repositoryId: repo.id, id: { not: scan.id } },
+      });
+      await prisma.scan.update({
+        where: { id: scan.id },
+        data: {
+          status: ScanStatus.QUEUED,
+          startedAt: null,
+          finishedAt: null,
+          error: null,
+          stats: undefined,
+        },
+      });
+    }
+  });
+
   it('refuses private, missing, huge or malformed repositories', async () => {
     await http().post(url('e2e-org/secret')).expect(404);
     await http().post(url('e2e-org/nope')).expect(404);
@@ -116,7 +180,11 @@ describe('Public repo pages (e2e)', () => {
       },
     });
     const state = await http().get(url('e2e-org/open-lib')).expect(200);
-    expect((state.body as PublicRepoStateDto).status).toBe('ready');
+    // Code results show before PR history is read.
+    expect(state.body as PublicRepoStateDto).toMatchObject({
+      status: 'ready',
+      historyReady: false,
+    });
 
     await http().get(url('e2e-org/open-lib', '/overview')).expect(200);
     await http().get(url('e2e-org/open-lib', '/files')).expect(200);

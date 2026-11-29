@@ -13,6 +13,7 @@ describe('ScanRunnerService', () => {
       update: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       findMany: jest.fn(),
+      count: jest.fn(),
     },
     repository: { update: jest.fn() },
     finding: { deleteMany: jest.fn() },
@@ -22,7 +23,11 @@ describe('ScanRunnerService', () => {
     sourceFile: { deleteMany: jest.fn() },
     $transaction: jest.fn(),
   };
-  const scans = { enqueue: jest.fn(), request: jest.fn() };
+  const scans = {
+    enqueue: jest.fn(),
+    request: jest.fn(),
+    recoverInterrupted: jest.fn(),
+  };
   const jobs = { enabled: true, enqueue: jest.fn(), process: jest.fn() };
   const steps: ScanStep[] = [];
   const github = { getBranchHeadSha: jest.fn() };
@@ -43,9 +48,26 @@ describe('ScanRunnerService', () => {
       commitSha: null,
       repository: { id: 'r-1', installation: null },
     });
-    prisma.$transaction.mockResolvedValue([]);
+    prisma.$transaction.mockResolvedValue([{ count: 1 }, {}]);
     prisma.scan.findMany.mockResolvedValue([]);
+    prisma.scan.count.mockResolvedValue(0);
+    scans.recoverInterrupted.mockResolvedValue({ requeued: 0, failed: 0 });
   });
+
+  afterEach(() => runner.onModuleDestroy());
+
+  /** The success/failure write: only while this run still owns the scan. */
+  const ownedWrite = (status: ScanStatus) =>
+    expect(prisma.scan.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 's-1',
+          status: ScanStatus.RUNNING,
+          startedAt: expect.any(Date) as unknown,
+        }) as unknown,
+        data: expect.objectContaining({ status }) as unknown,
+      }),
+    );
 
   it('does nothing when the scan was already claimed', async () => {
     prisma.scan.updateMany.mockResolvedValue({ count: 0 });
@@ -82,9 +104,9 @@ describe('ScanRunnerService', () => {
     await runner.run('s-1');
 
     expect(order).toEqual(['fetch', 'parse']);
-    expect(prisma.scan.update).toHaveBeenCalledWith(
+    ownedWrite(ScanStatus.SUCCEEDED);
+    expect(prisma.scan.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 's-1' },
         data: expect.objectContaining({
           status: ScanStatus.SUCCEEDED,
           commitSha: 'a'.repeat(40),
@@ -165,7 +187,8 @@ describe('ScanRunnerService', () => {
 
     await runner.run('s-1');
 
-    expect(prisma.scan.update).toHaveBeenCalledWith(
+    ownedWrite(ScanStatus.FAILED);
+    expect(prisma.scan.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           status: ScanStatus.FAILED,
@@ -184,47 +207,115 @@ describe('ScanRunnerService', () => {
 
     await runner.run('s-1');
 
-    const [[call]] = prisma.scan.update.mock.calls as [
-      [{ data: { error: string } }],
-    ];
-    const data = call.data;
-    expect(data.error).not.toContain('secret');
+    const calls = prisma.scan.updateMany.mock.calls as [
+      { data: { error?: string | null; status?: string } },
+    ][];
+    const failed = calls.find(([c]) => c.data.status === ScanStatus.FAILED);
+    expect(failed?.[0].data.error).toBeDefined();
+    expect(failed?.[0].data.error).not.toContain('secret');
   });
 
-  it('re-queues a scan cut off by a restart, once', async () => {
-    prisma.scan.findMany
-      .mockResolvedValueOnce([{ id: 'cut-1', stats: null }])
-      .mockResolvedValueOnce([{ id: 'cut-1' }, { id: 'q-2' }]);
+  it('drops its result when another process took the scan over', async () => {
+    prisma.$transaction.mockResolvedValue([{ count: 0 }, {}]);
+
+    await runner.run('s-1');
+
+    expect(jobs.enqueue).not.toHaveBeenCalled();
+    expect(prisma.sourceFile.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('a failing run that lost the scan leaves the new run its graph', async () => {
+    steps.push({
+      name: 'parse',
+      run: () => Promise.reject(new ScanError('boom')),
+    });
+    prisma.scan.updateMany
+      .mockResolvedValueOnce({ count: 1 }) // claim
+      .mockResolvedValue({ count: 0 }); // the FAILED write: not ours anymore
+
+    await runner.run('s-1');
+
+    expect(prisma.codeSymbol.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('a re-queued scan first clears what the interrupted run half-wrote', async () => {
+    prisma.scan.findUniqueOrThrow.mockResolvedValue({
+      id: 's-1',
+      commitSha: null,
+      stats: { requeued: true },
+      repository: { id: 'r-1', installation: null },
+    });
+    const step = {
+      name: 'fetch',
+      run: jest.fn(() => {
+        expect(prisma.sourceFile.deleteMany).toHaveBeenCalledWith({
+          where: { scanId: { in: ['s-1'] } },
+        });
+        return Promise.resolve();
+      }),
+    };
+    steps.push(step);
+
+    await runner.run('s-1');
+
+    expect(step.run).toHaveBeenCalled();
+  });
+
+  it('beats while it runs, so a live scan is never taken for a dead one', async () => {
+    jest.useFakeTimers();
+    try {
+      let finish!: () => void;
+      steps.push({
+        name: 'slow',
+        run: () => new Promise<void>((resolve) => (finish = resolve)),
+      });
+      const running = runner.run('s-1');
+      await jest.advanceTimersByTimeAsync(65_000);
+      const beats = (
+        prisma.scan.updateMany.mock.calls as [
+          { data: Record<string, unknown> },
+        ][]
+      ).filter(([c]) => 'updatedAt' in c.data);
+      expect(beats).toHaveLength(2);
+      finish();
+      await running;
+      const after = prisma.scan.updateMany.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(65_000);
+      expect(prisma.scan.updateMany.mock.calls.length).toBe(after);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('on restart, recovers interrupted scans and hands queued ones to the worker', async () => {
+    scans.recoverInterrupted.mockResolvedValue({ requeued: 1, failed: 0 });
+    prisma.scan.findMany.mockResolvedValueOnce([
+      { id: 'cut-1' },
+      { id: 'q-2' },
+    ]);
 
     await runner.recover();
 
-    expect(prisma.scan.updateMany).toHaveBeenCalledTimes(1);
-    expect(prisma.scan.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['cut-1'] }, status: ScanStatus.RUNNING },
-      data: {
-        status: ScanStatus.QUEUED,
-        startedAt: null,
-        stats: { requeued: true },
-      },
-    });
+    expect(scans.recoverInterrupted).toHaveBeenCalledWith();
     expect(scans.enqueue).toHaveBeenCalledTimes(2);
   });
 
-  it('fails a scan that was already re-queued once, so it cannot loop', async () => {
-    prisma.scan.findMany
-      .mockResolvedValueOnce([{ id: 'cut-2', stats: { requeued: true } }])
-      .mockResolvedValueOnce([]);
+  it('while another instance still runs a scan, checks again in 2 minutes until none run', async () => {
+    jest.useFakeTimers();
+    try {
+      prisma.scan.count.mockResolvedValueOnce(1).mockResolvedValue(0);
+      await runner.recover();
+      expect(scans.recoverInterrupted).toHaveBeenCalledTimes(1);
 
-    await runner.recover();
+      await jest.advanceTimersByTimeAsync(2 * 60_000);
+      expect(scans.recoverInterrupted).toHaveBeenCalledTimes(2);
 
-    expect(prisma.scan.updateMany).toHaveBeenCalledTimes(1);
-    expect(prisma.scan.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: { in: ['cut-2'] }, status: ScanStatus.RUNNING },
-        data: expect.objectContaining({ status: ScanStatus.FAILED }) as unknown,
-      }),
-    );
-    expect(scans.enqueue).not.toHaveBeenCalled();
+      // Nothing runs any more: no further checks (the database can sleep).
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      expect(scans.recoverInterrupted).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('stops scans that run far too long', async () => {

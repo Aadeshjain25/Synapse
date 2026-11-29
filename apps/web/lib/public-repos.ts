@@ -20,6 +20,8 @@ export interface PublicRepoState {
   error: string | null;
   scannedAt: string | null;
   commitSha: string | null;
+  /** PR history read; code results (Ask, Cleanup, Files) come before it. */
+  historyReady?: boolean;
 }
 
 export interface AskAnswer {
