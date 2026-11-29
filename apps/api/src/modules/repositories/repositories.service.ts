@@ -34,7 +34,7 @@ export class RepositoriesService {
     workspaceId: string,
     dto: CreateRepositoryDto,
   ): Promise<Repository> {
-    await this.plans.assertRepositories(workspaceId, 1);
+    await this.plans.assertRepositories(workspaceId, [dto.visibility]);
     try {
       return await this.prisma.repository.create({
         data: {
@@ -110,7 +110,7 @@ export class RepositoriesService {
     dto: UpdateRepositoryDto,
   ): Promise<Repository> {
     const existing = await this.findOne(workspaceId, id);
-    if (dto.prBotEnabled === true) await this.plans.assertPrBot(workspaceId);
+    if (dto.prBotEnabled === true) await this.plans.assertPrBot(existing);
     const owner = dto.owner ?? existing.owner;
     const name = dto.name ?? existing.name;
 

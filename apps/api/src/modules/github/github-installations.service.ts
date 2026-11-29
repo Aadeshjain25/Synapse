@@ -171,7 +171,13 @@ export class GithubInstallationsService {
 
     await this.plans.assertGithubRepos(
       membership.workspaceId,
-      dto.githubRepoIds,
+      dto.githubRepoIds.map((id) => ({
+        id,
+        visibility: this.toRepositoryData(
+          byId.get(id) as GithubRepo,
+          installation.id,
+        ).visibility,
+      })),
     );
 
     // One batch for every repository, then one insert for all their scans.

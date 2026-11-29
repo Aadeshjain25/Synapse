@@ -138,8 +138,8 @@ export class PrReviewService implements OnApplicationBootstrap {
     ) {
       return 'skipped';
     }
-    // The PR bot is a Team feature: on Free it stays quiet.
-    if (!(await this.plans.prBotAllowed(repo.workspaceId))) return 'skipped';
+    // Paid plans: every repository. Free: public (open-source) ones only.
+    if (!(await this.plans.prBotAllowed(repo))) return 'skipped';
     const installationId = repo.installation.installationId;
     const base = `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
 

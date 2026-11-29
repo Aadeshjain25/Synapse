@@ -3,18 +3,21 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import type { PlanId } from "@/lib/plans";
+import type { PlanCardId } from "@/lib/plans";
 
 import { useSignedIn } from "./use-signed-in";
 
 /** Pricing button: sign-up for visitors, Settings (with checkout) when signed in. */
 export function PlanCta({
   plan,
+  seats,
   label,
   href,
   featured,
 }: {
-  plan: PlanId;
+  plan: PlanCardId;
+  /** Team: the developers picked on the pricing page. */
+  seats?: number;
   label: string;
   href: string;
   featured: boolean;
@@ -27,9 +30,12 @@ export function PlanCta({
     if (plan === "FREE") {
       target = settings;
       text = "Open app";
-    } else {
-      target = `${settings}?upgrade=${plan}`;
-      text = `Get ${plan === "PRO" ? "Pro" : plan === "TEAM" ? "Team" : "Growth"}`;
+    } else if (plan === "PRO") {
+      target = `${settings}?upgrade=PRO`;
+      text = "Get Pro";
+    } else if (plan === "TEAM") {
+      target = `${settings}?upgrade=TEAM${seats ? `&seats=${seats}` : ""}`;
+      text = "Get Team";
     }
   }
   return (

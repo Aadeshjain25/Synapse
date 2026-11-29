@@ -25,11 +25,11 @@ describe('Billing (e2e)', () => {
   const auth = () => ({ Authorization: `Bearer ${jwt}` });
   const sign = (order: string, pay: string) =>
     createHmac('sha256', 'e2e_secret').update(`${order}|${pay}`).digest('hex');
-  const order = async (plan = 'TEAM') => {
+  const order = async (plan = 'TEAM', seats: number | undefined = 3) => {
     const res = await http()
       .post(`/api/v1/workspaces/${ws}/billing/orders`)
       .set(auth())
-      .send({ plan })
+      .send(plan === 'TEAM' ? { plan, seats } : { plan })
       .expect(201);
     return res.body as {
       orderId: string;
@@ -68,19 +68,61 @@ describe('Billing (e2e)', () => {
   });
 
   it('creates an order at the plan price, never a price from the browser', async () => {
-    const o = await order('TEAM');
+    const o = await order('TEAM', 3);
     expect(o).toMatchObject({
-      amount: 299900,
+      amount: 209700,
       currency: 'INR',
       keyId: 'rzp_test_e2e',
+      seats: 3,
     });
     expect(JSON.stringify(o)).not.toContain('e2e_secret');
+    expect((await order('TEAM', 12)).amount).toBe(838800);
     expect((await order('PRO')).amount).toBe(79900);
-    await http()
-      .post(`/api/v1/workspaces/${ws}/billing/orders`)
-      .set(auth())
-      .send({ plan: 'FREE' })
-      .expect(400);
+    const refuse = (body: object) =>
+      http()
+        .post(`/api/v1/workspaces/${ws}/billing/orders`)
+        .set(auth())
+        .send(body)
+        .expect(400);
+    await refuse({ plan: 'FREE' });
+    // Growth is no longer sold; Team needs 3 to 50 whole seats.
+    await refuse({ plan: 'GROWTH' });
+    await refuse({ plan: 'TEAM' });
+    await refuse({ plan: 'TEAM', seats: 2 });
+    await refuse({ plan: 'TEAM', seats: 51 });
+    await refuse({ plan: 'TEAM', seats: 3.5 });
+    await refuse({ plan: 'TEAM', seats: 3, amount: 100 });
+  });
+
+  it('refuses fewer seats than the workspace has developers', async () => {
+    const invites = [1, 2, 3].map((i) => ({
+      workspaceId: ws,
+      email: `seat-${i}-${email}`,
+      role: 'MEMBER' as const,
+      tokenHash: `seat-${i}-${randomUUID()}`,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    }));
+    await prisma.workspaceInvitation.createMany({ data: invites });
+    try {
+      const res = await http()
+        .post(`/api/v1/workspaces/${ws}/billing/orders`)
+        .set(auth())
+        .send({ plan: 'TEAM', seats: 3 })
+        .expect(400);
+      expect((res.body as { message: string }).message).toContain(
+        'Pay for at least 4 seats',
+      );
+      await http()
+        .post(`/api/v1/workspaces/${ws}/billing/orders`)
+        .set(auth())
+        .send({ plan: 'PRO' })
+        .expect(400);
+      expect((await order('TEAM', 4)).amount).toBe(279600);
+    } finally {
+      await prisma.workspaceInvitation.deleteMany({
+        where: { workspaceId: ws },
+      });
+    }
   });
 
   it('refuses a wrong signature or missing fields, and does not apply the plan', async () => {
@@ -108,7 +150,7 @@ describe('Billing (e2e)', () => {
   });
 
   it('a valid signature applies the plan for 30 days, once', async () => {
-    const o = await order('GROWTH');
+    const o = await order('TEAM', 7);
     const body = {
       razorpay_order_id: o.orderId,
       razorpay_payment_id: 'pay_Good1',
@@ -121,10 +163,17 @@ describe('Billing (e2e)', () => {
       .expect(200);
     const plan = res.body as {
       plan: string;
+      seats: number | null;
       trial: boolean;
       paidUntil: string;
+      limits: { developers: number };
     };
-    expect(plan).toMatchObject({ plan: 'GROWTH', trial: false });
+    expect(plan).toMatchObject({
+      plan: 'TEAM',
+      seats: 7,
+      trial: false,
+      limits: { developers: 7 },
+    });
     const days = (Date.parse(plan.paidUntil) - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(29.9);
     expect(days).toBeLessThanOrEqual(30);
@@ -143,7 +192,7 @@ describe('Billing (e2e)', () => {
   it('the webhook applies a captured payment even if the browser never verified', async () => {
     await prisma.workspace.update({
       where: { id: ws },
-      data: { plan: 'FREE', paidUntil: null },
+      data: { plan: 'FREE', paidUntil: null, seats: null },
     });
     const o = await order('PRO');
     const payload = JSON.stringify({
@@ -218,7 +267,7 @@ describe('Billing (e2e)', () => {
     await http()
       .post(`/api/v1/workspaces/${ws}/billing/orders`)
       .set(auth())
-      .send({ plan: 'TEAM' })
+      .send({ plan: 'TEAM', seats: 3 })
       .expect(503);
   });
 });

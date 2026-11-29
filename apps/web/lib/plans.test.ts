@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { daysLeft, formatInr, PLANS, upgradeMailto } from "./plans";
+import {
+  clampSeats,
+  daysLeft,
+  formatInr,
+  PLANS,
+  teamPriceInr,
+  upgradeMailto,
+} from "./plans";
 
 describe("plans", () => {
   it("formats rupees the Indian way", () => {
@@ -22,10 +29,25 @@ describe("plans", () => {
     expect(decodeURIComponent(href)).toContain("workspace ws-1");
   });
 
-  it("lists Free and Pro for individuals, Team and Growth for teams", () => {
-    expect(PLANS.map((p) => p.id)).toEqual(["FREE", "PRO", "TEAM", "GROWTH"]);
+  it("lists Free and Pro for individuals, Team and Enterprise for teams", () => {
+    expect(PLANS.map((p) => p.id)).toEqual([
+      "FREE",
+      "PRO",
+      "TEAM",
+      "ENTERPRISE",
+    ]);
     expect(PLANS.filter((p) => p.audience === "team").map((p) => p.id)).toEqual(
-      ["TEAM", "GROWTH"],
+      ["TEAM", "ENTERPRISE"],
     );
+  });
+
+  it("prices Team per developer, 3 to 50, never below the workspace's people", () => {
+    expect(teamPriceInr(3)).toBe(2097);
+    expect(teamPriceInr(10)).toBe(6990);
+    expect(clampSeats(1)).toBe(3);
+    expect(clampSeats(80)).toBe(50);
+    expect(clampSeats(4.4)).toBe(4);
+    expect(clampSeats(Number.NaN)).toBe(3);
+    expect(clampSeats(3, 7)).toBe(7);
   });
 });

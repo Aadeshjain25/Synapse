@@ -8,11 +8,16 @@ import {
   ServiceUnavailableException,
   Optional,
 } from '@nestjs/common';
-import { PaymentStatus, type Membership, type Payment } from '@prisma/client';
+import {
+  Plan,
+  PaymentStatus,
+  type Membership,
+  type Payment,
+} from '@prisma/client';
 
 import { PrismaService } from '../../core/database/prisma.service';
 import type { PlanDto } from '../plans/plans.dto';
-import { applyPayment, PLAN_PRICE_PAISE } from '../plans/plans';
+import { applyPayment, PLAN_LABEL, priceOf } from '../plans/plans';
 import { PlansService } from '../plans/plans.service';
 import type { CreateOrderDto, OrderDto, VerifyPaymentDto } from './billing.dto';
 import { RazorpayApi, RazorpayError } from './razorpay.api';
@@ -40,21 +45,32 @@ export class BillingService {
     dto: CreateOrderDto,
   ): Promise<OrderDto> {
     this.razorpay.assertEnabled();
-    const amount = PLAN_PRICE_PAISE[dto.plan];
+    const seats = dto.plan === Plan.TEAM ? (dto.seats ?? null) : null;
+    const amount = priceOf(dto.plan, seats);
     if (!Number.isInteger(amount) || amount < 100) {
       throw new BadRequestException('This plan cannot be bought online.');
+    }
+    // Paying for fewer developers than the workspace has would lock them out.
+    const members = await this.plans.developerCount(membership.workspaceId);
+    const covers = seats ?? (dto.plan === Plan.PRO ? 1 : Infinity);
+    if (members > covers) {
+      throw new BadRequestException(
+        dto.plan === Plan.TEAM
+          ? `This workspace has ${members} developers (counting pending invitations). Pay for at least ${members} seats, or remove members first.`
+          : `${PLAN_LABEL[dto.plan]} is for one developer and this workspace has ${members} (counting pending invitations). Choose Team, or remove members first.`,
+      );
     }
     // One cheaper plan can wait for the current one to end; not two.
     const ws = await this.prisma.workspace.findUnique({
       where: { id: membership.workspaceId },
-      select: { nextPlan: true, nextPaidUntil: true },
+      select: { nextPlan: true, nextSeats: true, nextPaidUntil: true },
     });
     if (
       ws?.nextPlan &&
-      ws.nextPlan !== dto.plan &&
+      (ws.nextPlan !== dto.plan || (ws.nextSeats ?? null) !== seats) &&
       ws.nextPaidUntil &&
       ws.nextPaidUntil > new Date() &&
-      PLAN_PRICE_PAISE[dto.plan] < PLAN_PRICE_PAISE[ws.nextPlan]
+      amount < priceOf(ws.nextPlan, ws.nextSeats)
     ) {
       throw new BadRequestException(
         'A plan change is already scheduled for when this period ends. Write to support@asksynapse.in to change it.',
@@ -68,7 +84,11 @@ export class BillingService {
         amount,
         currency: 'INR',
         receipt,
-        notes: { workspaceId: membership.workspaceId, plan: dto.plan },
+        notes: {
+          workspaceId: membership.workspaceId,
+          plan: dto.plan,
+          ...(seats ? { seats: String(seats) } : {}),
+        },
       });
     } catch (error) {
       if (error instanceof RazorpayError) {
@@ -91,6 +111,7 @@ export class BillingService {
       data: {
         workspaceId: membership.workspaceId,
         plan: dto.plan,
+        seats,
         orderId: order.id,
         amount: order.amount,
         currency: order.currency,
@@ -103,6 +124,7 @@ export class BillingService {
       currency: order.currency,
       keyId: this.razorpay.keyId,
       plan: dto.plan,
+      seats,
     };
   }
 
@@ -199,14 +221,20 @@ export class BillingService {
         select: {
           plan: true,
           paidUntil: true,
+          seats: true,
           nextPlan: true,
+          nextSeats: true,
           nextPaidUntil: true,
         },
       });
       // Same plan stacks; dearer starts now with credit; cheaper waits its turn.
       await tx.workspace.update({
         where: { id: payment.workspaceId },
-        data: applyPayment(ws, payment.plan, now),
+        data: applyPayment(
+          ws,
+          { plan: payment.plan, seats: payment.seats },
+          now,
+        ),
       });
       return true;
     });
