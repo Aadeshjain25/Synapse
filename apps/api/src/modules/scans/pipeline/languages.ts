@@ -33,7 +33,14 @@ const BY_EXTENSION: Record<string, string> = {
 };
 
 /** Languages the code graph understands today. */
-export const PARSED_LANGUAGES = new Set(['typescript', 'javascript', 'python']);
+export const PARSED_LANGUAGES = new Set([
+  'typescript',
+  'javascript',
+  'python',
+  // Single-file components: only their <script> blocks are parsed.
+  'vue',
+  'svelte',
+]);
 
 /** Directories that are build output, dependencies or tooling, never source. */
 const SKIPPED_DIRS = new Set([

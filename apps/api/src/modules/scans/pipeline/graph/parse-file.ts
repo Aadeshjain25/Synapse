@@ -24,14 +24,39 @@ import type {
  */
 export function parseFile(path: string, content: string): FileAnalysis {
   if (isPythonPath(path)) return parsePython(path, content);
+  const sfc = /\.(vue|svelte)$/.test(path);
   const sourceFile = ts.createSourceFile(
     path,
-    content,
+    sfc ? scriptBlocks(content) : content,
     ts.ScriptTarget.Latest,
     true,
     scriptKind(path),
   );
   return new FileParser(sourceFile, path.endsWith('.d.ts')).run();
+}
+
+/**
+ * The <script> blocks of a Vue/Svelte single-file component, with every other
+ * line blanked so line numbers still match the file. Template and style are
+ * not code the graph can parse.
+ */
+export function scriptBlocks(content: string): string {
+  const lines = content.split('\n');
+  let inScript = false;
+  return lines
+    .map((line) => {
+      if (!inScript) {
+        const open = /^\s*<script\b[^>]*>(.*)$/.exec(line);
+        if (!open) return '';
+        inScript = !/<\/script>/.test(open[1]);
+        return inScript ? open[1] : open[1].replace(/<\/script>.*$/, '');
+      }
+      const close = line.indexOf('</script>');
+      if (close < 0) return line;
+      inScript = false;
+      return line.slice(0, close);
+    })
+    .join('\n');
 }
 
 function scriptKind(path: string): ts.ScriptKind {
