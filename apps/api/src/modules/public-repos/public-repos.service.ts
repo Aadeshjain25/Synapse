@@ -288,7 +288,15 @@ export class PublicReposService {
       });
       if (!rows.length) return result;
       const rank = new Map(candidates.map((c, i) => [c.path, i]));
+      // Only files the engine ranked or the AI picked: a same-named method
+      // elsewhere (CookieJarService.replaceAll for a "replaceAll is not a
+      // function" report) is a different function.
+      const known = new Set([
+        ...candidates.map((c) => c.path),
+        ...result.picks.map((p) => p.path),
+      ]);
       const definitions: Definition[] = rows
+        .filter((r) => known.has(r.file.path))
         .map((r) => ({
           name: r.name,
           qualifiedName: r.qualifiedName,

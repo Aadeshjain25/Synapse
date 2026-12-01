@@ -451,6 +451,8 @@ export function pathNoise(paths: string[]): Set<string> {
 export const HISTORY_MIN = 30;
 /** Reciprocal rank fusion constant (Cormack et al. 2009). */
 const RRF_K = 60;
+/** Vue/Svelte components: their scripts carry many UI words. */
+const SFC_WEIGHT = 0.7;
 /** Pinned files move up to at least this index (the short map shows 4). */
 const MAP_PIN_SLOT = 3;
 /** Keep files whose fused score is at least this share of the best. */
@@ -667,7 +669,8 @@ export function buildPlan(input: PlanInput): Plan {
     ...new Set([
       ...taskWords(
         [
-          input.task,
+          // Brand casing ("cURL", "iOS") is one word, not "c" + "url".
+          input.task.replace(/\b([a-z])([A-Z]{2,})\b/g, (w) => w.toLowerCase()),
           ...(input.terms ?? []),
           ...targets.filter((t) => !isFileLike(t)),
         ].join(' '),
@@ -695,6 +698,14 @@ export function buildPlan(input: PlanInput): Plan {
   const hints = [...input.hints, ...targets.filter(isFileLike)].map((h) =>
     h.replace(/^\.?\//, '').toLowerCase(),
   );
+  // File names the task mentions ("insomniaEnv.ts:32" in a stack trace).
+  const mentioned = new Set(
+    [
+      ...input.task.matchAll(
+        /\b([\w.-]+\.(?:[cm]?[jt]sx?|vue|svelte|pyi?))\b/g,
+      ),
+    ].map((m) => m[1].toLowerCase()),
+  );
 
   const original = new Set(keywords);
   // Code named exactly in the task ("rename TokenService.hashToken") is the
@@ -719,6 +730,22 @@ export function buildPlan(input: PlanInput): Plan {
   const pastBonus = useHistory
     ? pastChanges(history, said, idf)
     : new Map<string, number>();
+  const symbolCount = new Map<string, number>();
+  for (const f of input.files)
+    symbolCount.set(f.path, symbolsByFile.get(f.id)?.length ?? 0);
+  /**
+   * Weights every signal shares: huge files (an error catalogue, a
+   * 6,000-line service), which match a word of almost any task, count less.
+   */
+  const scopeWeight = (path: string): number => {
+    let w = 1;
+    // Components carry many words (labels, handlers) in their script;
+    // a match there counts a little less than in the logic they call.
+    if (/\.(vue|svelte)$/.test(path)) w *= SFC_WEIGHT;
+    const n = symbolCount.get(path) ?? 0;
+    if (n > 40) w /= 1 + 0.35 * Math.log2(n / 40);
+    return w;
+  };
   const scored: PlannedFile[] = [];
   /** Weak matches: kept only if they import a strong match (e.g. its controller). */
   const weak: PlannedFile[] = [];
@@ -811,6 +838,7 @@ export function buildPlan(input: PlanInput): Plan {
         ? 8
         : 0;
     score += hinted;
+    if (mentioned.has(file.path.slice(slash + 1).toLowerCase())) score += 20;
     const namedHere = symbols.filter((sym) => named.has(sym.id));
     if (namedHere.length) {
       score += 20;
@@ -824,6 +852,14 @@ export function buildPlan(input: PlanInput): Plan {
     score *=
       roleWeight(file.path, input.task) * areaWeight(file.path, input.task);
     score *= sidePathWeight(file.path);
+    // A compound file name holds the task's word ("curl" in curlparser.ts).
+    const lowerBase = base.toLowerCase();
+    for (const t of original)
+      if (t.length >= 4 && !matched.has(t) && lowerBase.includes(t)) {
+        score += 2 * weight(t);
+        matched.add(t);
+      }
+    score *= scopeWeight(file.path);
     if (score <= 0) continue;
 
     // Need two of the task's words, or one strong signal, unless pointed at.
@@ -920,10 +956,14 @@ export function buildPlan(input: PlanInput): Plan {
     symbolsByFile,
     query,
     30,
-    (p) => roleWeight(p, input.task) * areaWeight(p, input.task),
+    (p) =>
+      roleWeight(p, input.task) * areaWeight(p, input.task) * scopeWeight(p),
   );
   const pastList = [...pastBonus]
-    .map(([path, v]) => [path, v * roleWeight(path, input.task)] as const)
+    .map(
+      ([path, v]) =>
+        [path, v * roleWeight(path, input.task) * scopeWeight(path)] as const,
+    )
     .filter(([path, v]) => v >= 0.3 && !isTestPath(path))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 30)
@@ -935,6 +975,18 @@ export function buildPlan(input: PlanInput): Plan {
     pastList.filter((p) => known.has(p)),
   ];
   const fused = fuseRanks(lists);
+  // A file the report names (a stack-trace frame) outranks any word match.
+  const baseCount = new Map<string, number>();
+  for (const f of input.files) {
+    const b = f.path.slice(f.path.lastIndexOf('/') + 1).toLowerCase();
+    baseCount.set(b, (baseCount.get(b) ?? 0) + 1);
+  }
+  for (const f of input.files) {
+    const b = f.path.slice(f.path.lastIndexOf('/') + 1).toLowerCase();
+    // "index.ts" names nothing; "insomniaColl.ts" names one file.
+    if (mentioned.has(b) && (baseCount.get(b) ?? 0) <= 2)
+      fused.set(f.path, (fused.get(f.path) ?? 0) + 3 / (RRF_K + 1));
+  }
   // Files that changed together with the two best matches: related files,
   // added after the matches rather than competing with them.
   const related = useHistory

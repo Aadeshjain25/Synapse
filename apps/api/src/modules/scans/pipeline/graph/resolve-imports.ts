@@ -12,6 +12,8 @@ const EXTENSIONS = [
   '.mjs',
   '.cjs',
   '.d.ts',
+  '.vue',
+  '.svelte',
 ];
 const INDEX_FILES = EXTENSIONS.map((ext) => `/index${ext}`);
 
