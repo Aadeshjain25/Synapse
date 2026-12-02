@@ -25,7 +25,7 @@ export interface GeminiOptions {
   apiKey: string;
   /** Requests per minute across all calls of this client. */
   rpm?: number;
-  /** minimal | low | medium | high (Gemini 3); default: minimal for lite, low otherwise. */
+  /** minimal | low | medium | high (Gemini 3); unset = the model's default. */
   thinking?: string;
   timeoutMs?: number;
   /** Called before each billed request; throw BudgetExceededError to stop. */
@@ -78,12 +78,12 @@ export class GeminiClient implements LlmClient {
     if (at > now) await sleep(at - now);
   }
 
-  private thinkingConfig(model: string): Record<string, unknown> {
-    if (/gemini-2\./.test(model)) return { thinkingBudget: 0 };
-    return {
-      thinkingLevel:
-        this.opts.thinking || (/lite/.test(model) ? 'minimal' : 'low'),
-    };
+  /** Unset: the model's own default (what v1 ran with); else a Gemini 3 level. */
+  private thinkingConfig(model: string): Record<string, unknown> | undefined {
+    if (!this.opts.thinking) return undefined;
+    if (/gemini-2\./.test(model))
+      return { thinkingBudget: this.opts.thinking === 'minimal' ? 0 : 1024 };
+    return { thinkingLevel: this.opts.thinking };
   }
 
   async complete(model: string, prompt: string): Promise<LlmAnswer> {
@@ -106,7 +106,9 @@ export class GeminiClient implements LlmClient {
               generationConfig: {
                 temperature: 0,
                 responseMimeType: 'application/json',
-                thinkingConfig: this.thinkingConfig(model),
+                ...(this.thinkingConfig(model)
+                  ? { thinkingConfig: this.thinkingConfig(model) }
+                  : {}),
               },
             }),
             signal: AbortSignal.timeout(this.opts.timeoutMs ?? 120_000),
