@@ -399,6 +399,7 @@ describe('MCP server (e2e)', () => {
         'repo_map',
         'show_pattern',
         'check_change',
+        'review_change',
         'list_repositories',
       ]);
       expect(tools[0].inputSchema).toMatchObject({ required: ['task'] });
