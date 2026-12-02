@@ -4,7 +4,7 @@
  *   pnpm --filter api eval:reviewbench -- <ReviewBench checkout>
  *        [--out <run dir>] [--repos <dir>] [--set full|test] [--fetch] [--limit N] [--variants]
  *
- * --fetch first downloads each PR's base and head from the benchmark's
+ * --fetch first downloads (--fetch-only: download, then stop) each PR's base and head from the benchmark's
  * mirrors (github.com/review-bench/<owner>_<repo>), shallow (depth 50), into
  * --repos (default <checkout>/../reviewbench-repos). Like the official
  * runner, history is shallow, so past-fix memory sees little.
@@ -93,7 +93,7 @@ async function fetchTask(repos: string, t: Task): Promise<string> {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const [rbPath] = repoArgs(argv, ['--fetch', '--variants']);
+  const [rbPath] = repoArgs(argv, ['--fetch', '--fetch-only', '--variants']);
   if (!rbPath) {
     console.error(
       'Usage: eval:reviewbench -- <ReviewBench checkout> [--out <dir>] [--fetch] [--set full|test]',
@@ -118,7 +118,7 @@ async function main() {
   const limit = arg(argv, 'limit') ? Number(arg(argv, 'limit')) : undefined;
   const todo = tasks.slice(0, limit ?? tasks.length);
 
-  if (argv.includes('--fetch')) {
+  if (argv.includes('--fetch') || argv.includes('--fetch-only')) {
     let done = 0;
     // One worker per repository, so two tasks never fetch into one dir at once.
     const byRepo = new Map<string, Task[]>();
@@ -139,6 +139,7 @@ async function main() {
     console.log(
       `fetched: ${status.filter((s) => s !== 'missing').length}/${todo.length}`,
     );
+    if (argv.includes('--fetch-only')) return;
   }
 
   const cases: BenchCase[] = todo.map((t) => ({
