@@ -49,7 +49,7 @@ export function loadEnvFile(path: string): Record<string, string> {
   if (!existsSync(path)) return {};
   return Object.fromEntries(
     readFileSync(path, 'utf8')
-      .replace(/^FEFF/, '')
+      .replace(/^﻿/, '')
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#') && l.includes('='))
