@@ -49,7 +49,7 @@ export function loadEnvFile(path: string): Record<string, string> {
   if (!existsSync(path)) return {};
   return Object.fromEntries(
     readFileSync(path, 'utf8')
-      .replace(/^﻿/, '')
+      .replace(/^\uFEFF/, '')
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#') && l.includes('='))
@@ -89,8 +89,14 @@ export function prepareSource(c: BenchCase): {
 } {
   if (c.repoDir && c.base && c.head && existsSync(c.repoDir)) {
     try {
-      const mergeBase =
-        git(c.repoDir, ['merge-base', c.base, c.head]).trim() || c.base;
+      let mergeBase = c.base;
+      try {
+        // Shallow clones (ReviewBench mirrors) may not reach a merge base.
+        mergeBase =
+          git(c.repoDir, ['merge-base', c.base, c.head]).trim() || c.base;
+      } catch {
+        mergeBase = c.base;
+      }
       const diff = git(c.repoDir, [
         'diff',
         '--no-color',
