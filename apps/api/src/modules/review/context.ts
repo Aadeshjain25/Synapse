@@ -328,6 +328,182 @@ export async function findCallers(
 }
 
 /** Signature of a called function: same file first, then a repo search. */
+const BUILTIN_TYPES = new Set([
+  'String',
+  'Number',
+  'Boolean',
+  'Object',
+  'Array',
+  'Promise',
+  'Map',
+  'Set',
+  'Date',
+  'Error',
+  'JSON',
+  'Math',
+  'Record',
+  'Partial',
+  'Pick',
+  'Omit',
+  'Readonly',
+  'List',
+  'Dict',
+  'Optional',
+  'Any',
+  'Union',
+  'Tuple',
+  'None',
+  'True',
+  'False',
+  'Integer',
+  'Long',
+  'Double',
+  'Float',
+  'Void',
+  'Override',
+  'Test',
+  'TODO',
+  'ID',
+  'URL',
+  'HTTP',
+  'API',
+  'JSX',
+  'React',
+  'Exception',
+  'RuntimeException',
+  'IllegalArgumentException',
+  'IllegalStateException',
+  'Collections',
+  'Arrays',
+  'Objects',
+  'Collectors',
+  'Stream',
+  'Optional',
+  'StringBuilder',
+  'Logger',
+  'Self',
+  'Type',
+  'Callable',
+  'Iterable',
+]);
+
+/**
+ * Class/interface/struct names the changed lines extend, implement,
+ * construct or annotate with: `class X(Base)`, `extends Base`, `new Foo(`,
+ * `: Foo`, `Foo[T]`. Their members are what a broken contract breaks.
+ */
+export function referencedTypes(lines: string[], local: Set<string>): string[] {
+  const counts = new Map<string, number>();
+  const bump = (n: string, w: number) => {
+    if (
+      n.length < 4 ||
+      BUILTIN_TYPES.has(n) ||
+      local.has(n) ||
+      /^[A-Z0-9_]+$/.test(n)
+    )
+      return;
+    counts.set(n, (counts.get(n) ?? 0) + w);
+  };
+  // Types declared in these lines are the code itself, not what it uses.
+  const declared = new Set(
+    lines.flatMap((t) =>
+      [
+        ...t.matchAll(
+          /\b(?:class|interface|struct|enum|record|trait|type)\s+([A-Z]\w*)/g,
+        ),
+      ].map((m) => m[1]),
+    ),
+  );
+  const inner = bump;
+  const bumpUsed = (n: string, w: number) => {
+    if (!declared.has(n)) inner(n, w);
+  };
+  for (const text of lines) {
+    if (/^\s*(\/\/|#|\*|import\b|from\b|package\b|require\b)/.test(text))
+      continue;
+    // Generic arguments: Optional[Detector], List<Order>, Map<K, Item>.
+    for (const m of text.matchAll(/[[<,]\s*([A-Z][a-z]\w*)/g))
+      bumpUsed(m[1], 1);
+    // Inheritance weighs most: missing abstract members, changed contracts.
+    for (const m of text.matchAll(
+      /\b(?:extends|implements)\s+([A-Z]\w*)|class\s+\w+\s*\(\s*([A-Z]\w*)|class\s+\w+(?:<[^>]*>)?\s*:\s*([A-Z]\w*)|<\s*([A-Z]\w*)\s*>/g,
+    ))
+      bumpUsed(m[1] ?? m[2] ?? m[3] ?? m[4], 3);
+    for (const m of text.matchAll(
+      /\bnew\s+([A-Z]\w*)|[:]\s*([A-Z]\w*)\b|\b([A-Z][a-z]\w*)\s*[[.(]/g,
+    ))
+      bumpUsed(m[1] ?? m[2] ?? m[3], 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+}
+
+const TYPE_DECL = (name: string) =>
+  new RegExp(
+    `\\b(class|interface|trait|struct|enum|record|protocol|type)\\s+${name}\\b(?!\\s*=\\s*[^{(]*;)|\\btype\\s+${name}\\s+(struct|interface)\\b`,
+  );
+
+/** "path:line  class X(Base):" plus up to 20 member headers (abstract ones marked by the code). */
+async function typeOutline(
+  source: ReviewSource,
+  name: string,
+  /** The file under review: its own types are already in the prompt. */
+  self: string,
+): Promise<string | null> {
+  if (!source.search) return null;
+  const hits = await source.search(name, 60);
+  const def = hits.find(
+    (h) => !isTestFile(h.path) && TYPE_DECL(name).test(h.text),
+  );
+  if (!def || def.path === self) return null;
+  const text = await source.readNew(def.path);
+  if (!text) return null;
+  const lines = text.split('\n');
+  const spans = functionsOf(def.path, text);
+  // The type's extent: braces, or indentation for Python/Ruby.
+  const start = def.line;
+  const indent = /^\s*/.exec(lines[start - 1])![0].length;
+  let end = Math.min(lines.length, start + 400);
+  if (/\{\s*$/.test(lines[start - 1]) || /\{/.test(lines[start - 1] ?? '')) {
+    let depth = 0;
+    for (let i = start - 1; i < lines.length; i++) {
+      for (const ch of lines[i]) {
+        if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+      }
+      if (depth <= 0 && i > start - 1) {
+        end = i + 1;
+        break;
+      }
+    }
+  } else {
+    for (let i = start; i < lines.length; i++) {
+      if (
+        lines[i].trim() &&
+        /^\s*/.exec(lines[i])![0].length <= indent &&
+        !/^\s*(@|#|\)|end\b)/.test(lines[i])
+      ) {
+        end = i;
+        break;
+      }
+    }
+  }
+  const members = spans
+    .filter((s) => s.start > start && s.start <= end)
+    .slice(0, 20)
+    .map((s) => {
+      // Decorators/annotations just above (e.g. @abstractmethod, @Override) matter.
+      const deco = lines
+        .slice(Math.max(start, s.start - 3), s.start - 1)
+        .filter((l) => /^\s*@/.test(l))
+        .map((l) => l.trim());
+      return `${String(s.start).padStart(5)}  ${[...deco, headerAt(lines, s.start)].join(' ')}`.slice(
+        0,
+        220,
+      );
+    });
+  return `${def.path}:${def.line}  ${headerAt(lines, def.line).slice(0, 200)}\n${members.join('\n')}`;
+}
+
 async function signatureOf(
   source: ReviewSource,
   name: string,
@@ -523,6 +699,20 @@ export async function buildFileInput(
     if (sig) sigs.push(sig);
   }
   add('Signatures of functions the changed code calls', sigs.join('\n'));
+
+  const typeNames = referencedTypes(
+    diff.added.map((a) => a.text),
+    new Set(newSpans.map((s) => s.name)),
+  ).slice(0, 4);
+  const types: string[] = [];
+  for (const name of typeNames) {
+    const outline = await typeOutline(source, name, path).catch(() => null);
+    if (outline) types.push(outline);
+  }
+  add(
+    'Types the changed code uses (declaration and members)',
+    types.join('\n\n'),
+  );
 
   const tests = await relatedTests(
     source,
