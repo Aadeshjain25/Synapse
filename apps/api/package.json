@@ -29,7 +29,9 @@
     "eval:cleanup": "ts-node --transpile-only src/eval/run-cleanup.ts",
     "eval:issues:fetch": "ts-node --transpile-only src/eval/issues/fetch-issues.ts",
     "eval:issues": "ts-node --transpile-only src/eval/issues/run-issues.ts",
-    "eval:caught": "ts-node --transpile-only src/eval/caught/run-caught.ts"
+    "eval:caught": "ts-node --transpile-only src/eval/caught/run-caught.ts",
+    "eval:review": "ts-node --transpile-only src/eval/review/run-review.ts",
+    "eval:reviewbench": "ts-node --transpile-only src/eval/review/run-reviewbench.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
