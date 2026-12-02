@@ -44,12 +44,12 @@ describe("demo citations", () => {
     ["apps/api/src/modules/workspaces/workspace-roles.ts", 16, "| Action"],
     [
       "apps/api/src/modules/github/github-webhooks.service.ts",
-      151,
+      167,
       "installation_repositories",
     ],
     [
       "apps/api/src/modules/github/github-webhooks.service.ts",
-      224,
+      244,
       "$transaction",
     ],
   ])("%s L%i contains %s", (path, n, text) => {

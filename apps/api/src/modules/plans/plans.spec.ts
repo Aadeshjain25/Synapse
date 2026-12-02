@@ -9,6 +9,7 @@ import {
   priceOf,
   teamLimits,
   TRIAL_AI_CHECKS,
+  TRIAL_AI_REVIEWS,
 } from './plans';
 import { countRepos } from './plans.service';
 
@@ -24,7 +25,11 @@ describe('plans', () => {
       plan: Plan.TEAM,
       seats: null,
       trial: true,
-      limits: { ...PLAN_LIMITS[Plan.TEAM], aiChecksPerMonth: TRIAL_AI_CHECKS },
+      limits: {
+        ...PLAN_LIMITS[Plan.TEAM],
+        aiChecksPerMonth: TRIAL_AI_CHECKS,
+        aiReviewsPerMonth: TRIAL_AI_REVIEWS,
+      },
     });
   });
 

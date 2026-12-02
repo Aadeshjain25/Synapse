@@ -4,6 +4,7 @@ import {
   BadGatewayException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   FindingType,
@@ -66,6 +67,11 @@ import {
   type PlanSymbol,
 } from './plan';
 import { PlansService } from '../plans/plans.service';
+import { reviewPullRequest } from '../review/engine';
+import { flagsFromEnv, limitsFromEnv, modelsFromEnv } from '../review/flags';
+import { GithubReviewSource } from '../review/github-source';
+import { ReviewLlmService } from '../review/review-llm.service';
+import { WorkingTreeSource } from '../review/working-tree-source';
 
 type RepoWithInstallation = Repository & {
   installation: GithubInstallation | null;
@@ -145,6 +151,8 @@ export class McpToolsService {
     private readonly commits: CommitHistoryService,
     private readonly github: GithubApiService,
     private readonly plans: PlansService,
+    /** review_change: the review engine's model access (paid / free key). */
+    @Optional() private readonly reviewLlms?: ReviewLlmService,
   ) {}
 
   private readonly state = new AsyncLocalStorage<CallState>();
@@ -209,6 +217,8 @@ export class McpToolsService {
         return this.showPattern(workspaceId, args);
       case 'check_change':
         return this.checkChange(workspaceId, args);
+      case 'review_change':
+        return this.reviewChange(workspaceId, args);
       case 'list_repositories':
         return this.listRepositories(workspaceId);
       default:
@@ -1422,6 +1432,66 @@ export class McpToolsService {
       );
     }
     return out.join('\n');
+  }
+
+  /**
+   * review_change: the PR reviewer's engine on an uncommitted diff. Old code
+   * is the scanned commit, new code is old + the diff; callers come from
+   * the scan's graph. Uses the workspace's AI key rules (private code only
+   * on the paid key) and counts as one AI review.
+   */
+  private async reviewChange(
+    workspaceId: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    const diff = typeof args.diff === 'string' ? args.diff : '';
+    if (!diff.trim())
+      throw new ToolInputError(
+        '"diff" is required: pass the output of `git diff` (or `git diff HEAD`).',
+      );
+    if (diff.length > MAX_DIFF_BYTES)
+      throw new ToolInputError(
+        `That diff is ${Math.round(diff.length / 1000)} KB; review_change takes up to ${MAX_DIFF_BYTES / 1000} KB. Review a few files at a time (git diff -- <paths>).`,
+      );
+    const files = parseUnifiedDiff(diff);
+    if (!files.length)
+      throw new ToolInputError(
+        "Couldn't read any files from that diff. Pass unified diff text as printed by `git diff`.",
+      );
+    const { repo, scan } = await this.context(workspaceId, args.repository);
+    if (!this.reviewLlms || !repo.installation || !scan.commitSha)
+      return 'AI review is not available for this repository right now.';
+    const key = await this.reviewLlms.choose(repo);
+    if (!key.ok) return `No AI review: ${key.reason}.`;
+    if (!(await this.plans.useAiReview(workspaceId)))
+      return "No AI review: this workspace's AI reviews for the month are used up.";
+    const inner = new GithubReviewSource(this.github, this.prisma, {
+      repositoryId: repo.id,
+      installationId: repo.installation.installationId,
+      owner: repo.owner,
+      name: repo.name,
+      base: scan.commitSha,
+      head: scan.commitSha,
+    });
+    const result = await reviewPullRequest({
+      pr: { title: str(args.task) ?? 'Local change', files: [] },
+      diff: files,
+      source: new WorkingTreeSource(inner, files),
+      llm: key.llm,
+      models: modelsFromEnv(),
+      flags: flagsFromEnv(),
+      limits: limitsFromEnv(),
+    });
+    if (!result.findings.length)
+      return `No problems found in ${result.stats.reviewedFiles} changed file${result.stats.reviewedFiles === 1 ? '' : 's'}.`;
+    return [
+      `${result.findings.length} problem${result.findings.length === 1 ? '' : 's'} found:`,
+      ...result.findings.map(
+        (f) =>
+          `- ${f.file}:${f.line} (${f.severity}) ${f.issue}` +
+          (f.suggestion ? `\n  Suggested fix: ${f.suggestion}` : ''),
+      ),
+    ].join('\n');
   }
 
   private async checkChange(

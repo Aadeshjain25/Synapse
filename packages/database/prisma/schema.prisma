@@ -308,6 +308,8 @@ model WorkspaceUsage {
   briefs      Int      @default(0)
   /// AI-checked answers on the paid key this month.
   aiChecks    Int      @default(0) @map("ai_checks")
+  /// AI PR reviews (Synapse review engine) this month.
+  aiReviews   Int      @default(0) @map("ai_reviews")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -828,7 +830,7 @@ model PrFlag {
   id           String        @id @default(uuid()) @db.Uuid
   repositoryId String        @map("repository_id") @db.Uuid
   number       Int
-  /// broken_call | removed_used | fixed_before | duplicate | n_plus_one | unused_export | existing_dead_code
+  /// broken_call | removed_used | fixed_before | duplicate | n_plus_one | unused_export | existing_dead_code | ai_review
   kind         String
   /// Stable identity across pushes (kind + path + what it is about).
   key          String
@@ -842,10 +844,20 @@ model PrFlag {
   reason       String?
   resolvedSha  String?       @map("resolved_sha") @db.VarChar(40)
   resolvedAt   DateTime?     @map("resolved_at")
+  /// ai_review: the finding's text (feeds the repo's "don't flag" list on 👎).
+  message      String?
+  /// ai_review: GitHub id of the inline review comment.
+  commentId    String?       @map("comment_id")
+  /// ai_review: GraphQL node id of its review thread (to resolve when fixed).
+  threadId     String?       @map("thread_id")
+  /// ai_review: 👍 / 👎 reactions on the inline comment, last read.
+  thumbsUp     Int           @default(0) @map("thumbs_up")
+  thumbsDown   Int           @default(0) @map("thumbs_down")
 
   repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
   @@unique([repositoryId, number, key])
+  @@index([repositoryId, kind])
   @@index([raisedAt, kind])
   @@map("pr_flags")
 }

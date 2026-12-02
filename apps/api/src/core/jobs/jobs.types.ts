@@ -11,6 +11,13 @@ export interface JobPayloads {
   'history-sync-pr': { repositoryId: string; number: number };
   /** Post or update the PR bot's comment on one pull request. */
   'pr-review': { repositoryId: string; number: number };
+  /** Answer an `@synapse` comment on a pull request (issue or review thread). */
+  'pr-chat': {
+    repositoryId: string;
+    number: number;
+    commentId: string;
+    kind: 'issue' | 'review';
+  };
 }
 
 export type JobName = keyof JobPayloads;

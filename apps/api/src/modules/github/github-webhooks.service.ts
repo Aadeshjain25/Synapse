@@ -17,6 +17,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { GithubConfig } from '../../config/github.config';
 import { PrismaService } from '../../core/database/prisma.service';
 import { JOB_QUEUE, type JobQueue } from '../../core/jobs/jobs.types';
+import { mentionsSynapse } from '../review/chat';
+import { reviewBotEnabled } from '../review/review-llm.service';
 import { ScansService } from '../scans/scans.service';
 
 interface InstallationEvent {
@@ -53,6 +55,20 @@ const PR_ACTIONS = new Set([
   'synchronize',
   'ready_for_review',
 ]);
+
+/** issue_comment / pull_request_review_comment: someone wrote in a PR. */
+interface CommentEvent extends InstallationEvent {
+  repository: { id: number };
+  comment: {
+    id: number;
+    body?: string | null;
+    user?: { type?: string } | null;
+  };
+  /** issue_comment: the issue; `pull_request` is set when it's a PR. */
+  issue?: { number: number; pull_request?: unknown };
+  /** pull_request_review_comment: the PR. */
+  pull_request?: { number: number };
+}
 
 interface InstallationRepositoriesEvent extends InstallationEvent {
   repositories_added?: { id: number }[];
@@ -156,6 +172,10 @@ export class GithubWebhooksService {
         return this.onPush(payload as unknown as PushEvent);
       case 'pull_request':
         return this.onPullRequest(payload as unknown as PullRequestEvent);
+      case 'issue_comment':
+        return this.onComment(payload as unknown as CommentEvent, 'issue');
+      case 'pull_request_review_comment':
+        return this.onComment(payload as unknown as CommentEvent, 'review');
       default:
         return Promise.resolve(false);
     }
@@ -294,6 +314,40 @@ export class GithubWebhooksService {
       );
     }
     return repos.length > 0;
+  }
+
+  /**
+   * `@synapse <question>` in a PR conversation or review thread: a
+   * `pr-chat` job answers it (REVIEW_PR_BOT=1 only). Bots never trigger it.
+   */
+  private async onComment(
+    event: CommentEvent,
+    kind: 'issue' | 'review',
+  ): Promise<boolean> {
+    if (!reviewBotEnabled() || event.action !== 'created') return false;
+    if (event.comment.user?.type === 'Bot') return false;
+    if (!mentionsSynapse(event.comment.body)) return false;
+    const number =
+      kind === 'review'
+        ? event.pull_request?.number
+        : event.issue?.pull_request
+          ? event.issue.number
+          : undefined;
+    if (!number) return false;
+    const repos = await this.findConnectedRepositories(event);
+    const reviewer = repos.find((r) => r.prBotEnabled);
+    if (!reviewer) return false;
+    await this.jobs.enqueue(
+      'pr-chat',
+      {
+        repositoryId: reviewer.id,
+        number,
+        commentId: String(event.comment.id),
+        kind,
+      },
+      { singletonKey: `chat:${reviewer.id}:${event.comment.id}` },
+    );
+    return true;
   }
 
   /** Active repositories connected through this installation (one per workspace). */
