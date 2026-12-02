@@ -219,6 +219,19 @@ export function dedupe(findings: ReviewFinding[]): ReviewFinding[] {
   return kept;
 }
 
+/** Specialists see the diff plus the first part of the context (bodies come first). */
+const SPECIALIST_CONTEXT_TOKENS = 8_000;
+
+export function trimContext(
+  input: FileReviewInput,
+  tokens: number,
+): FileReviewInput {
+  const max = tokens * 4;
+  return input.context.length <= max
+    ? input
+    : { ...input, context: `${input.context.slice(0, max)}\n… (cut)` };
+}
+
 const bySeverity = (a: ReviewFinding, b: ReviewFinding) =>
   SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
 
@@ -280,10 +293,19 @@ export async function reviewPullRequest(
   };
 
   // 1. Context per file (also used with REVIEW_CONTEXT off: diff ±25 lines).
+  // The PR's context budget is shared: a 3-file PR gets 30k per file, a
+  // 25-file PR ~5k per file (never under 4k).
+  const perFileBudget = Math.min(
+    limits.contextTokens,
+    Math.max(
+      4_000,
+      Math.floor(limits.prContextTokens / Math.max(1, chosen.length)),
+    ),
+  );
   const inputs = await mapLimit(chosen, 4, (d) =>
     buildFileInput(req.source, d, {
       enabled: flags.context,
-      tokenBudget: limits.contextTokens,
+      tokenBudget: perFileBudget,
     }).catch((e) => {
       errors.push(`context ${d.newPath}: ${String(e).slice(0, 120)}`);
       return buildFileInput(req.source, d, { enabled: false, tokenBudget: 0 });
@@ -347,17 +369,37 @@ export async function reviewPullRequest(
       risky.security.push(input.path);
     if (risk.concurrency && !isTestFile(input.path))
       risky.concurrency.push(input.path);
-    if (flags.securityPass && risk.security && !isTestFile(input.path))
+    const count = (k: string) => passes.filter((p) => p.kind === k).length;
+    // Files are ranked riskiest/biggest first; each pass takes the top few.
+    if (
+      flags.securityPass &&
+      risk.security &&
+      !isTestFile(input.path) &&
+      count('security') < limits.maxSpecialistFiles
+    )
       passes.push({ kind: 'security', input });
-    if (flags.concurrencyPass && risk.concurrency && !isTestFile(input.path))
+    if (
+      flags.concurrencyPass &&
+      risk.concurrency &&
+      !isTestFile(input.path) &&
+      count('concurrency') < limits.maxSpecialistFiles
+    )
       passes.push({ kind: 'concurrency', input });
   }
   const special = await mapLimit(
-    passes.slice(0, 10),
+    passes,
     limits.concurrency,
     async ({ kind, input }) =>
       toFindings(
-        await call(req.models.finder, specialistPrompt(kind, pr, input, 3)),
+        await call(
+          req.models.finder,
+          specialistPrompt(
+            kind,
+            pr,
+            trimContext(input, SPECIALIST_CONTEXT_TOKENS),
+            3,
+          ),
+        ),
         kind,
         input.path,
         3,

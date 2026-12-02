@@ -95,6 +95,13 @@ export interface ReviewLimits {
   minConfidence: number;
   /** Changed files reviewed per PR, riskiest first. */
   maxFiles: number;
+  /**
+   * Context tokens for the whole PR, shared by its files (each still capped
+   * at contextTokens). Keeps a 25-file PR under the ₹5/review budget.
+   */
+  prContextTokens: number;
+  /** Files given a security/concurrency pass per PR. */
+  maxSpecialistFiles: number;
   /** Parallel finder calls. */
   concurrency: number;
 }
@@ -105,6 +112,8 @@ export const DEFAULT_LIMITS: ReviewLimits = {
   maxFindings: 6,
   minConfidence: 0.6,
   maxFiles: 25,
+  prContextTokens: 120_000,
+  maxSpecialistFiles: 6,
   concurrency: 4,
 };
 
@@ -121,6 +130,14 @@ export function limitsFromEnv(
     maxFindings: num('REVIEW_MAX_FINDINGS', DEFAULT_LIMITS.maxFindings),
     minConfidence: num('REVIEW_MIN_CONFIDENCE', DEFAULT_LIMITS.minConfidence),
     maxFiles: num('REVIEW_MAX_FILES', DEFAULT_LIMITS.maxFiles),
+    prContextTokens: num(
+      'REVIEW_PR_CONTEXT_TOKENS',
+      DEFAULT_LIMITS.prContextTokens,
+    ),
+    maxSpecialistFiles: num(
+      'REVIEW_MAX_SPECIALIST_FILES',
+      DEFAULT_LIMITS.maxSpecialistFiles,
+    ),
     concurrency: num('REVIEW_LLM_CONCURRENCY', DEFAULT_LIMITS.concurrency),
   };
 }
