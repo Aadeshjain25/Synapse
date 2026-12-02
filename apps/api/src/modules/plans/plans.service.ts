@@ -266,6 +266,29 @@ export class PlansService {
   }
 
   /**
+   * Counts one AI PR review for this month, atomically. False when the
+   * plan's reviews are used up (Pro 100; Team 60 per developer; trial 60).
+   */
+  async useAiReview(workspaceId: string): Promise<boolean> {
+    const { limits } = await this.current(workspaceId);
+    if (limits.aiReviewsPerMonth <= 0) return false;
+    const rows = await this.prisma.$queryRaw<{ ai_reviews: number }[]>`
+      INSERT INTO "workspace_usage" ("workspace_id", "month", "ai_reviews", "updated_at")
+      VALUES (${workspaceId}::uuid, ${monthKey(new Date())}, 1, now())
+      ON CONFLICT ("workspace_id", "month") DO UPDATE
+        SET "ai_reviews" = "workspace_usage"."ai_reviews" + 1, "updated_at" = now()
+        WHERE "workspace_usage"."ai_reviews" < ${limits.aiReviewsPerMonth}
+      RETURNING "ai_reviews"`;
+    return rows.length > 0;
+  }
+
+  /** Whether the workspace is on a paid (or trial) plan: it uses the paid AI key. */
+  async paidPlan(workspaceId: string): Promise<boolean> {
+    const { plan } = await this.current(workspaceId);
+    return plan !== Plan.FREE;
+  }
+
+  /**
    * The workspace whose paid AI checks a signed-in user spends: their
    * paying (or trialling) workspace on the biggest plan. Null: none.
    */

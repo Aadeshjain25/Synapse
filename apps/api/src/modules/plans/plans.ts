@@ -14,6 +14,8 @@ export interface PlanLimits {
   briefsPerMonth: number;
   /** AI-checked answers per calendar month on the paid AI key. */
   aiChecksPerMonth: number;
+  /** AI PR reviews (inline review comments) per calendar month. */
+  aiReviewsPerMonth: number;
   /** PR bot on every repository. */
   prBot: boolean;
   /** PR bot on public repositories, even when `prBot` is off. */
@@ -27,6 +29,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     publicRepositories: 2,
     briefsPerMonth: 50,
     aiChecksPerMonth: 50,
+    aiReviewsPerMonth: 20,
     prBot: false,
     prBotPublic: true,
   },
@@ -36,6 +39,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     publicRepositories: 0,
     briefsPerMonth: 1000,
     aiChecksPerMonth: 1000,
+    aiReviewsPerMonth: 100,
     prBot: true,
     prBotPublic: true,
   },
@@ -46,6 +50,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     publicRepositories: 0,
     briefsPerMonth: 2000,
     aiChecksPerMonth: 5000,
+    aiReviewsPerMonth: 600,
     prBot: true,
     prBotPublic: true,
   },
@@ -56,6 +61,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     publicRepositories: 0,
     briefsPerMonth: 10000,
     aiChecksPerMonth: 15000,
+    aiReviewsPerMonth: 1800,
     prBot: true,
     prBotPublic: true,
   },
@@ -77,6 +83,7 @@ export function teamLimits(seats: number): PlanLimits {
     publicRepositories: 0,
     briefsPerMonth: Math.max(2000, 300 * seats),
     aiChecksPerMonth: Math.max(5000, 500 * seats),
+    aiReviewsPerMonth: AI_REVIEWS_PER_SEAT * seats,
     prBot: true,
     prBotPublic: true,
   };
@@ -116,6 +123,11 @@ export function priceOf(plan: Plan, seats?: number | null): number {
 
 /** AI-checked answers in the free trial: enough to judge them, not a free Team. */
 export const TRIAL_AI_CHECKS = 300;
+
+/** AI PR reviews: Team gets this many per developer per month. */
+export const AI_REVIEWS_PER_SEAT = 60;
+/** AI PR reviews in the free trial. */
+export const TRIAL_AI_REVIEWS = 60;
 
 /** One payment buys this many days of a plan. */
 export const PAID_PERIOD_DAYS = 30;
@@ -180,7 +192,11 @@ export function effectivePlan(
       plan: Plan.TEAM,
       seats: null,
       trial: true,
-      limits: { ...PLAN_LIMITS[Plan.TEAM], aiChecksPerMonth: TRIAL_AI_CHECKS },
+      limits: {
+        ...PLAN_LIMITS[Plan.TEAM],
+        aiChecksPerMonth: TRIAL_AI_CHECKS,
+        aiReviewsPerMonth: TRIAL_AI_REVIEWS,
+      },
     };
   }
   return {
