@@ -297,4 +297,75 @@ describe('GithubWebhooksService', () => {
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
   });
+
+  describe('@synapse comments', () => {
+    const env = process.env.REVIEW_PR_BOT;
+    afterAll(() => (process.env.REVIEW_PR_BOT = env));
+    const comment = (body: string, extra: Record<string, unknown> = {}) => ({
+      action: 'created',
+      installation: { id: 42 },
+      repository: { id: 7 },
+      comment: { id: 555, body, user: { type: 'User' } },
+      issue: { number: 12, pull_request: {} },
+      ...extra,
+    });
+
+    it('queues a pr-chat job for a mention in a PR conversation', async () => {
+      process.env.REVIEW_PR_BOT = '1';
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-2', prBotEnabled: true },
+      ]);
+      await expect(
+        service.handle('d-c1', 'issue_comment', comment('@synapse why?')),
+      ).resolves.toBe('processed');
+      expect(jobs.enqueue).toHaveBeenCalledWith(
+        'pr-chat',
+        { repositoryId: 'r-2', number: 12, commentId: '555', kind: 'issue' },
+        { singletonKey: 'chat:r-2:555' },
+      );
+    });
+
+    it('queues review-thread mentions with the PR number', async () => {
+      process.env.REVIEW_PR_BOT = '1';
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-2', prBotEnabled: true },
+      ]);
+      await service.handle(
+        'd-c2',
+        'pull_request_review_comment',
+        comment('@synapse is this safe?', {
+          issue: undefined,
+          pull_request: { number: 13 },
+        }),
+      );
+      expect(jobs.enqueue).toHaveBeenCalledWith(
+        'pr-chat',
+        { repositoryId: 'r-2', number: 13, commentId: '555', kind: 'review' },
+        { singletonKey: 'chat:r-2:555' },
+      );
+    });
+
+    it('ignores plain issues, bots, no mention, and REVIEW_PR_BOT off', async () => {
+      process.env.REVIEW_PR_BOT = '1';
+      prisma.repository.findMany.mockResolvedValue([
+        { id: 'r-2', prBotEnabled: true },
+      ]);
+      await service.handle(
+        'd-c3',
+        'issue_comment',
+        comment('@synapse hi', { issue: { number: 1 } }),
+      );
+      await service.handle(
+        'd-c4',
+        'issue_comment',
+        comment('@synapse hi', {
+          comment: { id: 1, body: '@synapse hi', user: { type: 'Bot' } },
+        }),
+      );
+      await service.handle('d-c5', 'issue_comment', comment('looks good'));
+      process.env.REVIEW_PR_BOT = '';
+      await service.handle('d-c6', 'issue_comment', comment('@synapse hi'));
+      expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+  });
 });

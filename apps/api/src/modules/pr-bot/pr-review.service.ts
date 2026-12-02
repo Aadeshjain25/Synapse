@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   OnApplicationBootstrap,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -44,6 +45,7 @@ import {
   type WhyItem,
 } from './pr-analysis';
 import { PlansService } from '../plans/plans.service';
+import { AI_REVIEW_KIND, AiReviewService } from '../review/ai-review.service';
 
 interface GhPullDetail {
   number: number;
@@ -51,6 +53,9 @@ interface GhPullDetail {
   draft?: boolean;
   user: { login: string } | null;
   head: { sha: string };
+  base?: { sha: string };
+  title?: string;
+  body?: string | null;
 }
 
 interface GhPullFileDetail {
@@ -104,6 +109,8 @@ export class PrReviewService implements OnApplicationBootstrap {
     config: ConfigService,
     private readonly plans: PlansService,
     private readonly explore: ExploreService,
+    /** AI review (REVIEW_PR_BOT=1): inline findings + a block in the comment. */
+    @Optional() private readonly aiReview?: AiReviewService,
   ) {
     this.webUrl = config.getOrThrow<AppConfig>('app').webUrl;
   }
@@ -173,7 +180,25 @@ export class PrReviewService implements OnApplicationBootstrap {
       pull,
       ghFiles,
     );
-    const body = renderComment(model);
+    const ai =
+      this.aiReview?.enabled && pull.base
+        ? await this.aiReview.review({
+            repo,
+            installationId,
+            number,
+            title: pull.title ?? '',
+            body: pull.body,
+            baseSha: pull.base.sha,
+            headSha: pull.head.sha,
+            files: ghFiles,
+            previousSha: existing?.headSha ?? null,
+          })
+        : null;
+    const body = ai
+      ? `${renderComment(model)}
+
+${ai.section}`
+      : renderComment(model);
 
     let commentId = existing?.commentId ?? null;
     let outcome: ReviewOutcome;
@@ -233,6 +258,17 @@ export class PrReviewService implements OnApplicationBootstrap {
         line: f.line ?? null,
       })),
       why: model.why.length,
+      ...(ai
+        ? {
+            ai: {
+              findings: ai.findings.length,
+              posted: ai.posted,
+              fixed: ai.fixed,
+              skipped: ai.skipped ?? null,
+              inr: ai.inr ?? null,
+            },
+          }
+        : {}),
     } satisfies Prisma.InputJsonObject;
     await this.prisma.prReview.upsert({
       where: { repositoryId_number: { repositoryId, number } },
@@ -285,7 +321,13 @@ export class PrReviewService implements OnApplicationBootstrap {
     try {
       const raised = raisedFlags(model);
       const open = await this.prisma.prFlag.findMany({
-        where: { repositoryId, number, outcome: PrFlagOutcome.OPEN },
+        // AI findings settle in AiReviewService (fixed = thread resolved).
+        where: {
+          repositoryId,
+          number,
+          outcome: PrFlagOutcome.OPEN,
+          kind: { not: AI_REVIEW_KIND },
+        },
         select: { key: true, kind: true, path: true },
       });
       if (open.length && previousSha && previousSha !== headSha) {
