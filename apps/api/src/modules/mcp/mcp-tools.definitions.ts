@@ -207,6 +207,27 @@ const TOOLS: McpTool[] = [
     },
   },
   {
+    name: 'review_change',
+    title: 'AI review of a change',
+    description:
+      "Pass your `git diff` for a code review by Synapse's PR reviewer: real bugs only (logic, nulls, async, errors, security, broken contracts), each with file, line and the concrete failure. Uses the team's code graph for callers. Counts as one AI review.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        diff: {
+          type: 'string',
+          description: 'Unified diff, e.g. the output of `git diff HEAD`.',
+        },
+        task: {
+          type: 'string',
+          description: 'One line on what the change is for (optional).',
+        },
+        repository: REPOSITORY_ARG,
+      },
+      required: ['diff'],
+    },
+  },
+  {
     name: 'list_repositories',
     title: 'List repositories',
     description:
@@ -215,15 +236,18 @@ const TOOLS: McpTool[] = [
   },
 ];
 
-/** Every Synapse tool only reads: none writes, deletes or calls out. */
+/**
+ * Every Synapse tool only reads: none writes or deletes. review_change asks
+ * an AI model, so it is neither idempotent nor closed-world.
+ */
 export const MCP_TOOLS: McpTool[] = TOOLS.map((tool) => ({
   ...tool,
   annotations: {
     title: tool.title,
     readOnlyHint: true,
     destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
+    idempotentHint: tool.name !== 'review_change',
+    openWorldHint: tool.name === 'review_change',
   },
 }));
 

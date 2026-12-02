@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ExploreModule } from '../explore/explore.module';
 import { GithubApiModule } from '../github/github-api.module';
 import { OAuthModule } from '../oauth/oauth.module';
+import { ReviewModule } from '../review/review.module';
 import { ScansModule } from '../scans/scans.module';
 import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { ApiTokensController } from './api-tokens.controller';
@@ -17,6 +18,7 @@ import { McpToolsService } from './mcp-tools.service';
     ExploreModule,
     GithubApiModule,
     OAuthModule,
+    ReviewModule,
     ScansModule,
     WorkspacesModule,
   ],
