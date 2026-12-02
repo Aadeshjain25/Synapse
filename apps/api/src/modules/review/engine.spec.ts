@@ -228,6 +228,49 @@ describe('reviewPullRequest', () => {
   });
 });
 
+describe('verifier outage', () => {
+  it('retries on the finder model, then keeps only high findings', async () => {
+    const { source, diff } = setup();
+    const llm = new FakeLlm((p, model) => {
+      if (p.includes('final checker'))
+        return model === models.verifier ? null : null;
+      if (p.includes('## File: src/util.ts') && p.includes('senior engineer'))
+        return [
+          {
+            line: 2,
+            quote: 'return a - b;',
+            issue: 'subtracts',
+            severity: 'high',
+          },
+        ];
+      if (p.includes('## File: src/auth.ts') && p.includes('senior engineer'))
+        return [
+          {
+            line: 3,
+            quote: 'const token = sign(user);',
+            issue: 'null user',
+            severity: 'medium',
+          },
+        ];
+      return [];
+    });
+    const result = await reviewPullRequest({
+      pr: { title: 't', files: [] },
+      diff,
+      source,
+      llm,
+      models,
+    });
+    const checks = llm.calls.filter((c) => c.prompt.includes('final checker'));
+    expect(checks.map((c) => c.model)).toEqual([
+      models.verifier,
+      models.finder,
+    ]);
+    expect(result.findings.every((f) => f.severity === 'high')).toBe(true);
+    expect(result.findings.length).toBeLessThanOrEqual(3);
+  });
+});
+
 describe('toFindings / checkQuote / dedupe', () => {
   const f = (o: Partial<ReviewFinding>): ReviewFinding => ({
     file: 'a.ts',

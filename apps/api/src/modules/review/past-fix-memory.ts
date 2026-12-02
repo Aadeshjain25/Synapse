@@ -1,4 +1,13 @@
 import { isFix, MIN_RECENT_FIXES, RECENT_DAYS } from '../mcp/past-fixes';
+import { languageOf } from '../scans/pipeline/languages';
+
+/** Dependency bumps, releases and merges are not bug fixes, whatever they say. */
+const HOUSEKEEPING =
+  /^(chore|build|ci|release|bump|merge|revert)\b|\b(deps|dependabot|renovate|bump(ed|s)?|upgrade)\b/i;
+
+/** A commit whose title says it fixed a bug (not dependency/release housekeeping). */
+export const isBugFix = (title: string) =>
+  isFix(title) && !HOUSEKEEPING.test(title);
 import type { FileReviewInput } from './context';
 import type { CommitNote, ReviewSource } from './source';
 import type { ReviewFinding } from './types';
@@ -46,6 +55,9 @@ export async function pastFixFindings(
   max = 2,
 ): Promise<ReviewFinding[]> {
   if (!source.blame || !input.diff.oldPath) return [];
+  // Only code: manifests, lockfiles, translations and docs aren't "fixes" to undo.
+  const lang = languageOf(input.diff.oldPath);
+  if (!lang || lang === 'graphql' || lang === 'prisma') return [];
   const removed = input.diff.removed.filter(
     (r) => !TRIVIAL.test(r.text) && r.text.trim().length > 3,
   );
@@ -60,7 +72,7 @@ export async function pastFixFindings(
   >();
   for (const r of removed) {
     const note = blamed.get(r.line);
-    if (!note || !isFix(note.title) || /^revert\b/i.test(note.title)) continue;
+    if (!note || !isBugFix(note.title)) continue;
     const entry = byCommit.get(note.sha) ?? { note, lines: [] };
     entry.lines.push(r);
     byCommit.set(note.sha, entry);
@@ -107,7 +119,7 @@ export async function recentFixNote(
   const now = Math.max(...history.map((h) => h.at?.getTime() ?? 0));
   const since = now - RECENT_DAYS * 24 * 3600 * 1000;
   const fixes = history.filter(
-    (h) => isFix(h.title) && (h.at?.getTime() ?? 0) >= since,
+    (h) => isBugFix(h.title) && (h.at?.getTime() ?? 0) >= since,
   );
   if (fixes.length < MIN_RECENT_FIXES) return null;
   return `${input.path} needed ${fixes.length} bug fixes in the 6 months before this PR: ${fixes

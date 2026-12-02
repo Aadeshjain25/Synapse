@@ -1,6 +1,11 @@
 import { parseUnifiedDiff } from '../mcp/diff';
 import { buildFileInput } from './context';
-import { newLineFor, pastFixFindings, recentFixNote } from './past-fix-memory';
+import {
+  isBugFix,
+  newLineFor,
+  pastFixFindings,
+  recentFixNote,
+} from './past-fix-memory';
 import { MemorySource, wholeFileDiff } from './testing';
 
 const oldText = [
@@ -83,5 +88,16 @@ describe('newLineFor', () => {
   it('maps a removed old line to the new line at the same spot', () => {
     const patch = '@@ -1,4 +1,3 @@\n a\n-b\n c\n d';
     expect(newLineFor(patch, 2)).toBe(2);
+  });
+});
+
+describe('isBugFix', () => {
+  it('ignores dependency, release and merge commits that mention fixes', () => {
+    expect(isBugFix('Fix double charge on retry (#412)')).toBe(true);
+    expect(
+      isBugFix('chore(deps): 35 updates from Dependabot, with fixes'),
+    ).toBe(false);
+    expect(isBugFix('Bump lodash to fix CVE')).toBe(false);
+    expect(isBugFix('Merge pull request #9 from x/fix-crash')).toBe(false);
   });
 });

@@ -433,10 +433,14 @@ export async function reviewPullRequest(
     );
     stats.afterQuoteCheck = quoted.length;
     if (quoted.length) {
-      const answer = await call(
-        req.models.verifier,
-        verifierPrompt(pr, inputs, quoted.slice(0, 40)),
-      );
+      const prompt = verifierPrompt(pr, inputs, quoted.slice(0, 40));
+      let answer = await call(req.models.verifier, prompt);
+      // Verifier model down (503s): ask the finder model once instead.
+      if (
+        !Array.isArray((answer as { keep?: unknown })?.keep) &&
+        req.models.finder !== req.models.verifier
+      )
+        answer = await call(req.models.finder, prompt);
       const keep = (answer as { keep?: unknown })?.keep;
       if (Array.isArray(keep)) {
         const picked: { f: ReviewFinding; confidence: number }[] = [];
@@ -465,8 +469,8 @@ export async function reviewPullRequest(
           )
           .map((p) => p.f);
       } else {
-        // Verifier failed: keep the most severe quoted findings rather than nothing.
-        final = quoted.filter((f) => f.severity !== 'low');
+        // No verifier at all: only high-severity findings, at most 3.
+        final = quoted.filter((f) => f.severity === 'high').slice(0, 3);
       }
     } else final = [];
   } else {
