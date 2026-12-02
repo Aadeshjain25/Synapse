@@ -117,13 +117,9 @@ export function prepareSource(c: BenchCase): {
         note: 'git',
       };
     } catch (e) {
-      if (c.diff)
-        return {
-          source: new DiffOnlySource(),
-          diff: c.diff,
-          note: `diff-only (git failed: ${String(e).slice(0, 80)})`,
-        };
-      throw e;
+      // The repository is there but git failed (low memory, a lock): fail
+      // the PR so a resume redoes it, never silently review it diff-only.
+      throw new Error(`git failed on ${c.repoDir}: ${String(e).slice(0, 300)}`);
     }
   }
   if (!c.diff) throw new Error(`No repository and no diff for ${c.url}`);
