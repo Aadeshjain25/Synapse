@@ -74,12 +74,20 @@ export function benchEnv(): Record<string, string | undefined> {
   return { ...loadEnvFile(file), ...process.env };
 }
 
-const git = (dir: string, args: string[]) =>
-  execFileSync('git', ['-C', dir, ...args], {
-    encoding: 'utf8',
-    maxBuffer: 1024 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
+/** git, retried once: a concurrent git process can make one call fail. */
+const git = (dir: string, args: string[]): string => {
+  const run = () =>
+    execFileSync('git', ['-C', dir, ...args], {
+      encoding: 'utf8',
+      maxBuffer: 1024 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  try {
+    return run();
+  } catch {
+    return run();
+  }
+};
 
 /** The PR as GitHub shows it: merge-base(base, head)..head. */
 export function prepareSource(c: BenchCase): {
@@ -197,7 +205,9 @@ export async function runBench(opts: RunOptions): Promise<RunSummary> {
   const todo = opts.cases.slice(0, opts.limit ?? opts.cases.length);
   let quota = false;
   for (const [i, c] of todo.entries()) {
-    if (reviews[c.url] !== undefined) continue;
+    // Resume: skip finished PRs, retry ones that crashed last time.
+    const prior = details[c.url];
+    if (reviews[c.url] !== undefined && !(prior && 'crash' in prior)) continue;
     try {
       const { source, diff, note } = prepareSource(c);
       const result = await reviewPullRequest({
