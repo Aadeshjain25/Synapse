@@ -88,6 +88,7 @@ export class GeminiClient implements LlmClient {
 
   async complete(model: string, prompt: string): Promise<LlmAnswer> {
     let lastError = '';
+    let serverErrors = 0;
     for (let attempt = 0; attempt < 6; attempt++) {
       await this.pace();
       await this.opts.beforeCall?.(model);
@@ -128,8 +129,11 @@ export class GeminiClient implements LlmClient {
         continue;
       }
       if (res.status >= 500) {
+        // Overloaded model: a few quick tries, then let the caller fall back
+        // to another model instead of waiting minutes.
         lastError = String(res.status);
-        await sleep(8_000 * (attempt + 1));
+        if (++serverErrors >= 3) break;
+        await sleep(4_000 * serverErrors);
         continue;
       }
       if (!res.ok)
