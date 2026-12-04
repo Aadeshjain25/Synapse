@@ -41,3 +41,5 @@ mcp-publisher.exe
 .mcpregistry_*
 
 .idea/
+
+.env.bench
