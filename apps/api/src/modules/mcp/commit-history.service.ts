@@ -11,7 +11,7 @@ export interface CommitInfo {
   pullRequest: number | null;
 }
 
-interface BlameResult {
+export interface BlameResult {
   repository: {
     object: {
       blame?: {
@@ -41,7 +41,7 @@ interface RestCommit {
   author: { login?: string } | null;
 }
 
-const BLAME_QUERY = `query($owner: String!, $name: String!, $sha: String!, $path: String!) {
+export const BLAME_QUERY = `query($owner: String!, $name: String!, $sha: String!, $path: String!) {
   repository(owner: $owner, name: $name) {
     object(expression: $sha) {
       ... on Commit {
