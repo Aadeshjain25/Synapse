@@ -21,3 +21,8 @@ every tool. This is not the official leaderboard judge.
 - Precision is fine (0.44). The verifier cuts too much, but the finder is the main limit.
 - Next: a stronger finder model pilot (10 PRs, gemini-3.5-flash).
 
+
+## Research conclusion (Dec 2026)
+- Leaders (CodeRabbit, Greptile, Qodo) use strong models to find bugs and cheap models for the rest.
+- They verify findings with checks against the code (grep, ast-grep), not with a second LLM opinion.
+- Next: multiple finder runs plus a merge call, a stronger finder model, and code-graph checks instead of the LLM verifier.
