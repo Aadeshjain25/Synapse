@@ -27,6 +27,13 @@ import { isTestPath } from '../scans/pipeline/cleanup/paths';
 import { parseFile } from '../scans/pipeline/graph/parse-file';
 import { ScansService } from '../scans/scans.service';
 import { raisedFlags, settle } from './acted-on';
+import {
+  neverTwiceEnabled,
+  neverTwiceMaxAgeDays,
+  renderNeverTwice,
+  type NeverTwiceWarning,
+} from './never-twice';
+import { neverTwiceForPull } from './never-twice-github';
 import { changedCodeFlags, type ParsedChange } from './changed-code';
 import {
   COMMENT_MARKER,
@@ -194,11 +201,18 @@ export class PrReviewService implements OnApplicationBootstrap {
             previousSha: existing?.headSha ?? null,
           })
         : null;
-    const body = ai
-      ? `${renderComment(model)}
-
-${ai.section}`
-      : renderComment(model);
+    const neverTwice = await this.neverTwice(
+      repo,
+      installationId,
+      pull,
+      ghFiles,
+    );
+    const sections = [
+      renderComment(model),
+      renderNeverTwice(neverTwice, `https://github.com/${repo.fullName}`),
+      ai?.section ?? '',
+    ].filter((x) => x.trim());
+    const body = sections.join('\n\n');
 
     let commentId = existing?.commentId ?? null;
     let outcome: ReviewOutcome;
@@ -258,6 +272,11 @@ ${ai.section}`
         line: f.line ?? null,
       })),
       why: model.why.length,
+      neverTwice: neverTwice.map((w) => ({
+        path: w.path,
+        line: w.line,
+        fix: w.fix.pr ?? w.fix.sha.slice(0, 7),
+      })),
       ...(ai
         ? {
             ai: {
@@ -302,6 +321,35 @@ ${ai.section}`
       `PR bot ${repo.fullName}#${number}: ${outcome}, risk ${model.risk.level}`,
     );
     return outcome;
+  }
+
+  /**
+   * Never Twice (never-twice.ts): lines this PR removes that a past bug fix
+   * added. No AI; GitHub blame at the PR's base. Never stops the comment.
+   */
+  private async neverTwice(
+    repo: { owner: string; name: string; fullName: string },
+    installationId: string,
+    pull: GhPullDetail,
+    files: GhPullFileDetail[],
+  ): Promise<NeverTwiceWarning[]> {
+    if (!neverTwiceEnabled() || !pull.base) return [];
+    try {
+      return await neverTwiceForPull(
+        this.github,
+        installationId,
+        repo.owner,
+        repo.name,
+        pull.base.sha,
+        files,
+        { maxAgeDays: neverTwiceMaxAgeDays() },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Never Twice ${repo.fullName}#${pull.number} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
   }
 
   /**

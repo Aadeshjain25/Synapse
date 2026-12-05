@@ -32,7 +32,8 @@
     "eval:caught": "ts-node --transpile-only src/eval/caught/run-caught.ts",
     "eval:review": "ts-node --transpile-only src/eval/review/run-review.ts",
     "eval:reviewbench": "ts-node --transpile-only src/eval/review/run-reviewbench.ts",
-    "eval:live": "ts-node --transpile-only src/eval/review/run-live.ts"
+    "eval:live": "ts-node --transpile-only src/eval/review/run-live.ts",
+    "eval:never-twice": "ts-node --transpile-only src/eval/never-twice/run-never-twice.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
