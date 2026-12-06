@@ -166,8 +166,9 @@ describe('never twice', () => {
     expect(renderNeverTwice([], 'x')).toBe('');
   });
 
-  it('is on by default and reads its settings from env', () => {
-    expect(neverTwiceEnabled({})).toBe(true);
+  it('is off by default and reads its settings from env', () => {
+    expect(neverTwiceEnabled({})).toBe(false);
+    expect(neverTwiceEnabled({ NEVER_TWICE: '1' })).toBe(true);
     expect(neverTwiceEnabled({ NEVER_TWICE: '0' })).toBe(false);
     expect(neverTwiceMaxAgeDays({})).toBe(730);
     expect(neverTwiceMaxAgeDays({ NEVER_TWICE_MAX_AGE_DAYS: '365' })).toBe(365);
