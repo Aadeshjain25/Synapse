@@ -50,7 +50,7 @@ const FAQ = [
   },
   {
     q: "How do I pay?",
-    a: "Monthly, in rupees: the price you see is what you pay. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days, renewals add up, and nothing is charged automatically. Prefer an invoice? Email us.",
+    a: "Monthly, in rupees: the price you see is what you pay. Pay in Settings with UPI, cards or netbanking through Razorpay; one payment covers 30 days, renewals add up, and nothing is charged automatically. Prefer an invoice? Email us. Outside India, founding teams pay $99 a month by invoice, by bank transfer in USD, GBP or EUR.",
   },
   {
     q: "Is my code used to train AI?",
@@ -206,18 +206,20 @@ export default function PricingPage() {
           >
             <div className="flex flex-col gap-1">
               <h2 className="font-semibold">
-                Design partners: 3 months of Team, free
+                Founding teams: $99 a month, flat, for up to 10 developers
               </h2>
               <p className="text-sm text-muted-foreground">
-                For early teams who&apos;ll tell us what works and what
-                doesn&apos;t. A short call a month, that&apos;s it.
+                A free 14-day pilot on one of your repositories, set up with
+                the founder, then $99 a month for the whole team, locked for a
+                year. Pay by bank transfer in USD, GBP or EUR, or in rupees.
+                A few places left.
               </p>
             </div>
             <Button asChild variant="outline" className="shrink-0">
               <a
-                href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent("Synapse design partner")}`}
+                href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent("Synapse founding team")}`}
               >
-                Become a design partner
+                Start a founding pilot
               </a>
             </Button>
           </div>
