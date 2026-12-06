@@ -45,12 +45,16 @@ export interface NeverTwiceOptions {
 
 export const NEVER_TWICE_DEFAULTS = { maxAgeDays: 730, maxWarnings: 3 };
 
-/** NEVER_TWICE (default on) and NEVER_TWICE_MAX_AGE_DAYS. */
+/**
+ * NEVER_TWICE (default off) and NEVER_TWICE_MAX_AGE_DAYS. Off by default:
+ * the Dec 2026 replay (600 changes, 4 repos) found only 2.6% of warnings
+ * were followed by the bug coming back, so it isn't precise enough to show.
+ */
 export function neverTwiceEnabled(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
   const v = env.NEVER_TWICE?.trim();
-  return !v || !/^(0|false|off|no)$/i.test(v);
+  return !!v && /^(1|true|on|yes)$/i.test(v);
 }
 
 export function neverTwiceMaxAgeDays(
@@ -79,6 +83,9 @@ const NOT_BEHAVIOUR =
 /** Generated, vendored or non-code files: never warned on. */
 const SKIP_PATH =
   /(^|\/)(dist|build|vendor|node_modules|__generated__|generated)\//i;
+/** Test code in any language (isTestPath misses some Ruby/Go/Java layouts). */
+const TEST_PATH =
+  /(^|\/)(spec|specs|test|tests|__tests__|testing|e2e|fixtures?)\/|(_test\.go|_spec\.rb|_test\.py|Tests?\.java|Tests?\.kt|\.(spec|test)\.[cm]?[jt]sx?)$/;
 const SKIP_FILE =
   /(\.lock|\.min\.(js|css)|\.snap|\.svg|\.md|\.mdx|\.txt|\.json|\.ya?ml|\.po|\.properties|\.lock\.json|lock\.yaml)$/i;
 
@@ -105,7 +112,12 @@ export function isRealFix(fix: FixCommit): boolean {
 
 /** Paths worth checking: real source files, not tests or generated code. */
 export function checkablePath(path: string): boolean {
-  if (isTestPath(path) || SKIP_PATH.test(path) || SKIP_FILE.test(path))
+  if (
+    isTestPath(path) ||
+    TEST_PATH.test(path) ||
+    SKIP_PATH.test(path) ||
+    SKIP_FILE.test(path)
+  )
     return false;
   const lang = languageOf(path);
   return !!lang && lang !== 'graphql' && lang !== 'prisma';

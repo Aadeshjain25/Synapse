@@ -165,12 +165,11 @@ class Repo {
     c: Commit,
     w: NeverTwiceWarning,
   ): Promise<{ how: string; sha: string; subject: string } | null> {
-    const since = c.at.toISOString();
     const until = new Date(c.at.getTime() + LOOKAHEAD_DAYS * DAY).toISOString();
     const reverts = await git(this.dir, [
       'log',
       '--first-parent',
-      `--since=${since}`,
+      `${c.sha}..HEAD`,
       `--until=${until}`,
       '--format=%H%x01%s%x01%b%x02',
     ]);
@@ -191,7 +190,7 @@ class Repo {
       try {
         out = await git(this.dir, [
           'log',
-          `--since=${since}`,
+          `${c.sha}..HEAD`,
           `--until=${until}`,
           '--format=%H%x01%s',
           '-S',
@@ -204,7 +203,7 @@ class Repo {
       }
       for (const l of out.split('\n').filter(Boolean)) {
         const [sha, subject] = l.split('\x01');
-        if (sha === c.sha) continue;
+        if (sha === c.sha || sha === w.fix.sha) continue;
         if (isBugFix(subject) || /^revert\b/i.test(subject))
           return { how: 'fix re-added the line', sha, subject };
       }
@@ -226,7 +225,9 @@ async function main(argv: string[]) {
     argv.find((a) => !a.startsWith('--') && existsSync(a)) ?? '.',
   );
   const perRepo = Number(arg(argv, 'per-repo') ?? 150);
-  const only = arg(argv, 'repos')?.split(',');
+  const only = arg(argv, 'repos')
+    ?.split(/[,\s]+/)
+    .filter(Boolean);
   const out = resolve(arg(argv, 'out') ?? 'never-twice.md');
   const repos = readdirSync(root)
     .filter((d) => d.endsWith('.git') && (!only || only.includes(d)))
