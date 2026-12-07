@@ -100,6 +100,42 @@ describe('analyseCleanup: dead code', () => {
     expect(r.findings).toEqual([]);
   });
 
+  it('treats exports and public methods of a published library as API', () => {
+    const lib = {
+      'packages/sdk/src/store.ts': [
+        'export class Store {',
+        '  find() {}',
+        '  private helper() {}',
+        '}',
+      ].join('\n'),
+      'packages/sdk/src/config.ts': 'export const systemConfig = {};',
+    };
+    const published = scan(
+      lib,
+      new Map([
+        [
+          'packages/sdk/package.json',
+          '{ "name": "sdk", "exports": { "./store": "./dist/store.js" } }',
+        ],
+      ]),
+    );
+    expect(summary(published)).toEqual(['DEAD_CODE/HIGH Store.helper']);
+
+    const privatePkg = scan(
+      lib,
+      new Map([
+        [
+          'packages/sdk/package.json',
+          '{ "name": "sdk", "private": true, "main": "./dist/index.js" }',
+        ],
+      ]),
+    );
+    expect(summary(privatePkg)).toEqual([
+      'DEAD_CODE/MEDIUM packages/sdk/src/config.ts',
+      'DEAD_CODE/MEDIUM packages/sdk/src/store.ts',
+    ]);
+  });
+
   it('treats files npm scripts run as entry points', () => {
     const r = scan(
       {
