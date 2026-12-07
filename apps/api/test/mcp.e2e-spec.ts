@@ -499,8 +499,9 @@ describe('MCP server (e2e)', () => {
       expect(text).toContain(
         'Line 3 is in TokenService.rotateRefreshToken (L2–4',
       );
-      expect(text).toContain(
-        '- Rotate refresh tokens on every use (L2–4) · PR #12 · confirmed',
+      // Each decision carries the month it was made.
+      expect(text).toMatch(
+        /- Rotate refresh tokens on every use \(L2–4\) · PR #12 · [A-Z][a-z]{2,3} \d{4} · confirmed/,
       );
       expect(text).toContain(
         'A stolen refresh token stops working after one use.',
