@@ -1,7 +1,7 @@
 import {
-  isFrozenCopy,
   isConfigPath,
   isConventionalEntry,
+  isFrozenCopy,
   isRouteFile,
   isTestPath,
 } from './paths';
