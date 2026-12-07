@@ -185,6 +185,14 @@ export class DecisionDto {
   @ApiPropertyOptional({ nullable: true, type: Number }) pullRequest!:
     number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) url!: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'When the decision was made (its PR merged, else recorded)',
+  })
+  decidedAt!: Date | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) symbolName!:
+    string | null;
 }
 
 export class FileStoryDto {

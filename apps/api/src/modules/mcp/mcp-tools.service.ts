@@ -37,6 +37,7 @@ import {
   CommitHistoryService,
   formatCommit,
 } from './commit-history.service';
+import { laterChanges, monthYear, staleNote } from './decision-freshness';
 import { applyHunks, parseUnifiedDiff, type DiffFile } from './diff';
 import { freshnessNote, type Freshness } from './freshness';
 import { buildRepoMap } from './repo-map';
@@ -793,16 +794,60 @@ export class McpToolsService {
       }
     }
 
+    // Is each decision still current? Blame its lines today (one GitHub call
+    // for the file) and flag later changes that rewrote them.
+    const shown = [...atLine, ...elsewhere].slice(0, 12);
+    const blame =
+      repo.installation &&
+      scan.commitSha &&
+      shown.some((d) => d.startLine && d.decidedAt)
+        ? await this.commits.blameRanges(
+            repo.installation.installationId,
+            repo.owner,
+            repo.name,
+            scan.commitSha,
+            path,
+          )
+        : [];
+    const currentLines = (d: Decision) => {
+      // A symbol name survives line shifts better than stored numbers.
+      const sym = d.symbolName
+        ? story.symbols.find(
+            (x) =>
+              x.qualifiedName === d.symbolName ||
+              x.qualifiedName.endsWith(`.${d.symbolName}`),
+          )
+        : undefined;
+      if (sym) return { startLine: sym.startLine, endLine: sym.endLine };
+      return d.startLine
+        ? { startLine: d.startLine, endLine: d.endLine ?? d.startLine }
+        : null;
+    };
     const pushDecisions = (title: string, list: Decision[]) => {
       if (!list.length) return;
       out.push('', title);
       for (const d of list.slice(0, 6)) {
+        const when = monthYear(d.decidedAt);
         out.push(
-          `- ${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}${d.pullRequest ? ` · PR #${d.pullRequest}` : ''}${d.status === 'CONFIRMED' ? ' · confirmed' : ''}`,
+          `- ${d.summary}${d.startLine ? ` (${lines(d.startLine, d.endLine)})` : ''}${d.pullRequest ? ` · PR #${d.pullRequest}` : ''}${when ? ` · ${when}` : ''}${d.status === 'CONFIRMED' ? ' · confirmed' : ''}`,
         );
         if (d.rationale && d.rationale !== d.summary)
           out.push(`  ${clipText(d.rationale.replace(/\s+/g, ' '), 500)}`);
         if (d.url) out.push(`  ${d.url}`);
+        const range = blame.length ? currentLines(d) : null;
+        const note = range
+          ? staleNote(
+              laterChanges(
+                {
+                  pullRequest: d.pullRequest,
+                  decidedAt: d.decidedAt ? new Date(d.decidedAt) : null,
+                  ...range,
+                },
+                blame,
+              ),
+            )
+          : null;
+        if (note) out.push(`  ${note}`);
       }
     };
     pushDecisions('## Decisions', atLine);
