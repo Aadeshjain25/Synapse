@@ -396,7 +396,11 @@ export class ExploreService {
           decision: { repositoryId, status: { not: 'REJECTED' } },
         },
         include: {
-          decision: { include: { pullRequest: { select: { number: true } } } },
+          decision: {
+            include: {
+              pullRequest: { select: { number: true, mergedAt: true } },
+            },
+          },
         },
         take: 50,
       }),
@@ -424,6 +428,8 @@ export class ExploreService {
       endLine: l.endLine,
       pullRequest: l.decision.pullRequest?.number ?? null,
       url: l.decision.sourceUrl,
+      decidedAt: l.decision.pullRequest?.mergedAt ?? l.decision.createdAt,
+      symbolName: l.symbolName,
     }));
 
     const prs = touched

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { GithubApiError, GithubApiService } from '../github/github-api.service';
+import type { BlameRange } from './decision-freshness';
 
 export interface CommitInfo {
   sha: string;
@@ -114,6 +115,41 @@ export class CommitHistoryService {
         `blame ${owner}/${name}:${path} failed: ${error.message}`,
       );
       return null;
+    }
+  }
+
+  /**
+   * Every blame range of `path` at `sha` (one GraphQL call): which commit
+   * last wrote each block of lines. Empty on any GitHub error.
+   */
+  async blameRanges(
+    installationId: string,
+    owner: string,
+    name: string,
+    sha: string,
+    path: string,
+  ): Promise<BlameRange[]> {
+    try {
+      const data = await this.github.graphqlForInstallation<BlameResult>(
+        installationId,
+        BLAME_QUERY,
+        { owner, name, sha, path },
+      );
+      return (data.repository?.object?.blame?.ranges ?? []).map((r) => ({
+        startLine: r.startingLine,
+        endLine: r.endingLine,
+        sha: r.commit.oid,
+        title: joinCutHeadline(r.commit.messageHeadline, r.commit.messageBody)
+          .headline,
+        pullRequest: r.commit.associatedPullRequests.nodes[0]?.number ?? null,
+        at: r.commit.committedDate ? new Date(r.commit.committedDate) : null,
+      }));
+    } catch (error) {
+      // Freshness is a bonus: never let it break `why`.
+      this.logger.warn(
+        `blame ${owner}/${name}:${path} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
     }
   }
 
