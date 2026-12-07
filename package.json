@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "dotenv": "^17.4.2",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "smee-client": "^4.3.0",
     "turbo": "^2.11.13",
     "typescript": "5.9.3"
