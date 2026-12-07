@@ -118,3 +118,17 @@ export function isTypesPath(path: string): boolean {
     path,
   );
 }
+
+/**
+ * Code that is copied on purpose and never edited together: versioned
+ * migration scripts (1.13.0.ts, migrations/), generated SDK clients.
+ * Similar logic there isn't duplication anyone should merge.
+ */
+export function isFrozenCopy(path: string): boolean {
+  return (
+    /(^|\/)(migrations?|alembic)\//.test(path) ||
+    /(^|\/)v?\d+\.\d+\.\d+[\w.-]*\.[cm]?[jt]s$/.test(path) ||
+    /(^|\/)(generated|__generated__|codegen)\//.test(path) ||
+    /(^|\/)sdk\/(.*\/)?[\w-]+_client\//.test(path)
+  );
+}

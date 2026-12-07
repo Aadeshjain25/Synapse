@@ -13,6 +13,7 @@ import {
   LIFECYCLE_METHODS,
   isConfigPath,
   isConventionalEntry,
+  isFrozenCopy,
   isTestPath,
 } from './paths';
 
@@ -50,7 +51,7 @@ const NEAR_THRESHOLD = 0.85;
 export function analyseCleanup(input: CleanupInput): FindingDraft[] {
   const pathOf = new Map(input.files.map((f) => [f.id, f.path]));
   const entries = entryFiles(input);
-  const dead = findDeadCode(input, pathOf, entries);
+  const dead = findDeadCode(input, pathOf, entries, libraryDirs(input.configs));
   const duplicates = findDuplicates(input.graph.symbols);
   const api = findApiCalls(input.graph);
   return [...dead, ...duplicates, ...api];
@@ -62,7 +63,11 @@ function findDeadCode(
   { graph, files }: CleanupInput,
   pathOf: Map<string, string>,
   entries: Set<string>,
+  libraries: string[] = [],
 ): FindingDraft[] {
+  // Inside a published npm package, exports are API for other repos.
+  const inLibrary = (path: string) =>
+    libraries.some((dir) => dir === '' || path.startsWith(`${dir}/`));
   const symbolById = new Map(graph.symbols.map((s) => [s.id, s]));
   const prodUse = new Map<string, number>();
   const testUse = new Map<string, number>();
@@ -163,6 +168,9 @@ function findDeadCode(
     if (!symbols?.length || ignoredFile(file.id)) continue;
     if (entries.has(file.id) || graph.wholeModuleUsed.has(file.id)) continue;
     if (symbols.some((s) => published.has(s.id))) continue;
+    // Published packages often expose files through dist/ subpaths we can't
+    // map back to source; an exporting file there is public API.
+    if (inLibrary(file.path) && symbols.some((s) => s.exported)) continue;
     if ((prodImporters.get(file.id) ?? 0) > 0) continue;
     if (
       symbols.some((s) => (prodUse.get(s.id) ?? 0) > 0 && foreignUse.has(s.id))
@@ -218,7 +226,7 @@ function findDeadCode(
         owner &&
         (prodUse.get(owner.id) ?? 0) === 0 &&
         !owner.decorators.length &&
-        !(isEntryFile && owner.exported)
+        !((isEntryFile || inLibrary(symbol.filePath)) && owner.exported)
       )
         continue;
       if (LIFECYCLE_METHODS.has(symbol.name)) continue;
@@ -227,6 +235,13 @@ function findDeadCode(
       if (/^__\w+__$/.test(symbol.name) || symbol.decorators.length) continue;
       if (owner?.decorators.length) continue; // e.g. controller handlers called by the framework
       if (owner && polymorphic.has(owner.id)) continue;
+      // Public methods of a class a library exports are called by its users.
+      if (
+        owner?.exported &&
+        !symbol.isPrivate &&
+        (published.has(owner.id) || inLibrary(symbol.filePath))
+      )
+        continue;
       if (
         symbol.filePath.endsWith('.py') &&
         calledPythonMethods.has(symbol.name)
@@ -257,7 +272,13 @@ function findDeadCode(
       symbol.kind === CodeSymbolKind.TYPE_ALIAS;
 
     if (symbol.exported) {
-      if (isEntryFile || isType || published.has(symbol.id)) continue;
+      if (
+        isEntryFile ||
+        isType ||
+        published.has(symbol.id) ||
+        inLibrary(symbol.filePath)
+      )
+        continue;
       findings.push({
         ...base,
         confidence: tests ? FindingConfidence.LOW : FindingConfidence.MEDIUM,
@@ -342,6 +363,32 @@ function entryFiles({ files, configs, resolver }: CleanupInput): Set<string> {
   return entries;
 }
 
+/**
+ * Folders of npm packages published for others to install: not private,
+ * and they declare what they publish (main/module/exports/types).
+ */
+export function libraryDirs(configs: Map<string, string>): string[] {
+  const dirs: string[] = [];
+  for (const [path, text] of configs) {
+    if (!path.endsWith('package.json')) continue;
+    try {
+      const json = JSON.parse(text) as Record<string, unknown>;
+      if (json.private === true || typeof json.name !== 'string') continue;
+      if (
+        ['main', 'module', 'exports', 'types', 'typings'].some(
+          (k) => json[k] !== undefined,
+        )
+      )
+        dirs.push(
+          path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '',
+        );
+    } catch {
+      continue;
+    }
+  }
+  return dirs;
+}
+
 /** package.json "exports": { "./*": "./src/*.tsx" } → every matching file is public. */
 function wildcardEntries(
   dir: string,
@@ -416,6 +463,7 @@ function findDuplicates(symbols: GraphSymbol[]): FindingDraft[] {
         s.fingerprint &&
         (s.tokenCount ?? 0) >= EXACT_MIN_TOKENS &&
         !isTestPath(s.filePath) &&
+        !isFrozenCopy(s.filePath) &&
         !s.filePath.endsWith('.d.ts'),
     )
     .sort(

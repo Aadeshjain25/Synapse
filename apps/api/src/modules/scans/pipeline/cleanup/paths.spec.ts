@@ -1,6 +1,7 @@
 import {
   isConfigPath,
   isConventionalEntry,
+  isFrozenCopy,
   isRouteFile,
   isTestPath,
 } from './paths';
@@ -38,5 +39,17 @@ describe('paths: framework-loaded files', () => {
   it('knows Next.js route files', () => {
     expect(isRouteFile('apps/web/app/terms/page.tsx')).toBe(true);
     expect(isRouteFile('apps/web/components/legal.tsx')).toBe(false);
+  });
+});
+
+describe('isFrozenCopy', () => {
+  it('matches versioned migrations and generated SDK clients only', () => {
+    expect(isFrozenCopy('server/setup/scriptsPg/1.13.0.ts')).toBe(true);
+    expect(isFrozenCopy('db/migrations/0001_init.ts')).toBe(true);
+    expect(isFrozenCopy('packages/sdk/python/superglue_client/client.py')).toBe(
+      true,
+    );
+    expect(isFrozenCopy('server/lib/billing/usageService.ts')).toBe(false);
+    expect(isFrozenCopy('src/api/client.ts')).toBe(false);
   });
 });
