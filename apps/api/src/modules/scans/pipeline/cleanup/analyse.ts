@@ -13,6 +13,7 @@ import {
   LIFECYCLE_METHODS,
   isConfigPath,
   isConventionalEntry,
+  isFrozenCopy,
   isTestPath,
 } from './paths';
 
@@ -462,6 +463,7 @@ function findDuplicates(symbols: GraphSymbol[]): FindingDraft[] {
         s.fingerprint &&
         (s.tokenCount ?? 0) >= EXACT_MIN_TOKENS &&
         !isTestPath(s.filePath) &&
+        !isFrozenCopy(s.filePath) &&
         !s.filePath.endsWith('.d.ts'),
     )
     .sort(
