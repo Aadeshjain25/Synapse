@@ -46,9 +46,9 @@ describe('isFrozenCopy', () => {
   it('matches versioned migrations and generated SDK clients only', () => {
     expect(isFrozenCopy('server/setup/scriptsPg/1.13.0.ts')).toBe(true);
     expect(isFrozenCopy('db/migrations/0001_init.ts')).toBe(true);
-    expect(
-      isFrozenCopy('packages/sdk/python/superglue_client/client.py'),
-    ).toBe(true);
+    expect(isFrozenCopy('packages/sdk/python/superglue_client/client.py')).toBe(
+      true,
+    );
     expect(isFrozenCopy('server/lib/billing/usageService.ts')).toBe(false);
     expect(isFrozenCopy('src/api/client.ts')).toBe(false);
   });
