@@ -2,6 +2,13 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-12-08
+
+- `why` shows when each decision was made and warns when its lines changed after it (#150)
+- Cleanup: exports and public methods of published npm packages count as public API, not dead code (#150)
+- Cleanup: versioned migration scripts and generated SDK clients are skipped in duplicate detection (#150)
+- Never Twice: warns when a PR brings back a mistake an earlier PR fixed; off by default (#147)
+
 ## 2026-11-03
 
 - Ask on public repo pages answers more kinds of question: explain a flow step by step, which tests cover something, unused code, and recent changes
