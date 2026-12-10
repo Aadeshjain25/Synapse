@@ -362,6 +362,9 @@ export class ExploreService {
           select: { startLine: true, file: { select: { path: true } } },
         },
       },
+      // Postgres sorts the enum in declared order (HIGH, MEDIUM, LOW): a repo
+      // with more than 500 findings must never drop its sure ones.
+      orderBy: [{ confidence: 'asc' }, { id: 'asc' }],
       take: 500,
     });
     return rows
