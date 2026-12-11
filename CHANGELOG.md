@@ -2,6 +2,10 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-12-11
+
+- Cleanup tab never drops sure findings on repos with more than 500 findings (#152)
+
 ## 2026-12-08
 
 - `why` shows when each decision was made and warns when its lines changed after it (#150)
