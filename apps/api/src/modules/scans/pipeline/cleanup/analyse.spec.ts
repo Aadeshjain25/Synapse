@@ -199,6 +199,17 @@ describe('analyseCleanup: duplicates and API calls', () => {
     expect(r.name(dup as FindingDraft)).toBe('b');
   });
 
+  it('ignores copies in versioned migration scripts', () => {
+    // pangolin: server/setup/scriptsPg/1.13.0.ts and 1.19.0.ts.
+    const r = scan({
+      'server/setup/1.13.0.ts': longFn('generateName', 'summarise'),
+      'server/setup/1.19.0.ts': longFn('generateName', 'summarise'),
+    });
+    expect(r.findings.filter((f) => f.type === FindingType.DUPLICATE)).toEqual(
+      [],
+    );
+  });
+
   it('same shape with different field names or values is MEDIUM "similar structure", not HIGH', () => {
     // hoppscotch: updateUserLastActiveOn vs updateUserLastLoggedOn.
     const update = (name: string, field: string, status: string) =>
