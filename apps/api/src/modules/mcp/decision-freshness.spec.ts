@@ -56,6 +56,21 @@ describe('decision freshness', () => {
     ).toEqual([]);
   });
 
+  it('counts a change to only part of the lines, and names a commit without a PR by its sha', () => {
+    const changes = laterChanges(decision, [
+      range({
+        startLine: 18,
+        endLine: 30,
+        sha: 'b'.repeat(40),
+        title: 'Hotfix',
+        pullRequest: null,
+        at: new Date('2026-08-01T00:00:00Z'),
+      }),
+    ]);
+    expect(changes).toHaveLength(1);
+    expect(staleNote(changes)).toContain('bbbbbbb "Hotfix" (Aug 2026)');
+  });
+
   it('needs a decision date to judge', () => {
     expect(
       laterChanges({ ...decision, decidedAt: null }, [
