@@ -1,0 +1,692 @@
+{
+  "cases": [
+    {
+      "repo": "pallets/flask",
+      "issue": 3214,
+      "title": "Better error message when view return type is not supported",
+      "body": "One of the most common errors/questions on Stack Overflow is some variant of \"what does 'dict object is not callable' mean, how do I return JSON?\" Now that #3111 is merged, returning `dict` from a view produces a JSON response. However, there are still plenty of other types that will produce that error, such as returning a `bool`, or a `User` object, or a list of rows from a database query.\r\n\r\n`Flask.make_response` should check whether an otherwise unhandled value is a `BaseResponse` subclass or a `callable` before treating it as such. Then it can raise a more helpful error.",
+      "labels": [
+        "save-for-sprint"
+      ],
+      "sha": "8bb71852849907d1b67ba7514cf1812348e11b44",
+      "parent": "6ac4b937793afa54e93ed303d0a05c32f397ae54",
+      "files": [
+        {
+          "path": "flask/app.py",
+          "ranges": [
+            [
+              29,
+              29
+            ],
+            [
+              2066,
+              2066
+            ],
+            [
+              2074,
+              2074
+            ],
+            [
+              2078,
+              2078
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 2526,
+      "title": "Invalid range with send_file() and xsendfile causes ValueError",
+      "body": "```python\r\nfrom flask import Flask, send_file\r\n\r\napp = Flask(__name__)\r\napp.use_x_sendfile = True\r\n\r\n\r\n@app.route('/')\r\ndef index():\r\n    return send_file('/etc/passwd', mimetype='text/plain', conditional=True)\r\n```\r\n\r\n`http get http://127.0.0.1:8009/ Range:bytes=10000-` (the range needs to be invalid, so depending on the file sent the number needs to be higher) fails with this ValueError:\r\n\r\n```pytb\r\nTraceback (most recent call last):\r\n  File \"/home/adrian/dev/indico/env/lib/python2.7/site-packages/flask/app.py\", line 1982, in wsgi_app\r\n    response = self.full_dispatch_request()\r\n  File \"/home/adrian/dev/indico/env/lib/python2.7/site-packages/flask/app.py\", line 1614, in full_dispatch_request\r\n    rv = self.handle_user_exception(e)\r\n  File \"/home/adrian/dev/indico/env/lib/python2.7/site-packages/flask/app.py\", line 1517, in handle_user_exception\r\n    reraise(exc_type, exc_value, tb)\r\n  File \"/home/adrian/dev/indico/env/lib/python2.7/site-packages/flask/app.py\", line 1612, in full_dispatch_request\r\n    rv = self.dispatch_request()\r\n  File \"/home/adrian/dev/indico/env/lib/python2.7/site-packages/flask/app.py\", line 1598, in dispatch_request\r\n    return self.view_functions[rule.endpoint](**req.view_args)\r\n  File \"/home/adrian/dev/indico/src/flasktest.py\", line 10, in index\r\n    return send_file('/etc/passwd', mimetype='text/plain', conditional=True)\r\n  File \"/home/adrian/dev/indico/env/lib/python2.7/site-packages/flask/helpers.py\", line 594, in send_file\r\n    file.close()\r\nAttributeError: 'NoneType' object has no attribute 'close'\r\n```\r\n\r\nProbably just a missing `if file is not None` check.",
+      "labels": [
+        "bug"
+      ],
+      "sha": "c52e1b7388c17466a551391cdf81964bf0b7aef0",
+      "parent": "f347d3c59e3304474ca85b17e24261f127b27282",
+      "files": [
+        {
+          "path": "flask/helpers.py",
+          "ranges": [
+            [
+              594,
+              594
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 2267,
+      "title": "Flask error handler caching leads to inconsistent behavior",
+      "body": "When Flask finds an error handler for a given exception, it caches it in the handler map.  This can lead to incorrect behavior for subclasses of the exception.\r\n\r\nHere is some code demonstrating the problem:\r\n```\r\nfrom flask import Flask\r\nfrom werkzeug.exceptions import InternalServerError\r\n\r\n\r\nclass E1(Exception):\r\n    pass\r\n\r\n\r\nclass E2(Exception):\r\n    pass\r\n\r\n\r\nclass E(E1, E2):\r\n    pass\r\n\r\n\r\napp = Flask(__name__)\r\n\r\n\r\n@app.errorhandler(E2)\r\ndef handle_e2(e):\r\n    return \"E2\", 500\r\n\r\n\r\n@app.errorhandler(Exception)\r\ndef handle_exception(e):\r\n    return \"Exception\", 500\r\n\r\n\r\n@app.route(\"/<exception>\", methods=['POST'])\r\ndef raise_exception(exception):\r\n    exc = globals()[exception]\r\n    raise exc\r\n\r\n\r\ndef test_errorhandler_precedence():\r\n    client = app.test_client()\r\n\r\n    response1 = client.post('/E1')\r\n    assert response1.data == \"Exception\"\r\n\r\n    response2 = client.post('/E')\r\n    assert response2.data == \"E2\"\r\n```\r\n\r\nIn this example, we have two exception classes, `E1` and `E2`, and a third exception `E` that inherits from both.  We register error handlers for `E2` and `Exception`.  When `E` is raised, Flask should invoke the `E2` error handler as `E2` comes before `Exception` in the MRO of `E`.  But if `E1` has been raised in the past, then the `Exception` error handler will be \"cached\" as the handler for `E1`, so that handler will be invoked instead.",
+      "labels": [
+        "bug"
+      ],
+      "sha": "b5f4c5215022a01823675038bc246dd1d771a543",
+      "parent": "5c12acefbb90d4328f896633b636c8e05d87a0dd",
+      "files": [
+        {
+          "path": "flask/app.py",
+          "ranges": [
+            [
+              1487,
+              1487
+            ],
+            [
+              1489,
+              1490
+            ],
+            [
+              1494,
+              1494
+            ],
+            [
+              1496,
+              1496
+            ],
+            [
+              1499,
+              1499
+            ],
+            [
+              1501,
+              1502
+            ],
+            [
+              1505,
+              1512
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 1348,
+      "title": "sessions not saved when streaming",
+      "body": "When streaming, changes to the session object at the start of the request \r\nprocessing are never saved at all, the moment template rendering starts, a new \r\nsession object is created which is then saved.\r\n\r\nThe statement on IRC was first that this is due to the fact that sessions (by default) are stored client side, and can not change anymore after the headers are send.\r\nThis is only true for sessions that are stored client side, if the sessions are server side it should be possible to change (and save) them during the whole request/response.\r\nThe real problem here seems to be that a new session is created when the stream starts.\r\n\r\nWe used the following example to stream contents: http://flask.pocoo.org/docs/0.10/patterns/streaming/\r\n\r\nFor now a workaround is to explicitly save the session after modifying, before rendering the template / starting the stream.\r\n\r\nExpected output is always the same, one time session open and one time session save.\r\nIn the stream example the output is different; 2 sessions are opend, the first one is the one that changes, but the second one (this is opened when the stream starts) is the only one that is saved.\r\n",
+      "labels": [
+        "bug",
+        "session"
+      ],
+      "sha": "6637e201743225f8fc840d3b7cfcdae67f2895ef",
+      "parent": "5978a0f55f8ffd723d552645d70ac92e4e1148e4",
+      "files": [
+        {
+          "path": "flask/ctx.py",
+          "ranges": [
+            [
+              328,
+              334
+            ],
+            [
+              336,
+              336
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 1837,
+      "title": "Setting error handler for unknown code fails",
+      "body": "The following code:\n\n```\nflask_app.errorhandler(402)(http_exception_handler)\n```\n\nraises `KeyError: 402` due to missing 402 in default exception. Code works fine with Flask=0.10.1\n",
+      "labels": [
+        "docs",
+        "bug"
+      ],
+      "sha": "859d9a9d5c3da114132ec9f0e515e1fa8030f68f",
+      "parent": "9049755e3fac192d5c0cca5092a74a67e562cdc6",
+      "files": [
+        {
+          "path": "flask/app.py",
+          "ranges": [
+            [
+              1169,
+              1169
+            ],
+            [
+              1182,
+              1196
+            ],
+            [
+              1214,
+              1214
+            ],
+            [
+              1233,
+              1235
+            ],
+            [
+              1237,
+              1237
+            ],
+            [
+              1342,
+              1342
+            ],
+            [
+              1470,
+              1470
+            ],
+            [
+              1475,
+              1475
+            ],
+            [
+              1546,
+              1546
+            ],
+            [
+              1786,
+              1786
+            ],
+            [
+              1789,
+              1789
+            ],
+            [
+              1798,
+              1798
+            ],
+            [
+              1801,
+              1801
+            ],
+            [
+              1804,
+              1804
+            ],
+            [
+              1941,
+              1941
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 2033,
+      "title": "failing test for safe_join in windows",
+      "body": "This seems like a bug on windows:\nTest run on windows gave me the following error\n\n```\n\n> py.test tests\\test_helpers.py\n←[1m============================= test session starts ==========================\n===←[0m\nplatform win32 -- Python 2.7.10, pytest-3.0.2, py-1.4.31, pluggy-0.3.1\nrootdir: , inifile: setup.cfg\ncollected 42 items ←[0m←[1m\n←[0m\ntests\\test_helpers.py ........................................F.\n\n================================== FAILURES ===================================\n←[1m←[31m_________________________ TestSafeJoin.test_safe_join _________________\n________←[0m\n\nself = <test_helpers.TestSafeJoin object at 0x02F3F790>\n\n←[1m    def test_safe_join(self):←[0m\n←[1m        # Valid combinations of *args and expected joined paths.←[0m\n←[1m        passing = (←[0m\n←[1m            (('a/b/c', ), 'a/b/c'),←[0m\n←[1m            (('/', 'a/', 'b/', 'c/', ), '/a/b/c'),←[0m\n←[1m            (('a', 'b', 'c', ), 'a/b/c'),←[0m\n←[1m            (('/a', 'b/c', ), '/a/b/c'),←[0m\n←[1m            (('a/b', 'X/../c'), 'a/b/c', ),←[0m\n←[1m            (('/a/b', 'c/X/..'), '/a/b/c', ),←[0m\n←[1m            # If last path is '' add a slash←[0m\n←[1m            (('/a/b/c', '', ), '/a/b/c/', ),←[0m\n←[1m            # Preserve dot slash←[0m\n←[1m            (('/a/b/c', './', ), '/a/b/c/.', ),←[0m\n←[1m            (('a/b/c', 'X/..'), 'a/b/c/.', ),←[0m\n←[1m            # Base directory is always considered safe←[0m\n←[1m            (('../', 'a/b/c'), '../a/b/c'),←[0m\n←[1m            (('/..', ), '/..'),←[0m\n←[1m        )←[0m\n←[1m    ←[0m\n←[1m        for args, expected in passing:←[0m\n←[1m>           assert flask.safe_join(*args) == expected←[0m\n←[1m←[31mE           assert '/a\\\\b\\\\c' == '/a/b/c'←[0m\n←[1m←[31mE             - /a\\\\b\\\\c←[0m\n←[1m←[31mE             + /a/b/c←[0m\n\n←[1m←[31mtests\\test_helpers.py←[0m:803: AssertionError\n←[1m←[31m===================== 1 failed, 41 passed in 1.33 seconds =============\n========←[0m\n```\n\nIn windows the directories on an external location can be accessed using four back-slashes \"\\\\\\\\\" from python code. So I would suggest to return \"\\\\\\\\a\\\\b\\\\c\" if the env is windows. Of course this line of thinking can be naïve and maybe there is a better approach there.\n",
+      "labels": [
+        "bug",
+        "testing"
+      ],
+      "sha": "f7c35bf0d51d1ae02709e39fe29110e12f64fb87",
+      "parent": "4ff84d537aa386fde36182ed797a79e3b582be75",
+      "files": [
+        {
+          "path": "flask/helpers.py",
+          "ranges": [
+            [
+              621,
+              621
+            ],
+            [
+              625,
+              630
+            ],
+            [
+              632,
+              633
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 2007,
+      "title": "Prevent setting `SERVER_NAME` and `SESSION_COOKIE_DOMAIN` to an IP address",
+      "body": "See #1946 and #1906. I think we should prevent setting those things to IP addresses in the first place and only allow `None` and domain names != `localhost`.\n",
+      "labels": [
+        "discussion",
+        "bug"
+      ],
+      "sha": "c3d49e29ea42d2f468bc780c15683ca197b50d02",
+      "parent": "716edfdb2921222eebf64176d416c761d21aed1d",
+      "files": [
+        {
+          "path": "flask/helpers.py",
+          "ranges": [
+            [
+              978,
+              978
+            ]
+          ]
+        },
+        {
+          "path": "flask/sessions.py",
+          "ranges": [
+            [
+              13,
+              13
+            ],
+            [
+              20,
+              20
+            ],
+            [
+              338,
+              338
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 1286,
+      "title": "send_file fails when filename contains unicode symbols",
+      "body": "Hi.\n\nI've detected an issue with supporting unicode filenames in send_file.\nIf send_file attempts to respond with utf-8 in http headers, the answer is empty, the log contains something like \"http-headers should containbe latin-1\".\nI know that [browser support IS A MESS](http://stackoverflow.com/questions/93551/how-to-encode-the-filename-parameter-of-content-disposition-header-in-http), but it seems, that sending two filenames (`filename=` and `filename*=`) separated by semicolon should work.\n\nI'd like this to be handled by flask or werkzeug. Will you accept such pull request?\n",
+      "labels": [],
+      "sha": "0049922f2e690a6d58f335ca9196c95f1de84370",
+      "parent": "6efea346dd54fa9adb65fc044d72e5ec8bdf4018",
+      "files": [
+        {
+          "path": "flask/helpers.py",
+          "ranges": [
+            [
+              43,
+              43
+            ],
+            [
+              536,
+              536
+            ],
+            [
+              538,
+              538
+            ]
+          ]
+        },
+        {
+          "path": "setup.py",
+          "ranges": [
+            [
+              77,
+              77
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 2208,
+      "title": "Do not swallow exceptions if CLI fails to load",
+      "body": "I think the changes introduced in https://github.com/pallets/flask/commit/fa6eded6f572dd4bc23b030f025156cdd1e63305 that swallow ALL exceptions if loading a custom CLI command fails are not good for the general development flow. I often do `flask --help` to see whether my custom command comes up fine and when it doesn't I don't get exceptions and I don't really know what I've done wrong.\r\n\r\nI think this `try-except` should be removed. I really think the CLI _should_ fail loudly instead of ignoring errors. Let's discuss this and if you guys agree I'll make a PR.",
+      "labels": [],
+      "sha": "6efea346dd54fa9adb65fc044d72e5ec8bdf4018",
+      "parent": "1add1f8a02976e070660d9ae0b877bc3f8a36e86",
+      "files": [
+        {
+          "path": "flask/cli.py",
+          "ranges": [
+            [
+              13,
+              13
+            ],
+            [
+              371,
+              371
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 2118,
+      "title": "config.from_pyfile crashes on Python 3 when source isn't encoded in default encoding",
+      "body": "when I read my instance config file, I get an error. \r\n\r\n> exec(compile(config_file.read(), filename, 'exec'), d.__dict__)\r\n> UnicodeDecodeError: 'gbk' codec can't decode byte 0x80 in position 437: illegal multibyte sequence\r\nThen I modify the code of config.from_pyfile to this\r\n\r\n> with open(filename, 'rb') as config_file:\r\nThe problem is resolved. \r\n\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "789715adb9949f58b7b0272bed1a58d7cd0fad30",
+      "parent": "8cd0b03beeac4a41c398ea365475c651c484a9ee",
+      "files": [
+        {
+          "path": "flask/config.py",
+          "ranges": [
+            [
+              129,
+              129
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 1911,
+      "title": "Wrong import json library",
+      "body": "[This code](https://github.com/pallets/flask/blob/c5900a1adf8e868eca745225f3cf32218cdbbb23/flask/json.py#L23) is always import error.\n(`simplejson` is not included in the `itsdangerous`.)\nSee: https://github.com/pallets/itsdangerous/blob/master/itsdangerous.py\n",
+      "labels": [
+        "bug",
+        "good first issue",
+        "json"
+      ],
+      "sha": "b8aca21a392c367522eedb93f248f68005c84908",
+      "parent": "c0087204e5b83ad4e3983d07b66d17acdde0b9de",
+      "files": [
+        {
+          "path": "flask/json.py",
+          "ranges": [
+            [
+              22,
+              25
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 170,
+      "title": "jsonify doesn't accept a list",
+      "body": "I was suprised to find that jsonify(['hello', 'world']) will raise a TypeError even though \n\n> [\n>     \"hello\",\n>     \"world\"\n> ]\n\nis valid json.\n\nI think there should be a check to see if the first argument is a list instance and just do a json dump of the first argument if it is or something like that.\n",
+      "labels": [],
+      "sha": "daceb3e3a028b4b408c4bbdbdef0047f1de3a7c9",
+      "parent": "f17e6061fcffdc290f615d3fdc9d949e9e719574",
+      "files": [
+        {
+          "path": "flask/json.py",
+          "ranges": [
+            [
+              202,
+              205
+            ],
+            [
+              225,
+              226
+            ],
+            [
+              244,
+              244
+            ],
+            [
+              248,
+              249
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 781,
+      "title": "test_appcontext_signals() fails with blinker installed",
+      "body": "test_appcontext_signals() fails with blinker installed. I use blinker 1.2. This failure occurs with Python 2.6, 2.7 and 3.3.\n\n```\n======================================================================\nFAIL: test_appcontext_signals (flask.testsuite.signals.SignalsTestCase)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/flask/flask/testsuite/signals.py\", line 118, in test_appcontext_signals\n    self.assert_equal(recorded, ['push', 'pop'])\n  File \"/tmp/flask/flask/testsuite/__init__.py\", line 139, in assert_equal\n    return self.assertEqual(x, y)\nAssertionError: Lists differ: ['push', 'push'] != ['push', 'pop']\n\nFirst differing element 1:\npush\npop\n\n- ['push', 'push']\n?            ^^^\n\n+ ['push', 'pop']\n?            ^^\n\n\n```\n",
+      "labels": [],
+      "sha": "f88cc2d2f9d14d97e33ddd2bbaa4b1885db06e1c",
+      "parent": "d94b1bec24f47e5997787f5ee762d8b2566d81b4",
+      "files": [
+        {
+          "path": "flask/testsuite/signals.py",
+          "ranges": [
+            [
+              105,
+              105
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 759,
+      "title": "Broken `g.var is defined` behaviour",
+      "body": "Jinja template test `g.nonexistent_var is defined` returns `True` in Flask latest git version and `False` in Flask 0.9. I think commit 09735369 broke this (`__getitem__` returns `None` instead of raising `AttributeError`).\n",
+      "labels": [],
+      "sha": "c889fbc231af08a0cd28a9694b60ffde9e1ff650",
+      "parent": "efd6e468aefbf977704aa9aff52e84686c00958b",
+      "files": [
+        {
+          "path": "flask/ctx.py",
+          "ranges": [
+            [
+              27,
+              31
+            ],
+            [
+              33,
+              34
+            ],
+            [
+              36,
+              37
+            ]
+          ]
+        },
+        {
+          "path": "flask/testsuite/basic.py",
+          "ranges": [
+            [
+              1119,
+              1119
+            ],
+            [
+              1124,
+              1124
+            ],
+            [
+              1126,
+              1126
+            ],
+            [
+              1128,
+              1130
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 661,
+      "title": "@app.teardown_request function doesn't called in debug mode [NOT-A-BUG]",
+      "body": "UPD: not a bug, see https://github.com/mitsuhiko/flask/issues/661#issuecomment-11975645\n\n```\nfrom flask import Flask\n\napp = Flask('teardown')\n\n@app.teardown_request\ndef shutdown_session(err):\n    print repr(err)\n\n@app.route('/')\ndef index():\n    raise ValueError('test exc')\n\nif __name__ == '__main__':\n    app.run()\n```\n\nSo, when I open index page and see 500 error page, console output is `ValueError('test exc')`. But when I start app in debug mode, eg\n\n```\nif __name__ == '__main__':\n    app.run(debug=True)\n```\n\nOutput is `None`, when expected `ValueError('test exc')`.\n\nThis is important for me, because I use `teardown_request` for sqlalchemy transaction management like\n\n```\n@app.teardown_request\ndef shutdown_session(exception):\n    if exception:\n        db.session.rollback()\n    else:\n        db.session.commit()\n```\n",
+      "labels": [],
+      "sha": "6ab569b0e3791cf04db7c333bbf5b78d33255dad",
+      "parent": "3b393f89f66733f7824a50b33b93eae9999812ad",
+      "files": [
+        {
+          "path": "flask/app.py",
+          "ranges": [
+            [
+              1252,
+              1252
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 253,
+      "title": "Reports of sessions not working when SERVER_NAME set with port",
+      "body": "Not sure how cookies are supposed to work with ports right now, but we got reports that they don't work with an explicitly set port. Investigate.\n",
+      "labels": [],
+      "sha": "ccd5ced70e48515e222b84dccc8f21d32c864dcd",
+      "parent": "4e47ea9105aacc495683c5aa12f91f5f382baee6",
+      "files": [
+        {
+          "path": "flask/app.py",
+          "ranges": [
+            [
+              605,
+              605
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "issue": 164,
+      "title": "Wrong \"Date\" http header, breaks clientside caching for static files, lots of 304 responses",
+      "body": "quoting from flask.helpers.send_file:\n    # if we know the file modification date, we can store it as the\n    # current time to better support conditional requests.  Werkzeug\n    # as of 0.6.1 will override this value however in the conditional\n    # response with the current time.  This will be fixed in Werkzeug\n    # with a new release, however many WSGI servers will still emit\n    # a separate date header.\n    if mtime is not None:\n        rv.date = int(mtime)\n\nThese 2 lines break clientside caching because they emit a wrong Date header.\n\nAs by rfc 2616, the Date header should tell when the Response originated from\nthe server (== current server time), but this code sets it to the mtime of\nthe static file (== some time in the past).\n\nThis obviously at least breaks Firefox 3.6, because it'll always consider its\ncache entry as stale then (even when the Expires date and max-age would\nnormally not lead to staleness).\n\nWrong behaviour:\n1st request -> 200, all further requests (directly afterwards) -> 304\n\nCorrect behaviour (wrong code removed):\n1st request -> 200, \n(NO further requests happening until Expires is reached), \nnext request (after expiry) -> 304\n\nWrong behaviour was introduced after 0.6.2 due to unknown reasons by:\n\nhttps://github.com/mitsuhiko/flask/commit/85ff63c32e7237280bff3293481a371fb3da180c\n\nI don't see how this shall \"better support conditional requests\", it rather\nlooks like breaking caching and doing lots of unneeded requests.\n",
+      "labels": [],
+      "sha": "0bf777ed81d5296fb722931d35e5db4333e3de39",
+      "parent": "94f90bc4eb88224d6639cbe94c4e88d8299644e2",
+      "files": [
+        {
+          "path": "flask/helpers.py",
+          "ranges": [
+            [
+              367,
+              371
+            ],
+            [
+              373,
+              373
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    4834,
+    4756,
+    4519,
+    4485,
+    3738,
+    3207,
+    3227,
+    3224,
+    3228,
+    2897,
+    2937,
+    2926,
+    3022,
+    3117,
+    2943,
+    2907,
+    2935,
+    2961,
+    2802,
+    2773,
+    2736,
+    2713,
+    2627,
+    2476,
+    2422,
+    2411,
+    2400,
+    2376,
+    1907,
+    1809,
+    2174,
+    480,
+    1433,
+    2357,
+    1438,
+    1908,
+    382,
+    2345,
+    2059,
+    1704,
+    1867,
+    1676,
+    1538,
+    1528,
+    1302,
+    1559,
+    2132,
+    2133,
+    2087,
+    2029,
+    2056,
+    2051,
+    1960,
+    2005,
+    1947,
+    1841,
+    1578,
+    1321,
+    1849,
+    836,
+    1773,
+    1846,
+    1826,
+    1767,
+    1817,
+    1596,
+    1644,
+    1464,
+    1533,
+    1515,
+    1390,
+    1477,
+    1195,
+    1476,
+    1401,
+    1345,
+    1310,
+    1298,
+    1288,
+    1203,
+    992,
+    1199,
+    986,
+    1155,
+    1129,
+    1101,
+    1051,
+    1018,
+    921,
+    924,
+    930,
+    968,
+    922,
+    882,
+    856,
+    815,
+    798,
+    782,
+    763,
+    725,
+    677,
+    657,
+    623,
+    646,
+    618,
+    535,
+    611,
+    501,
+    570,
+    600,
+    596,
+    601,
+    605,
+    447,
+    575,
+    576,
+    582,
+    332,
+    519,
+    364,
+    374,
+    370,
+    351,
+    310,
+    279,
+    326,
+    246,
+    290,
+    299,
+    294,
+    278,
+    258,
+    234,
+    227,
+    224
+  ]
+}
