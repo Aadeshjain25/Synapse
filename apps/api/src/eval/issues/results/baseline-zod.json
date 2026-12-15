@@ -1,0 +1,1234 @@
+[
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 6655,
+    "title": "Bug: lt locale appends literal \"undefined\" to too_big/too_small messages for number, bigint, date and map",
+    "expected": [
+      "packages/zod/src/v4/locales/hy.ts",
+      "packages/zod/src/v4/locales/lt.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/locales/lt.ts",
+      "packages/zod/src/v4/core/compile.ts",
+      "packages/zod/src/v4/core/parse.ts",
+      "packages/bench/bench-invalid.ts",
+      "packages/zod/src/v4/classic/parse.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.006389776357827448,
+    "random3": 0.019107888916195637,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/locales/lt.ts",
+      "symbol": "capitalizeFirstCharacter",
+      "focus": [
+        5,
+        7
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 6656,
+    "title": "Bug: hy locale single-value invalid_value message prints \"undefined\" (reads issue.values[1])",
+    "expected": [
+      "packages/zod/src/v4/locales/hy.ts",
+      "packages/zod/src/v4/locales/lt.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/locales/hy.ts",
+      "packages/zod/src/v4/core/parse.ts",
+      "packages/zod/src/v4/core/util.ts",
+      "packages/bench/bench-invalid.ts",
+      "packages/zod/src/v4/classic/parse.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.006389776357827448,
+    "random3": 0.019107888916195637,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/locales/hy.ts",
+      "symbol": "getArmenianPlural",
+      "focus": [
+        5,
+        7
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ],
+      [
+        false,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        true
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 6657,
+    "title": "Bug: es, fr, he, hr and lt locales are missing the map entry in Sizable, so z.map() size errors lose their unit",
+    "expected": [
+      "packages/zod/src/v4/locales/es.ts",
+      "packages/zod/src/v4/locales/fr.ts",
+      "packages/zod/src/v4/locales/he.ts",
+      "packages/zod/src/v4/locales/hr.ts",
+      "packages/zod/src/v4/locales/lt.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/locales/en.ts",
+      "packages/zod/src/v4/locales/es.ts",
+      "packages/zod/src/v3/locales/en.ts",
+      "packages/bench/bench-invalid.ts",
+      "packages/zod/src/v4/classic/parse.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01602564102564108,
+    "random3": 0.047460565054694204,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/locales/en.ts",
+      "symbol": "error",
+      "focus": [
+        82,
+        113
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 6163,
+    "title": "Wrong input type inferred from record with enum keys and default values",
+    "expected": [
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/compile.ts",
+      "packages/zod/src/v4/classic/from-json-schema.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.006896551724137945,
+    "random3": 0.02061806467008709,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/json-schema-processors.ts",
+      "symbol": "serializeDefaultValue",
+      "focus": [
+        521,
+        537
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 6108,
+    "title": "Impossible to define a global error message *inside* the  schema?",
+    "expected": [
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v3/locales/en.ts",
+      "packages/zod/src/v3/ZodError.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.003759398496240629,
+    "random3": 0.011278195488721887,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/util.ts",
+      "symbol": "SafeParseResult",
+      "focus": [
+        180,
+        180
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 6209,
+    "title": "BigInt with default value fails to run toJSONSchema even before the override function is run",
+    "expected": [
+      "packages/zod/src/v4/core/json-schema-processors.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/visit.ts",
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0039215686274509665,
+    "random3": 0.0117647058823529,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/zod/src/v4/core/json-schema-processors.ts",
+      "symbol": "defaultProcessor",
+      "focus": [
+        509,
+        515
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 6304,
+    "title": "fromJSONSchema doesn't support format:hostname (but could)",
+    "expected": [
+      "packages/zod/src/v4/classic/from-json-schema.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/classic/from-json-schema.ts",
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/mini/schemas.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0039215686274509665,
+    "random3": 0.0117647058823529,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/classic/from-json-schema.ts",
+      "symbol": "fromJSONSchema",
+      "focus": [
+        706,
+        735
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 6027,
+    "title": "Bug: toJSONSchema `$ref` pointer not encoded when meta id contains `/` or `~`",
+    "expected": [
+      "packages/zod/src/v4/core/to-json-schema.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "packages/zod/src/v4/classic/from-json-schema.ts",
+      "packages/zod/src/v4/core/util.ts",
+      "packages/docs/loaders/stars.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004048582995951455,
+    "random3": 0.012145748987854255,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/json-schema-processors.ts",
+      "symbol": "toJSONSchema",
+      "focus": [
+        601,
+        630
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 5697,
+    "title": "Weird error message after update | 4.3.6",
+    "expected": [
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/locales/en.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v3/ZodError.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts",
+      "packages/zod/src/v4/locales/id.ts",
+      "packages/zod/src/v4/core/checks.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0080971659919028,
+    "random3": 0.024192752048977972,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v3/ZodError.ts",
+      "symbol": "ZodError.message",
+      "focus": [
+        293,
+        295
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 4461,
+    "title": "Zod triggers unsafe-eval CSP error",
+    "expected": [
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/core.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v3/helpers/errorUtil.ts",
+      "play.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0043290043290042934,
+    "random3": 0.01298701298701288,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/zod/src/v4/core/util.ts",
+      "symbol": "allowsEval",
+      "focus": [
+        363,
+        376
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5414,
+    "title": "Zod triggers unsafe-eval CSP error",
+    "expected": [
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/core/core.ts",
+      "packages/docs/components/ecosystem.tsx",
+      "packages/zod/src/v4/core/json-schema-processors.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0043290043290042934,
+    "random3": 0.01298701298701288,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/zod/src/v4/core/util.ts",
+      "symbol": "allowsEval",
+      "focus": [
+        363,
+        376
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5821,
+    "title": "[Bug] toJSONSchema crashes on undefined schema inputs in process() and isTransforming()",
+    "expected": [
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/mini/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "packages/zod/src/v4/classic/from-json-schema.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/json-schema-processors.ts",
+      "packages/zod/src/v4/classic/schemas.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.008695652173912993,
+    "random3": 0.025973039681032817,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/to-json-schema.ts",
+      "symbol": "isTransforming",
+      "focus": [
+        526,
+        555
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5792,
+    "title": "`multipleOf` silently accepts non-multiples for small numbers (scientific notation bug in `floatSafeRemainder`)",
+    "expected": [
+      "packages/zod/src/v3/types.ts",
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v3/helpers/util.ts",
+      "packages/zod/src/v4/classic/parse.ts",
+      "packages/zod/src/v4/core/versions.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.008695652173912993,
+    "random3": 0.025973039681032817,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/zod/src/v4/core/util.ts",
+      "symbol": "floatSafeRemainder",
+      "focus": [
+        247,
+        262
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5778,
+    "title": "docs: 404 page has broken styling in light mode and is not centered",
+    "expected": [
+      "packages/docs/app/(doc)/layout.tsx"
+    ],
+    "ranked": [
+      "packages/docs/components/ecosystem.tsx",
+      "packages/docs/components/themed-image.tsx",
+      "packages/zod/src/v3/ZodError.ts",
+      "packages/docs/components/codec-image.tsx",
+      "packages/zod/src/v4/core/errors.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.004366812227074246,
+    "random3": 0.013100436681222738,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/docs/components/ecosystem.tsx",
+      "symbol": "ZodToX",
+      "focus": [
+        384,
+        386
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 5593,
+    "title": "discriminatedUnion fails on encode() when discriminator is a ZodCodec",
+    "expected": [
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/mini/schemas.ts",
+      "packages/zod/src/v3/ZodError.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004366812227074246,
+    "random3": 0.013100436681222738,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/errors.ts",
+      "symbol": "$ZodIssueInvalidUnionNoMatch",
+      "focus": [
+        89,
+        96
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 5495,
+    "title": "Bug: Cannot type `{ key?: string }`, can only do `{ key?: string | undefined }`",
+    "expected": [
+      "packages/bench/object-moltar.ts",
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/mini/schemas.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/zsf.ts",
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v3/ZodError.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.022026431718061623,
+    "random3": 0.06491494808519493,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/zsf.ts",
+      "symbol": "$ZSFUndefined",
+      "focus": [
+        39,
+        41
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5218,
+    "title": "Confusing error when attempting to parse data using invalid schema",
+    "expected": [
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts",
+      "packages/zod/src/v3/helpers/util.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004484304932735439,
+    "random3": 0.013452914798206206,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/zod/src/v4/core/schemas.ts",
+      "symbol": "normalizeDef",
+      "focus": [
+        1763,
+        1779
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5184,
+    "title": "[Zod 4]: CidrSchema test fails for invalid IPv6 CIDR input",
+    "expected": [
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts",
+      "packages/zod/src/v4/classic/parse.ts",
+      "packages/zod/src/v3/ZodError.ts",
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004484304932735439,
+    "random3": 0.013452914798206206,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/schemas.ts",
+      "symbol": "$ZodIPv6",
+      "focus": [
+        760,
+        762
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 5217,
+    "title": "Async Codecs return type error",
+    "expected": [
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/versions.ts",
+      "packages/zod/src/v4/mini/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/parse.ts",
+      "packages/zod/src/v4/core/core.ts",
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/docs/components/codec-image.tsx",
+      "packages/zod/src/v4/classic/parse.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.018433179723502335,
+    "random3": 0.054533871563128944,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/parse.ts",
+      "symbol": "$SafeDecodeAsync",
+      "focus": [
+        185,
+        189
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 4909,
+    "title": "V4 discriminated union parse error does not inform which discriminator value is missing",
+    "expected": [
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/versions.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v3/ZodError.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/core.ts",
+      "packages/zod/src/v4/locales/id.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.019323671497584516,
+    "random3": 0.0571295219072917,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v3/ZodError.ts",
+      "symbol": "ZodInvalidUnionDiscriminatorIssue",
+      "focus": [
+        63,
+        66
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 4961,
+    "title": "\"Cannot redefine property: checks\" error occurs when using ZodObject.shape elements to extend multiple times since v4.0.6.",
+    "expected": [
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/versions.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/tsc/generate.ts",
+      "packages/zod/src/v3/helpers/util.ts",
+      "packages/zod/src/v3/types.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01449275362318836,
+    "random3": 0.043056828204415365,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/util.ts",
+      "symbol": "promiseAllObject",
+      "focus": [
+        297,
+        308
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 4926,
+    "title": "Zod v4: transform() runs even when .refine() fails, causing unexpected runtime errors",
+    "expected": [
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v3/types.ts",
+      "packages/zod/src/v4/core/parse.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004830917874396157,
+    "random3": 0.01449275362318847,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/to-json-schema.ts",
+      "symbol": "toJSONSchema",
+      "focus": [
+        834,
+        863
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 4856,
+    "title": "discriminatedUnion on schema with transform throws an error [Zod V3]",
+    "expected": [
+      "packages/zod/src/v4/classic/compat.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/tsc/generate.ts",
+      "packages/zod/src/v4/mini/schemas.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.014851485148514865,
+    "random3": 0.04411186641052178,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/errors.ts",
+      "symbol": "$ZodError",
+      "focus": [
+        178,
+        187
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        true
+      ]
+    ],
+    "issue": 4830,
+    "title": "Zod Error imported from zod/v4 don't have toString method",
+    "expected": [
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/core/api.ts",
+      "packages/zod/src/v4/core/checks.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/core/registries.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v3/ZodError.ts",
+      "packages/zod/src/v4/classic/errors.ts",
+      "packages/tsc/generate.ts",
+      "packages/docs/components/platinum.tsx",
+      "packages/zod/src/v4/core/regexes.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.04020100502512558,
+    "random3": 0.11638255884869664,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v3/ZodError.ts",
+      "symbol": "ZodError.toString",
+      "focus": [
+        277,
+        279
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        false
+      ],
+      [
+        false,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 4598,
+    "title": "Allow refine to run even if base schema parsing fails",
+    "expected": [
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/core/api.ts",
+      "packages/zod/src/v4/core/checks.ts",
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v4/core/registries.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/errors.ts",
+      "packages/zod/src/v3/ZodError.ts",
+      "play.ts",
+      "packages/zod/src/v4/classic/schemas.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04020100502512558,
+    "random3": 0.11638255884869664,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/errors.ts",
+      "symbol": "BaseError",
+      "focus": [
+        403,
+        405
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        false
+      ],
+      [
+        false,
+        true
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 4754,
+    "title": "The new v4 string helpers seem incorrectly validate strings that should fail (or be corrected)",
+    "expected": [
+      "packages/zod/src/v4/classic/schemas.ts",
+      "packages/zod/src/v4/core/schemas.ts",
+      "packages/zod/src/v4/core/to-json-schema.ts",
+      "packages/zod/src/v4/mini/schemas.ts",
+      "play.ts"
+    ],
+    "ranked": [
+      "packages/zod/src/v4/core/core.ts",
+      "packages/zod/src/v3/helpers/parseUtil.ts",
+      "packages/tsc/generate.ts",
+      "packages/zod/src/v4/core/regexes.ts",
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.025125628140703515,
+    "random3": 0.07386184885355862,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/zod/src/v4/core/core.ts",
+      "symbol": "$constructor",
+      "focus": [
+        7,
+        10
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2184,
+    "title": "Prisma XOR with Zod  > 3.21.1 not working",
+    "expected": [
+      "deno/lib/helpers/util.ts",
+      "playground.ts",
+      "src/helpers/util.ts"
+    ],
+    "ranked": [
+      "deno/lib/ZodError.ts",
+      "src/ZodError.ts",
+      "src/types.ts",
+      "deno/lib/types.ts",
+      "src/locales/en.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.06382978723404253,
+    "random3": 0.1832254085723095,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "deno/lib/ZodError.ts",
+      "symbol": "ZodIssueOptionalMessage",
+      "focus": [
+        147,
+        163
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1638,
+    "title": "[Bug]Error validate email",
+    "expected": [
+      "deno/lib/types.ts",
+      "src/types.ts"
+    ],
+    "ranked": [
+      "deno/lib/ZodError.ts",
+      "src/ZodError.ts",
+      "deno/lib/types.ts",
+      "src/types.ts",
+      "deno/lib/external.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0444444444444444,
+    "random3": 0.13030303030303014,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "deno/lib/ZodError.ts",
+      "symbol": "ZodError",
+      "focus": [
+        184,
+        213
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1046,
+    "title": "`.required()` doesn't remove optional flag from the result of `.nullish()`",
+    "expected": [
+      "deno/lib/types.ts",
+      "src/types.ts"
+    ],
+    "ranked": [
+      "deno/lib/types.ts",
+      "deno/lib/ZodError.ts",
+      "src/ZodError.ts",
+      "src/types.ts",
+      "deno/lib/helpers/parseUtil.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0444444444444444,
+    "random3": 0.13030303030303014,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "deno/lib/types.ts",
+      "symbol": "ZodNullable",
+      "focus": [
+        3699,
+        3726
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 556,
+    "title": "Zod not working when imported across packages",
+    "expected": [
+      "deno/lib/helpers/parseUtil.ts",
+      "src/helpers/parseUtil.ts"
+    ],
+    "ranked": [
+      "src/ZodError.ts",
+      "deno/lib/ZodError.ts",
+      "src/helpers/parseUtil.ts",
+      "deno/lib/helpers/parseUtil.ts",
+      "src/types.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.06896551724137934,
+    "random3": 0.1995073891625616,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/ZodError.ts",
+      "symbol": "ZodIssueCode",
+      "focus": [
+        4,
+        17
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 414,
+    "title": "(v3) Refinements don't respect custom error map",
+    "expected": [
+      "deno/lib/defaultErrorMap.ts"
+    ],
+    "ranked": [
+      "src/index.ts",
+      "deno/lib/index.ts",
+      "src/ZodError.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.038461538461538436,
+    "random3": 0.11538461538461542,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  }
+]

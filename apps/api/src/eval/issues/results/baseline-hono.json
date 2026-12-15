@@ -1,0 +1,678 @@
+[
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 5218,
+    "title": "Feature Request: Bearer Auth - allow custom error response content type",
+    "expected": [
+      "src/middleware/bearer-auth/index.ts"
+    ],
+    "ranked": [
+      "src/middleware/bearer-auth/index.ts",
+      "src/context.ts",
+      "src/middleware/jwk/jwk.ts",
+      "src/http-exception.ts",
+      "src/hono-base.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0034482758620689724,
+    "random3": 0.010344827586206917,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "src/middleware/bearer-auth/index.ts",
+      "symbol": "MessageFunction",
+      "focus": [
+        16,
+        16
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3198,
+    "title": "With `UpgradeWebSocket`, any path parameters become non-optional in TS type system",
+    "expected": [
+      "src/request.ts"
+    ],
+    "ranked": [
+      "src/request.ts",
+      "src/helper/websocket/index.ts",
+      "src/context.ts",
+      "src/adapter/bun/websocket.ts",
+      "src/utils/url.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0039215686274509665,
+    "random3": 0.0117647058823529,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/request.ts",
+      "symbol": "HonoRequest.json",
+      "focus": [
+        251,
+        253
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 4582,
+    "title": "`useRequestContext` not working when using `await` and the `html` helper together",
+    "expected": [
+      "src/jsx/context.ts"
+    ],
+    "ranked": [
+      "benchmarks/handle-event/index.js",
+      "src/jsx/base.ts",
+      "src/context.ts",
+      "src/middleware/timeout/index.ts",
+      "src/utils/html.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.003984063745019917,
+    "random3": 0.01195219123505975,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "benchmarks/handle-event/index.js",
+      "symbol": "hono",
+      "focus": [
+        29,
+        29
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 4517,
+    "title": "Downstream methods without `path` args break upstream method path typing",
+    "expected": [
+      "src/hono-base.ts",
+      "src/types.ts"
+    ],
+    "ranked": [
+      "src/router/pattern-router/router.ts",
+      "src/hono-base.ts",
+      "src/types.ts",
+      "src/utils/http-status.ts",
+      "src/jsx/base.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.008000000000000007,
+    "random3": 0.0239036144578314,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/router/pattern-router/router.ts",
+      "symbol": "Route",
+      "focus": [
+        4,
+        4
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 3628,
+    "title": "serveStatic invalid response when index.html is not found",
+    "expected": [
+      "src/adapter/deno/serve-static.ts"
+    ],
+    "ranked": [
+      "src/context.ts",
+      "src/middleware/serve-static/index.ts",
+      "src/hono-base.ts",
+      "src/adapter/cloudflare-pages/handler.ts",
+      "src/adapter/cloudflare-workers/serve-static.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.004237288135593209,
+    "random3": 0.012711864406779627,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/context.ts",
+      "symbol": "Context.notFound",
+      "focus": [
+        844,
+        847
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 3473,
+    "title": "jsx memo break hooks in client side",
+    "expected": [
+      "src/jsx/base.ts",
+      "src/jsx/constants.ts",
+      "src/jsx/dom/index.ts",
+      "src/jsx/dom/render.ts"
+    ],
+    "ranked": [
+      "src/jsx/hooks/index.ts",
+      "src/jsx/intrinsic-element/components.ts",
+      "src/jsx/dom/hooks/index.ts",
+      "src/jsx/base.ts",
+      "src/jsx/dom/intrinsic-element/components.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.017021276595744705,
+    "random3": 0.05041103844866068,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/jsx/hooks/index.ts",
+      "symbol": "useState",
+      "focus": [
+        182,
+        210
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 3567,
+    "title": "jsx/dom: All components are memoized.",
+    "expected": [
+      "src/jsx/base.ts",
+      "src/jsx/constants.ts",
+      "src/jsx/dom/index.ts",
+      "src/jsx/dom/render.ts"
+    ],
+    "ranked": [
+      "src/jsx/hooks/index.ts",
+      "src/jsx/intrinsic-element/components.ts",
+      "src/jsx/base.ts",
+      "src/jsx/dom/hooks/index.ts",
+      "src/jsx/dom/render.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017021276595744705,
+    "random3": 0.05041103844866068,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/jsx/hooks/index.ts",
+      "symbol": "useState",
+      "focus": [
+        182,
+        210
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 3333,
+    "title": "ErrorBoundary breaks with multiple async components when one throws an error",
+    "expected": [
+      "src/jsx/components.ts"
+    ],
+    "ranked": [
+      "src/hono-base.ts",
+      "src/context.ts",
+      "src/jsx/components.ts",
+      "src/middleware/timeout/index.ts",
+      "src/jsx/dom/server.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004366812227074246,
+    "random3": 0.013100436681222738,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/hono-base.ts",
+      "symbol": "Hono.fetch",
+      "focus": [
+        469,
+        475
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3027,
+    "title": "`c.req.valid` does not work in route without path",
+    "expected": [
+      "src/types.ts"
+    ],
+    "ranked": [
+      "src/adapter/aws-lambda/handler.ts",
+      "src/hono-base.ts",
+      "src/validator/validator.ts",
+      "src/request.ts",
+      "src/types.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.0046948356807511304,
+    "random3": 0.014084507042253613,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/adapter/aws-lambda/handler.ts",
+      "symbol": "EventV2Processor.getPath",
+      "focus": [
+        271,
+        273
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2921,
+    "title": "Setting multiple cookies at once does not work using lambda streamHandle",
+    "expected": [
+      "runtime_tests/lambda/vitest.config.ts",
+      "src/adapter/aws-lambda/handler.ts"
+    ],
+    "ranked": [
+      "src/adapter/aws-lambda/handler.ts",
+      "src/helper/cookie/index.ts",
+      "src/context.ts",
+      "src/adapter/aws-lambda/index.ts",
+      "src/utils/cookie.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.009433962264150941,
+    "random3": 0.028167754627559716,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "src/adapter/aws-lambda/handler.ts",
+      "symbol": "streamHandle",
+      "focus": [
+        108,
+        137
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2883,
+    "title": "Error using WebSocket Helper for Cloudflare Workers",
+    "expected": [
+      "src/adapter/cloudflare-workers/websocket.ts"
+    ],
+    "ranked": [
+      "src/helper/websocket/index.ts",
+      "src/adapter/cloudflare-workers/websocket.ts",
+      "src/hono-base.ts",
+      "src/adapter/bun/server.ts",
+      "src/adapter/bun/websocket.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.004716981132075526,
+    "random3": 0.014150943396226467,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/helper/websocket/index.ts",
+      "symbol": "UpgradeWebSocket",
+      "focus": [
+        23,
+        31
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2645,
+    "title": "WebSocket Helper not working",
+    "expected": [
+      "src/adapter/bun/conninfo.ts",
+      "src/adapter/bun/websocket.ts"
+    ],
+    "ranked": [
+      "src/helper/websocket/index.ts",
+      "src/hono-base.ts",
+      "src/adapter/bun/websocket.ts",
+      "src/adapter/cloudflare-workers/websocket.ts",
+      "src/context.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.009478672985781977,
+    "random3": 0.028300609343263394,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/helper/websocket/index.ts",
+      "symbol": "UpgradeWebSocket",
+      "focus": [
+        23,
+        31
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2696,
+    "title": "WebSockets In Bun",
+    "expected": [
+      "src/adapter/bun/conninfo.ts",
+      "src/adapter/bun/websocket.ts"
+    ],
+    "ranked": [
+      "src/helper/websocket/index.ts",
+      "src/request.ts",
+      "src/hono-base.ts",
+      "src/adapter/cloudflare-workers/websocket.ts",
+      "src/adapter/bun/websocket.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.009478672985781977,
+    "random3": 0.028300609343263394,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/helper/websocket/index.ts",
+      "symbol": "UpgradeWebSocket",
+      "focus": [
+        23,
+        31
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2509,
+    "title": "TypeError: Cannot determine default value of object",
+    "expected": [
+      "deno_dist/client/client.ts",
+      "src/client/client.ts"
+    ],
+    "ranked": [
+      "deno_dist/hono-base.ts",
+      "src/hono-base.ts",
+      "deno_dist/client/client.ts",
+      "src/jsx/base.ts",
+      "deno_dist/jsx/base.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.006230529595015577,
+    "random3": 0.01863317757009353,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "deno_dist/hono-base.ts",
+      "symbol": "Hono.onError",
+      "focus": [
+        236,
+        239
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1337,
+    "title": "Cookie helper can't handle with `.`",
+    "expected": [
+      "deno_dist/utils/cookie.ts",
+      "src/utils/cookie.ts"
+    ],
+    "ranked": [
+      "deno_dist/request.ts",
+      "src/request.ts",
+      "deno_dist/middleware/cookie/index.ts",
+      "src/middleware/cookie/index.ts",
+      "deno_dist/context.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.010309278350515427,
+    "random3": 0.03076758720153827,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "deno_dist/request.ts",
+      "symbol": "HonoRequest.json",
+      "focus": [
+        134,
+        136
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 952,
+    "title": "Basic auth not working when using app.onError",
+    "expected": [
+      "deno_dist/context.ts",
+      "src/context.ts"
+    ],
+    "ranked": [
+      "test_lagon/index.ts",
+      "deno_dist/middleware/basic-auth/index.ts",
+      "src/middleware/basic-auth/index.ts",
+      "src/hono.ts",
+      "src/middleware/logger/index.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.013333333333333308,
+    "random3": 0.03973154362416098,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "test_lagon/index.ts",
+      "symbol": "USE /basic-auth/*",
+      "focus": [
+        15,
+        21
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 428,
+    "title": "await c.req.parseBody, 500 internal server error",
+    "expected": [
+      "src/utils/body.ts"
+    ],
+    "ranked": [
+      "src/hono.ts",
+      "deno_dist/utils/body.ts",
+      "src/utils/body.ts",
+      "src/middleware/jwt/index.ts",
+      "deno_dist/hono.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.009433962264150941,
+    "random3": 0.028301886792452824,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/hono.ts",
+      "symbol": "Hono.onError",
+      "focus": [
+        142,
+        145
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ]
+    ],
+    "issue": 381,
+    "title": "Throw error when using \"jwt\" middleware on Bun",
+    "expected": [
+      "src/middleware/jwt/index.ts",
+      "src/utils/jwt/jwt.ts"
+    ],
+    "ranked": [
+      "src/hono.ts",
+      "deno_dist/utils/jwt/jwt.ts",
+      "src/utils/jwt/jwt.ts",
+      "deno_dist/utils/crypto.ts",
+      "src/middleware/serve-static/bun.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.02020202020202022,
+    "random3": 0.05998763141620289,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "src/hono.ts",
+      "symbol": "Hono.onError",
+      "focus": [
+        140,
+        143
+      ]
+    }
+  }
+]

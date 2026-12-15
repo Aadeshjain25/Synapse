@@ -1,0 +1,2166 @@
+[
+  {
+    "oracle": [],
+    "issue": 4962,
+    "title": "[bug]: Error running hoppscotch-desktop on Ubuntu 24.04 `Cannot find unused port`",
+    "expected": [
+      "packages/hoppscotch-selfhost-web/src/components/Login.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-selfhost-web/src/main.ts",
+      "packages/hoppscotch-desktop/src/views/Home.vue",
+      "packages/hoppscotch-common/src/helpers/keybindings.ts",
+      "packages/hoppscotch-cli/src/utils/display.ts",
+      "packages/hoppscotch-common/src/kernel/store.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0007513148009016257,
+    "random3": 0.002253944402704766,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-selfhost-web/src/main.ts",
+      "symbol": "PLATFORM_CONFIG",
+      "focus": [
+        36,
+        64
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        false
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 5666,
+    "title": "[bug]:  100X performance improvement after fixing Database deadlocks in collection/request operations under concurrent load. ",
+    "expected": [
+      "packages/hoppscotch-backend/src/prisma/prisma.service.ts",
+      "packages/hoppscotch-backend/src/team-collection/team-collection.service.ts",
+      "packages/hoppscotch-backend/src/team-request/team-request.service.ts",
+      "packages/hoppscotch-backend/src/user-collection/user-collection.service.ts",
+      "packages/hoppscotch-backend/src/user-request/user-request.service.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-backend/src/user-collection/user-collection.resolver.ts",
+      "packages/hoppscotch-backend/src/prisma/prisma.service.ts",
+      "packages/hoppscotch-common/src/services/team-collection.service.ts",
+      "packages/hoppscotch-backend/src/team-collection/team-collection.service.ts",
+      "packages/hoppscotch-common/src/helpers/backend/mutations/TeamRequest.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0040128410914928025,
+    "random3": 0.01199987637968336,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-backend/src/user-collection/user-collection.resolver.ts",
+      "symbol": "UserCollectionResolver.createRESTRootUserCollection",
+      "focus": [
+        213,
+        232
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3406,
+    "title": "[bug]: Cannot set custom method",
+    "expected": [
+      "packages/hoppscotch-common/src/components/http/Request.vue",
+      "packages/hoppscotch-common/src/helpers/keybindings.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-backend/src/auth/auth.controller.ts",
+      "packages/hoppscotch-selfhost-web/src/platform/auth.ts",
+      "packages/hoppscotch-common/src/helpers/RESTRequest.ts",
+      "packages/hoppscotch-sh-admin/src/helpers/auth.ts",
+      "packages/hoppscotch-common/src/components/http/Request.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.0027816411682892728,
+    "random3": 0.008333301048732977,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-backend/src/auth/auth.controller.ts",
+      "symbol": "AuthController.githubAuth",
+      "focus": [
+        116,
+        118
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2738,
+    "title": "[bug]: UI: Real-time Log Entries `<div>`'s height decreases as the # of logs logged increases",
+    "expected": [
+      "packages/hoppscotch-app/src/components/realtime/Log.vue",
+      "packages/hoppscotch-app/src/components/smart/Tabs.vue",
+      "packages/hoppscotch-app/src/pages/realtime.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/pages/realtime/websocket.vue",
+      "packages/hoppscotch-app/src/components/realtime/LogEntry.vue",
+      "packages/hoppscotch-app/src/components/realtime/Log.vue",
+      "packages/hoppscotch-app/src/newstore/WebSocketSession.ts",
+      "packages/hoppscotch-app/src/helpers/realtime/SIOClients.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0077319587628865705,
+    "random3": 0.023076104478285564,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/pages/realtime/websocket.vue",
+      "symbol": "log",
+      "focus": [
+        255,
+        255
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2771,
+    "title": "[bug]: Global environment is gone from UI",
+    "expected": [
+      "packages/hoppscotch-app/src/components/collections/ChooseType.vue",
+      "packages/hoppscotch-app/src/components/collections/index.vue",
+      "packages/hoppscotch-app/src/components/environments/ChooseType.vue",
+      "packages/hoppscotch-app/src/components/environments/index.vue",
+      "packages/hoppscotch-app/src/components/environments/my/index.vue",
+      "packages/hoppscotch-app/src/components/environments/teams/index.vue",
+      "packages/hoppscotch-app/src/components/smart/Tab.vue",
+      "packages/hoppscotch-app/src/components/smart/Tabs.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/components/environments/my/Details.vue",
+      "packages/hoppscotch-app/src/newstore/environments.ts",
+      "packages/hoppscotch-app/src/components/http/TestResult.vue",
+      "packages/hoppscotch-app/src/helpers/fb/environments.ts",
+      "packages/hoppscotch-app/src/components/environments/teams/Details.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.020618556701030966,
+    "random3": 0.06074263077280462,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/components/environments/my/Details.vue",
+      "symbol": "EnvironmentVariable",
+      "focus": [
+        143,
+        149
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2758,
+    "title": "[bug]: PWA starts to a 404 page",
+    "expected": [
+      "packages/hoppscotch-app/vite.config.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/pages/settings.vue",
+      "packages/hoppscotch-app/src/components/app/Header.vue",
+      "packages/hoppscotch-app/src/helpers/import-export/import/openapi.ts",
+      "packages/hoppscotch-app/src/modules/pwa.ts",
+      "packages/hoppscotch-app/src/components/smart/Link.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.002577319587628857,
+    "random3": 0.0077319587628865705,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/pages/settings.vue",
+      "symbol": "hasChromeExtInstalled",
+      "focus": [
+        277,
+        279
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2743,
+    "title": "[bug]: search functionality in REST and GraphQL history tab are broken",
+    "expected": [
+      "packages/hoppscotch-app/src/components/history/index.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/helpers/fb/history.ts",
+      "packages/hoppscotch-app/src/newstore/history.ts",
+      "packages/hoppscotch-app/src/components/history/index.vue",
+      "packages/hoppscotch-app/src/components/collections/graphql/ImportExport.vue",
+      "packages/hoppscotch-app/src/pages/profile.vue"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.002577319587628857,
+    "random3": 0.0077319587628865705,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/helpers/fb/history.ts",
+      "symbol": "loadedRESTHistory",
+      "focus": [
+        39,
+        39
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2740,
+    "title": "[bug]: UI: Cookie Notice Toast is rendered multiple times when toggling Zen Mode",
+    "expected": [
+      "packages/hoppscotch-app/src/components/app/Header.vue",
+      "packages/hoppscotch-app/src/layouts/default.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/pages/settings.vue",
+      "packages/hoppscotch-app/src/components/realtime/LogEntry.vue",
+      "packages/hoppscotch-app/src/components/http/Headers.vue",
+      "packages/hoppscotch-app/src/helpers/curl/sub_helpers/cookies.ts",
+      "packages/hoppscotch-app/src/helpers/fb/auth.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0052631578947368585,
+    "random3": 0.01574781280377724,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/pages/settings.vue",
+      "symbol": "ZEN_MODE",
+      "focus": [
+        267,
+        267
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2665,
+    "title": "[bug]: Env variable with dash in its name doesn't work in JSON body",
+    "expected": [
+      "packages/hoppscotch-data/src/environment.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/helpers/fb/auth.ts",
+      "packages/hoppscotch-app/src/helpers/import-export/import/postman.ts",
+      "packages/hoppscotch-app/src/helpers/jsonParse.ts",
+      "packages/hoppscotch-app/src/helpers/editor/extensions/HoppEnvironment.ts",
+      "packages/hoppscotch-app/src/helpers/RequestRunner.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0026315789473684292,
+    "random3": 0.007894736842105288,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/helpers/fb/auth.ts",
+      "symbol": "signInUserWithGithub",
+      "focus": [
+        195,
+        200
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2704,
+    "title": "[bug]: Docker Hoppscotch v3.0.0 do not start",
+    "expected": [
+      "packages/hoppscotch-app/vite.config.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/src/helpers/teams/TeamCollectionAdapter.ts",
+      "packages/hoppscotch-app/src/helpers/RequestRunner.ts",
+      "packages/hoppscotch-app/src/newstore/RESTSession.ts",
+      "packages/hoppscotch-app/src/newstore/localpersistence.ts",
+      "packages/hoppscotch-js-sandbox/src/index.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0026041666666666297,
+    "random3": 0.007812499999999889,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/src/helpers/teams/TeamCollectionAdapter.ts",
+      "symbol": "findCollInTree",
+      "focus": [
+        59,
+        76
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 2455,
+    "title": "[bug]: Multiple request created",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/index.vue",
+      "packages/hoppscotch-app/helpers/backend/GQLClient.ts",
+      "packages/hoppscotch-app/helpers/teams/TeamCollectionAdapter.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/helpers/teams/TeamCollectionAdapter.ts",
+      "packages/hoppscotch-app/helpers/backend/mutations/Team.ts",
+      "packages/hoppscotch-app/components/teams/Add.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0078125,
+    "random3": 0.023315217762771234,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/hoppscotch-app/helpers/teams/TeamCollectionAdapter.ts",
+      "symbol": "NewTeamCollectionAdapter.addRequest",
+      "focus": [
+        374,
+        388
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2579,
+    "title": "[bug]:  'Save as' feature not working - No permissions to save a request to an existing one even as an owner",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/teams/Request.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/components/collections/my/Request.vue",
+      "packages/hoppscotch-app/components/collections/graphql/ImportExport.vue",
+      "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "packages/hoppscotch-app/components/collections/SaveRequest.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0026041666666666297,
+    "random3": 0.007812499999999889,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/http/Request.vue",
+      "symbol": "saveRequest",
+      "focus": [
+        485,
+        514
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2297,
+    "title": "[bug]: Wrong saving when Ctrl + S and Edit request's directly",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/index.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/helpers/import-export/steps.ts",
+      "packages/hoppscotch-app/helpers/import-export/import/postman.ts",
+      "packages/hoppscotch-app/newstore/collections.ts",
+      "packages/hoppscotch-app/components/collections/my/Request.vue",
+      "packages/hoppscotch-app/components/collections/teams/Request.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0027173913043477826,
+    "random3": 0.008152173913043459,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/helpers/import-export/steps.ts",
+      "symbol": "Step",
+      "focus": [
+        33,
+        44
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2279,
+    "title": "[bug]: New Environment is not closing and there is no ui feedback on creating an environment",
+    "expected": [
+      "packages/hoppscotch-app/components/environments/Details.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/environments/index.vue",
+      "packages/hoppscotch-app/components/collections/my/Request.vue",
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/components/environments/Details.vue",
+      "packages/hoppscotch-app/components/collections/teams/Request.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.002739726027397249,
+    "random3": 0.008219178082191747,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/environments/index.vue",
+      "symbol": "showModalDetails",
+      "focus": [
+        157,
+        157
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2277,
+    "title": "pressing enter in the rest request input field adds a new line instead of sending the request [bug]: ",
+    "expected": [
+      "packages/hoppscotch-app/components/smart/EnvInput.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/helpers/keybindings.ts",
+      "packages/hoppscotch-app/helpers/actions.ts",
+      "packages/hoppscotch-app/helpers/typeutils.ts",
+      "packages/hoppscotch-data/src/rest/index.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.002739726027397249,
+    "random3": 0.008219178082191747,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/http/Request.vue",
+      "symbol": "newSendRequest",
+      "focus": [
+        294,
+        315
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2217,
+    "title": "[bug]: Text color from variables in body/json does not change to white and becomes impossible to read",
+    "expected": [
+      "packages/hoppscotch-app/helpers/editor/extensions/HoppEnvironment.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/helpers/editor/themes/baseTheme.ts",
+      "packages/hoppscotch-app/helpers/import-export/import/postman.ts",
+      "packages/hoppscotch-app/helpers/RequestRunner.ts",
+      "packages/hoppscotch-app/helpers/editor/extensions/HoppEnvironment.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.002865329512893977,
+    "random3": 0.008595988538682042,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/http/Request.vue",
+      "symbol": "request",
+      "focus": [
+        403,
+        403
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2196,
+    "title": "[bug]: settings do not show the name of chosen accent color",
+    "expected": [
+      "packages/hoppscotch-app/pages/settings.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/newstore/settings.ts",
+      "packages/hoppscotch-app/components/smart/AccentModePicker.vue",
+      "packages/hoppscotch-app/pages/settings.vue",
+      "packages/hoppscotch-app/helpers/fb/settings.ts",
+      "packages/hoppscotch-app/components/smart/ColorModePicker.vue"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0030487804878048808,
+    "random3": 0.009146341463414642,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/newstore/settings.ts",
+      "symbol": "settings$",
+      "focus": [
+        131,
+        131
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2143,
+    "title": "Error while creating folder with small length (A, v1, etc) inside a team collection",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/index.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/pages/profile.vue",
+      "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "packages/hoppscotch-app/components/collections/index.vue",
+      "packages/hoppscotch-app/helpers/backend/QueryErrors.ts",
+      "packages/hoppscotch-app/helpers/teams/BackendUserInfo.ts"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0031055900621117516,
+    "random3": 0.009316770186335366,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/pages/profile.vue",
+      "symbol": "currentUser",
+      "focus": [
+        214,
+        214
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2120,
+    "title": "[bug]: Unable to import OpenAPI specification (Firefox)",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "packages/hoppscotch-app/components/collections/graphql/ImportExport.vue",
+      "packages/hoppscotch-app/components/environments/ImportExport.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "packages/hoppscotch-app/components/collections/graphql/ImportExport.vue",
+      "packages/hoppscotch-app/components/environments/ImportExport.vue",
+      "packages/hoppscotch-app/helpers/actions.ts",
+      "packages/hoppscotch-app/helpers/import-export/import/openapi.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.009584664536741228,
+    "random3": 0.028569870695139055,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "symbol": "exportJSON",
+      "focus": [
+        318,
+        336
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2106,
+    "title": "[bug]: teams sections showing just 10 teams",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/ChooseType.vue",
+      "packages/hoppscotch-app/components/teams/index.vue",
+      "packages/hoppscotch-app/helpers/backend/GQLClient.ts",
+      "packages/hoppscotch-app/helpers/backend/caching/updates.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/teams/index.vue",
+      "packages/hoppscotch-app/components/app/Header.vue",
+      "packages/hoppscotch-app/components/teams/Invite.vue",
+      "packages/hoppscotch-app/helpers/backend/GQLClient.ts",
+      "packages/hoppscotch-app/components/collections/graphql/Collection.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.012861736334405127,
+    "random3": 0.03821260937561366,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/teams/index.vue",
+      "symbol": "myTeams",
+      "focus": [
+        118,
+        125
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2096,
+    "title": "[bug]: Importing file into team collections is limited to 10 folders at any given level",
+    "expected": [
+      "packages/hoppscotch-app/helpers/teams/TeamCollectionAdapter.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "packages/hoppscotch-app/components/collections/graphql/ImportExport.vue",
+      "packages/hoppscotch-app/helpers/import-export/import/importers.ts",
+      "packages/hoppscotch-app/helpers/import-export/import/hopp.ts",
+      "packages/hoppscotch-app/helpers/import-export/import/openapi.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.003215434083601254,
+    "random3": 0.009646302250803762,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "symbol": "importToTeams",
+      "focus": [
+        300,
+        316
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2103,
+    "title": "[bug]: XSS TRIGGERED",
+    "expected": [
+      "packages/hoppscotch-app/components/app/Header.vue",
+      "packages/hoppscotch-app/components/graphql/RequestOptions.vue",
+      "packages/hoppscotch-app/components/smart/EnvInput.vue",
+      "packages/hoppscotch-app/plugins/v-tippy.js"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/pages/profile.vue",
+      "packages/hoppscotch-app/components/app/Header.vue",
+      "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "packages/hoppscotch-app/components/firebase/Login.vue",
+      "packages/hoppscotch-app/pages/enter.vue"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.012658227848101222,
+    "random3": 0.037613787754882555,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/pages/profile.vue",
+      "symbol": "showLogin",
+      "focus": [
+        209,
+        209
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 2094,
+    "title": "Request body with content type [x-www-form-urlencoded] doesn't read variables as values",
+    "expected": [
+      "packages/hoppscotch-app/helpers/utils/EffectiveURL.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/newstore/RESTSession.ts",
+      "packages/hoppscotch-app/helpers/import-export/import/postman.ts",
+      "packages/hoppscotch-app/helpers/new-codegen/har.ts",
+      "packages/hoppscotch-app/helpers/utils/EffectiveURL.ts",
+      "packages/hoppscotch-data/src/rest/index.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.0031645569620253333,
+    "random3": 0.009493670886076,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/newstore/RESTSession.ts",
+      "symbol": "setRESTContentType",
+      "focus": [
+        554,
+        561
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2084,
+    "title": "[bug]: ensureMethodInEndpoint does not observe values in environment variables",
+    "expected": [
+      "packages/hoppscotch-app/components/http/Request.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/newstore/environments.ts",
+      "packages/hoppscotch-app/helpers/utils/EffectiveURL.ts",
+      "packages/hoppscotch-app/helpers/templating.ts",
+      "packages/hoppscotch-app/components/app/Footer.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0031645569620253333,
+    "random3": 0.009493670886076,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/http/Request.vue",
+      "symbol": "ensureMethodInEndpoint",
+      "focus": [
+        350,
+        359
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2039,
+    "title": "[bug]: 参数无法填写中文 使用搜狗输入法会把拼音和中文都添加上",
+    "expected": [
+      "packages/hoppscotch-app/components/smart/EnvInput.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "packages/hoppscotch-app/helpers/teams/BackendUserInfo.ts",
+      "packages/hoppscotch-app/components/environments/ImportExport.vue",
+      "packages/hoppscotch-app/components/collections/graphql/ImportExport.vue",
+      "packages/hoppscotch-app/helpers/apollo.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0034364261168384758,
+    "random3": 0.010309278350515538,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "symbol": "currentUser$",
+      "focus": [
+        60,
+        60
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2044,
+    "title": "[bug]: Pasting URL doesn't work properly",
+    "expected": [
+      "packages/hoppscotch-app/components/smart/EnvInput.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/pages/settings.vue",
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/components/collections/ImportExport.vue",
+      "packages/hoppscotch-app/components/teams/Invite.vue",
+      "packages/hoppscotch-app/components/http/Authorization.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.003236245954692518,
+    "random3": 0.009708737864077666,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/pages/settings.vue",
+      "symbol": "PROXY_URL",
+      "focus": [
+        259,
+        259
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2033,
+    "title": "[bug]: Search and Command menu shortcut not working with zen mode",
+    "expected": [
+      "packages/hoppscotch-app/components/app/Footer.vue",
+      "packages/hoppscotch-app/components/app/Header.vue",
+      "packages/hoppscotch-app/components/graphql/RequestOptions.vue",
+      "packages/hoppscotch-app/helpers/backend/types/TeamName.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/components/app/PowerSearch.vue",
+      "packages/hoppscotch-app/components/app/Footer.vue",
+      "packages/hoppscotch-app/helpers/shortcuts.js",
+      "packages/hoppscotch-app/components/app/Shortcuts.vue",
+      "packages/hoppscotch-app/components/realtime/Socketio.vue"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.013114754098360604,
+    "random3": 0.038956850818817834,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/components/app/PowerSearch.vue",
+      "symbol": "search",
+      "focus": [
+        91,
+        91
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 1996,
+    "title": "[bug]: Tests don't run when request fails",
+    "expected": [
+      "packages/hoppscotch-app/helpers/RequestRunner.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/helpers/RequestRunner.ts",
+      "packages/hoppscotch-app/helpers/network.ts",
+      "packages/hoppscotch-js-sandbox/src/index.ts",
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/helpers/preRequest.ts"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.0033222591362126463,
+    "random3": 0.009966777408637828,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "packages/hoppscotch-app/helpers/RequestRunner.ts",
+      "symbol": "runRESTRequest$",
+      "focus": [
+        44,
+        73
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 1992,
+    "title": "[bug]: body is being changed for multiple collections",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/SaveRequest.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/pages/index.vue",
+      "packages/hoppscotch-data/src/rest/index.ts",
+      "packages/hoppscotch-app/newstore/collections.ts",
+      "packages/hoppscotch-app/newstore/RESTSession.ts",
+      "packages/hoppscotch-app/components/collections/SaveRequest.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.0033222591362126463,
+    "random3": 0.009966777408637828,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/pages/index.vue",
+      "symbol": "bindRequestToURLParams",
+      "focus": [
+        144,
+        154
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1968,
+    "title": "[bug]: Handling request to empty url",
+    "expected": [
+      "packages/hoppscotch-app/components/http/Request.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/.eslintrc.js",
+      "packages/hoppscotch-app/helpers/lenses/imageLens.ts",
+      "packages/hoppscotch-app/helpers/codegen/codegen.ts",
+      "packages/hoppscotch-app/helpers/pwa.js",
+      "packages/hoppscotch-app/newstore/environments.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.003424657534246589,
+    "random3": 0.010273972602739767,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1954,
+    "title": "Body content issue , it should support same api request used in different projects with different body content",
+    "expected": [
+      "packages/hoppscotch-app/components/collections/graphql/index.vue",
+      "packages/hoppscotch-app/components/collections/index.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/newstore/RESTSession.ts",
+      "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/components/collections/SaveRequest.vue",
+      "packages/hoppscotch-app/helpers/codegen/codegen.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.006896551724137945,
+    "random3": 0.02061806467008709,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/newstore/RESTSession.ts",
+      "symbol": "setRESTSaveContext",
+      "focus": [
+        376,
+        383
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 1927,
+    "title": "500 Error invalid URL issue shows while environment variable contained 'http://' used in REST API",
+    "expected": [
+      "packages/hoppscotch-app/helpers/codegen/codegen.ts"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/pages/index.vue",
+      "packages/hoppscotch-app/helpers/backend/GQLClient.ts",
+      "packages/hoppscotch-app/newstore/RESTSession.ts",
+      "packages/hoppscotch-app/helpers/utils/EffectiveURL.ts",
+      "packages/hoppscotch-app/helpers/fb/environments.ts"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0034482758620689724,
+    "random3": 0.010344827586206917,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/pages/index.vue",
+      "symbol": "oAuthURL",
+      "focus": [
+        210,
+        227
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1908,
+    "title": "If I use pinyin, an input error will occur",
+    "expected": [
+      "packages/hoppscotch-app/components/smart/EnvInput.vue"
+    ],
+    "ranked": [
+      "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "packages/hoppscotch-app/components/http/Request.vue",
+      "packages/hoppscotch-app/components/http/TestResult.vue",
+      "packages/hoppscotch-app/components/landing/Users.vue",
+      "packages/hoppscotch-app/pages/enter.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0035714285714285587,
+    "random3": 0.010714285714285676,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "packages/hoppscotch-app/helpers/fb/auth.ts",
+      "symbol": "currentUser$",
+      "focus": [
+        50,
+        50
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1735,
+    "title": "New environment not being saved",
+    "expected": [
+      "store/postwoman.js"
+    ],
+    "ranked": [
+      "helpers/postwomanTesting.js",
+      "helpers/jsonParse.js",
+      "newstore/environments.ts",
+      "components/smart/Tabs.vue",
+      "components/smart/Tab.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.005025125628140725,
+    "random3": 0.015075376884422176,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/postwomanTesting.js",
+      "symbol": "Expectation.toHaveProperty",
+      "focus": [
+        112,
+        123
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1699,
+    "title": "Error when creating a note with long text",
+    "expected": [
+      "components/firebase/Feeds.vue"
+    ],
+    "ranked": [
+      "helpers/postwomanTesting.js",
+      "helpers/jsonParse.js",
+      "layouts/error.vue",
+      "pages/index.vue",
+      "components/http/Notes.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0052631578947368585,
+    "random3": 0.015789473684210575,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/postwomanTesting.js",
+      "symbol": "expect",
+      "focus": [
+        59,
+        61
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1639,
+    "title": "The Build Not accepting the custom Environment Variables but building on defaults",
+    "expected": [
+      "helpers/fb.js",
+      "nuxt.config.js"
+    ],
+    "ranked": [
+      "helpers/fb.js",
+      "helpers/postwomanTesting.js",
+      "nuxt.config.js",
+      "netlify/api.js",
+      "store/postwoman.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.010752688172043001,
+    "random3": 0.032083696599825684,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "helpers/fb.js",
+      "symbol": "firebaseConfig",
+      "focus": [
+        8,
+        17
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1582,
+    "title": "Importing curl doesn't add query parameters ",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "helpers/requestParams.js",
+      "helpers/network.js",
+      "store/postwoman.js",
+      "netlify/api.js",
+      "components/http/Parameters.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0060606060606061,
+    "random3": 0.018181818181818188,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/requestParams.js",
+      "symbol": "getQueryParams",
+      "focus": [
+        16,
+        21
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1110,
+    "title": "Collapsed Editor can be resized and dragging down doesn't increase code view",
+    "expected": [
+      "components/history/rest/Card.vue"
+    ],
+    "ranked": [
+      "helpers/utils/debounce.js",
+      "netlify/api.js",
+      "helpers/pwa.js",
+      "helpers/lenses/imageLens.js",
+      "helpers/codegen/codegen.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0064102564102563875,
+    "random3": 0.019230769230769162,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/utils/debounce.js",
+      "symbol": "debounce",
+      "focus": [
+        5,
+        13
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1530,
+    "title": "Paginate / lazy load History entries",
+    "expected": [
+      "helpers/fb.js"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "helpers/fb.js",
+      "components/history/graphql/Card.vue",
+      "pages/graphql.vue",
+      "components/history/index.vue"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.006896551724137945,
+    "random3": 0.020689655172413834,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1455,
+    "title": "Deleting history UI bug",
+    "expected": [
+      "components/history/graphql/Card.vue",
+      "components/history/index.vue",
+      "components/history/rest/Card.vue",
+      "pages/graphql.vue",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "helpers/fb.js",
+      "components/smart/Tab.vue",
+      "components/smart/Tabs.vue",
+      "pages/index.vue",
+      "store/postwoman.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.03448275862068961,
+    "random3": 0.10059480749135918,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/fb.js",
+      "symbol": "FirebaseInstance.deleteHistory",
+      "focus": [
+        243,
+        254
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1472,
+    "title": "Improve layouts for mobile",
+    "expected": [
+      "components/layout/pw-header.vue",
+      "components/layout/sidenav.vue"
+    ],
+    "ranked": [
+      "components/http/notes.vue",
+      "helpers/headers.js",
+      "components/collections/import-export-collections.vue",
+      "components/collections/save-request-as.vue",
+      "components/environments/import-export-environment.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.014285714285714235,
+    "random3": 0.04254881808838629,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1449,
+    "title": "TypeError: Cannot read property 'timeData' of undefined when I try to send a request",
+    "expected": [
+      "helpers/strategies/AxiosStrategy.js",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "helpers/jsonParse.js",
+      "helpers/postwomanTesting.js",
+      "components/ui/url-field.vue",
+      "components/graphql/type.vue",
+      "components/graphql/field.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.014285714285714235,
+    "random3": 0.04254881808838629,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/jsonParse.js",
+      "symbol": "expect",
+      "focus": [
+        120,
+        137
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1451,
+    "title": "\"<<\" and \">>\" surrounding a path parameter encoded on saving to collection",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "helpers/fb.js",
+      "helpers/postwomanTesting.js",
+      "components/collections/save-request-as.vue",
+      "components/http/http-parameters.vue",
+      "helpers/jsonParse.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0071428571428571175,
+    "random3": 0.021428571428571463,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/fb.js",
+      "symbol": "FirebaseInstance.signInUserWithGoogle",
+      "focus": [
+        135,
+        137
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1356,
+    "title": "Keyboard shortcut for \"Reset request\" is not working in Chrome",
+    "expected": [
+      "components/layout/pw-header.vue",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "components/layout/pw-header.vue",
+      "helpers/lenses/imageLens.js",
+      "store/state.js",
+      "helpers/strategies/ExtensionStrategy.js",
+      "helpers/platformutils.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.015873015873015928,
+    "random3": 0.0472380952380953,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1352,
+    "title": "GraphQL doc search returns error",
+    "expected": [
+      "pages/graphql.vue"
+    ],
+    "ranked": [
+      "pages/graphql.vue",
+      "helpers/jsonParse.js",
+      "components/graphql/field.vue",
+      "pages/doc.vue",
+      "components/graphql/type.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.008130081300813052,
+    "random3": 0.024390243902439046,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1349,
+    "title": "Number of tests displayed is invalid",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "helpers/postwomanTesting.js",
+      "helpers/jsonParse.js",
+      "components/collections/request.vue",
+      "components/ui/tabs.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.008130081300813052,
+    "random3": 0.024390243902439046,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "pages/index.vue",
+      "symbol": "statusCategories",
+      "focus": [
+        1275,
+        1304
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1323,
+    "title": "Other toggles are closing Request toggle",
+    "expected": [
+      "components/layout/pw-section.vue"
+    ],
+    "ranked": [
+      "helpers/strategies/ExtensionStrategy.js",
+      "helpers/jsonParse.js",
+      "helpers/fb.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.008130081300813052,
+    "random3": 0.024390243902439046,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/strategies/ExtensionStrategy.js",
+      "symbol": "hasChromeExtensionInstalled",
+      "focus": [
+        6,
+        7
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1304,
+    "title": "pwa is not working",
+    "expected": [
+      "nuxt.config.js"
+    ],
+    "ranked": [
+      "helpers/strategies/ExtensionStrategy.js",
+      "helpers/fb.js",
+      "helpers/pwa.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.008196721311475419,
+    "random3": 0.024590163934426257,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/strategies/ExtensionStrategy.js",
+      "symbol": "hasChromeExtensionInstalled",
+      "focus": [
+        6,
+        7
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1222,
+    "title": "HTTP PAGE : Headers suggestions are overlapped by the response section title",
+    "expected": [
+      "components/ui/tabs.vue"
+    ],
+    "ranked": [
+      "components/ui/url-field.vue",
+      "pages/settings.vue",
+      "pages/doc.vue",
+      "helpers/headers.js",
+      "components/lenses/headers.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0092592592592593,
+    "random3": 0.0277777777777779,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1003,
+    "title": "iOS Home Bar covers content",
+    "expected": [
+      "components/layout/sidenav.vue"
+    ],
+    "ranked": [
+      "helpers/strategies/ExtensionStrategy.js",
+      "helpers/postwomanTesting.js",
+      "components/lenses/renderers/HTMLLensRenderer.vue",
+      "store/postwoman.js",
+      "helpers/pwa.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.0092592592592593,
+    "random3": 0.0277777777777779,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/strategies/ExtensionStrategy.js",
+      "symbol": "hasExtensionInstalled",
+      "focus": [
+        3,
+        4
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1195,
+    "title": "Exporting to cURL doesn't include JSON raw data",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "helpers/curlparser.js",
+      "helpers/oauth.js",
+      "helpers/lenses/imageLens.js",
+      "helpers/codegen/generators/curl.js",
+      "helpers/jsonParse.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.009433962264150941,
+    "random3": 0.028301886792452824,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/curlparser.js",
+      "symbol": "joinDataArguments",
+      "focus": [
+        11,
+        21
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1197,
+    "title": "Javascript's code generation not working with body",
+    "expected": [
+      "helpers/codegen/generators/js-fetch.js",
+      "helpers/codegen/generators/js-xhr.js"
+    ],
+    "ranked": [
+      "helpers/postwomanTesting.js",
+      "components/lenses/renderers/mixins/TextContentRendererMixin.js",
+      "helpers/pwa.js",
+      "pages/index.vue",
+      "components/ui/url-field.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.018867924528301883,
+    "random3": 0.056064690026954245,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/postwomanTesting.js",
+      "symbol": "Expectation._fail",
+      "focus": [
+        91,
+        93
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 1160,
+    "title": "Import cURL fails for single line commands",
+    "expected": [
+      "assets/js/curlparser.js"
+    ],
+    "ranked": [
+      "build.js",
+      "helpers/utils/valid.js",
+      "layouts/error.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.010101010101010055,
+    "random3": 0.030303030303030276,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "build.js",
+      "symbol": "FAIL_ON_ERROR",
+      "focus": [
+        6,
+        6
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 1159,
+    "title": "Import cURL always fails",
+    "expected": [
+      "assets/js/curlparser.js",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "helpers/utils/valid.js",
+      "helpers/postwomanTesting.js",
+      "nuxt.config.js",
+      "layouts/error.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.02020202020202022,
+    "random3": 0.05998763141620289,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "helpers/utils/valid.js",
+      "symbol": "httpValid",
+      "focus": [
+        28,
+        30
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1124,
+    "title": "[documentation module]:The collections file won't be imported twice(click the clear button or delete all the content manually)",
+    "expected": [
+      "components/collections/import-export-collections.vue",
+      "components/environments/import-export-environment.vue",
+      "pages/doc.vue",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "pages/doc.vue",
+      "components/collections/collection.vue",
+      "components/collections/folder.vue",
+      "pages/index.vue",
+      "components/collections/index.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04040404040404044,
+    "random3": 0.11752704830760796,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 1097,
+    "title": "Linter error is shown for response body if response is a JSON Array",
+    "expected": [
+      "helpers/jsonParse.js"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "components/lenses/response-body-renderer.vue",
+      "helpers/editorutils.js",
+      "helpers/jsonParse.js",
+      "netlify/api.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.010101010101010055,
+    "random3": 0.030303030303030276,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "pages/index.vue",
+      "symbol": "statusCategories",
+      "focus": [
+        1265,
+        1290
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1098,
+    "title": "Character '%' is not accepted on query parameter value",
+    "expected": [
+      "pages/index.vue",
+      "store/mutations.js"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "helpers/requestParams.js",
+      "helpers/utils/valid.js",
+      "assets/js/oauth.js",
+      "layouts/error.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.02020202020202022,
+    "random3": 0.05998763141620289,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "pages/index.vue",
+      "symbol": "statusCategories",
+      "focus": [
+        1264,
+        1293
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 912,
+    "title": "typing into headers input fields",
+    "expected": [
+      "components/layout/header.vue",
+      "pages/graphql.vue",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "functions/headers.js",
+      "components/graphql/field.vue",
+      "components/graphql/type.vue",
+      "components/layout/header.vue",
+      "pages/index.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.03614457831325302,
+    "random3": 0.10579989334029893,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "functions/headers.js",
+      "symbol": "commonHeaders",
+      "focus": [
+        1,
+        18
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 896,
+    "title": "Environment variable template (<<foo>>) appears urlencoded (%3C%3Cfoo%3E%3E)",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "functions/preRequest.js",
+      "functions/postwomanTesting.js",
+      "functions/utils/valid.js",
+      "components/graphql/field.vue",
+      "functions/templating.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.012048192771084376,
+    "random3": 0.03614457831325313,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "functions/preRequest.js",
+      "symbol": "getEnvironmentVariablesFromScript",
+      "focus": [
+        1,
+        20
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 883,
+    "title": "Nuxt fatal error",
+    "expected": [
+      "build.js"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "assets/js/curlparser.js",
+      "components/layout/footer.vue",
+      "layouts/default.vue",
+      "components/graphql/type.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.012195121951219523,
+    "random3": 0.03658536585365857,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "pages/index.vue",
+      "symbol": "parseHeaders",
+      "focus": [
+        1375,
+        1388
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 731,
+    "title": "Getting cannot read value of undefined",
+    "expected": [
+      "functions/fb.js",
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "functions/utils/valid.js",
+      "functions/jsonParse.js",
+      "functions/postwomanTesting.js",
+      "layouts/error.vue"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.024390243902439046,
+    "random3": 0.0722673893405602,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "functions/utils/valid.js",
+      "symbol": "sseValid",
+      "focus": [
+        25,
+        30
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 765,
+    "title": "Empty header in headers list results in SyntaxError: Failed to execute 'setRequestHeader' ",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "functions/postwomanTesting.js",
+      "functions/utils/valid.js",
+      "components/ui/tabs.vue",
+      "components/ui/tab.vue"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.012499999999999956,
+    "random3": 0.03749999999999987,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "pages/index.vue",
+      "symbol": "parseHeaders",
+      "focus": [
+        1341,
+        1354
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 644,
+    "title": "Test script is not run after failing request",
+    "expected": [
+      "pages/index.vue"
+    ],
+    "ranked": [
+      "pages/index.vue",
+      "functions/postwomanTesting.js",
+      "functions/network.js",
+      "components/collections/editRequest.vue",
+      "assets/js/pwa.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.011627906976744207,
+    "random3": 0.0348837209302324,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "pages/index.vue",
+      "symbol": "statusCategories",
+      "focus": [
+        1318,
+        1347
+      ]
+    }
+  }
+]
