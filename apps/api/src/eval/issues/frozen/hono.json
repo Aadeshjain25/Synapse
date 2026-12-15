@@ -1,0 +1,1527 @@
+{
+  "cases": [
+    {
+      "repo": "honojs/hono",
+      "issue": 5218,
+      "title": "Feature Request: Bearer Auth - allow custom error response content type",
+      "body": "### What is the feature you are proposing?\n\n## Problem  \n\nBearer auth error responses can't be sent as anything other than `application/json` or `text/plain`. The content type is hardcoded in `throwHTTPException`...\n\n## Request\n \nSince we want to adhere to [RFC 9457](https://www.rfc-editor.org/info/rfc9457/) problem details (`application/problem+json`) everywhere, it would be nice if we are able to customize the content type in the response. Since the middleware throws an `HTTPException` with a pre-built `res`, an `onError` handler can't fix the headers afterwards either. See for Reference [bearer-auth/index.ts](https://github.com/honojs/hono/blob/main/src/middleware/bearer-auth/index.ts#L146-L152)\n\n## Idea\n\nLet `MessageFunction` also return a `Response` and use it as-is (set `WWW-Authenticate` if missing). Backwards compatible. Alternatively a `contentType` option next to `message` (?)\n  \nCurrent workaround: throw from the message function and rebuild the `WWW-Authenticate` header manually in the app.",
+      "labels": [
+        "enhancement"
+      ],
+      "sha": "06a45bc3a639c1f9eea28e16370bc03447f0d7cb",
+      "parent": "5ca49b0720755c585c9a9835f0a479ceea36fb52",
+      "files": [
+        {
+          "path": "src/middleware/bearer-auth/index.ts",
+          "ranges": [
+            [
+              16,
+              16
+            ],
+            [
+              142,
+              142
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 3198,
+      "title": "With `UpgradeWebSocket`, any path parameters become non-optional in TS type system",
+      "body": "### What version of Hono are you using?\r\n\r\n4.5.1\r\n\r\n### What runtime/platform is your app running on?\r\n\r\nNode.js\r\n\r\n### What steps can reproduce the bug?\r\n\r\n```typescript\r\nimport { Hono } from \"hono\"\r\nimport { UpgradeWebSocket } from \"hono/ws\"\r\n\r\ndeclare var upgradeWebSocket: UpgradeWebSocket // actually I'm using `@hono/node-ws` one, but `@hono/node-ws` exposing UpgradeWebSocket as-is\r\n\r\nconst app = new Hono()\r\n\r\napp.get(\"/api/rooms/:roomId/info\", async c => {\r\n    const roomId: string = c.req.param(\"roomId\")\r\n    // @ts-expect-error\r\n    const yetAnotherParam: string = c.req.param(\"yetAnotherParam\")\r\n\r\n    return c.json({\"name\": \"stub\"})\r\n})\r\n\r\napp.get(\"/api/rooms/:roomId/ws\", upgradeWebSocket(c => {\r\n    const roomId: string = c.req.param(\"roomId\")\r\n    // @ts-expect-error\r\n    const yetAnotherParam: string = c.req.param(\"yetAnotherParam\")\r\n\r\n    return {}\r\n}))\r\n```\r\n\r\n### What is the expected behavior?\r\n\r\nIn the example code, `c.req.param(\"yetAnotherParam\")` should return `string | undefined` in both handlers (all of `// @ts-expect-error` should be consumed).\r\n\r\n### What do you see instead?\r\n\r\nIn the example code, `c.req.param(\"yetAnotherParam\")` returns a `string` in the handler using `UpgradeWebSocket`.\r\n\r\n### Additional information\r\n\r\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "0f499152ee20daf4f394d1f0ef5cc700ce7e2735",
+      "parent": "19d20d23a2921e26c3bbfdb5549fce98b4a39b28",
+      "files": [
+        {
+          "path": "src/request.ts",
+          "ranges": [
+            [
+              94,
+              94
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 4582,
+      "title": "`useRequestContext` not working when using `await` and the `html` helper together",
+      "body": "### What version of Hono are you using?\n\n4.11.1\n\n### What runtime/platform is your app running on? (with version if possible)\n\nNode.js 20.15.1, @hono/node-server 1.19.7\n\n### What steps can reproduce the bug?\n\nDescendant components in a parent component using `await` and the `html` helper will not be able to use `useRequestContext`.\n\n```tsx\nimport { serve } from '@hono/node-server';\nimport { Hono } from 'hono';\nimport { html } from 'hono/html';\nimport { jsxRenderer, useRequestContext } from 'hono/jsx-renderer';\n\nconst app = new Hono();\n\napp.use(jsxRenderer());\n\nconst Parent = async (props: { children?: any }) => {\n  // An error occurs when using `await` and the `html` helper together.\n  // => `Error: RequestContext is not provided.`\n  await new Promise((r) => setTimeout(r, 1000));\n  return html`<div>${props.children}</div>`;\n};\n// The following is a safe pattern.\n// const Parent = async (props: { children?: any }) => {\n//   return html`<div>${props.children}</div>`;\n// };\n// const Parent = async (props: { children?: any }) => {\n//   return <div>{props.children}</div>;\n// };\n// const Parent = async (props: { children?: any }) => {\n//   await new Promise((r) => setTimeout(r, 1000));\n//   return <div>{props.children}</div>;\n// };\n\nconst Child = () => {\n  // I want to use the request context in a child component.\n  const c = useRequestContext();\n  return <div>hoge</div>;\n};\n\napp.get('/', async (c) => {\n  return c.render(\n    <Parent>\n      <Child />\n    </Parent>\n  );\n});\n\nserve({\n  fetch: app.fetch,\n  port: 8080,\n});\n```\n\n### What is the expected behavior?\n\nI expect `useRequestContext` to function correctly when using the `await` and `html` helpers in conjunction.\n\n### What do you see instead?\n\n```\nError: RequestContext is not provided.\n    at useRequestContext (file:///usr/src/app/node_modules/hono/dist/middleware/jsx-renderer/index.js:49:11)\n    at Child (/usr/src/app/src/index.tsx:30:13)\n    at JSXFunctionNode.toStringToBuffer (file:///usr/src/app/node_modules/hono/dist/jsx/base.js:178:26)\n    at JSXFunctionNode.toString (file:///usr/src/app/node_modules/hono/dist/jsx/base.js:106:12)\n    at html (file:///usr/src/app/node_modules/hono/dist/helper/html/index.js:21:29)\n    at Parent (/usr/src/app/src/index.tsx:14:10)\n    at async Promise.all (index 1)\n    at async stringBufferToString (file:///usr/src/app/node_modules/hono/dist/utils/html.js:17:26)\n    at async Promise.all (index 1)\n    at async stringBufferToString (file:///usr/src/app/node_modules/hono/dist/utils/html.js:17:26)\n```\n\n\n### Additional information\n\nIf this is the specification, I would appreciate any ideas on how to avoid it. Thank you.\n\nI am not good at English, so I am creating this using a translation AI. I apologize if there are any inappropriate expressions.",
+      "labels": [
+        "triage"
+      ],
+      "sha": "cea7b7b993af682fbf10bb29937d028a55b8ab7e",
+      "parent": "f7d272abe1644e50ab5fe9cb53f5965c35d77226",
+      "files": [
+        {
+          "path": "src/jsx/context.ts",
+          "ranges": [
+            [
+              27,
+              27
+            ],
+            [
+              28,
+              28
+            ],
+            [
+              32,
+              32
+            ],
+            [
+              33,
+              33
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 4517,
+      "title": "Downstream methods without `path` args break upstream method path typing",
+      "body": "### What version of Hono are you using?\n\n4.10.5\n\n### What runtime/platform is your app running on? (with version if possible)\n\nBun 1.2.13\n\n### What steps can reproduce the bug?\n\na typing edge case was [reported on discord](https://discord.com/channels/1011308539819597844/1436389937992958063)\n  - below i've included an illustrative test case adapted from the existing [Env types and a path type with `app.use(path, handler...)\\` - test only types](https://github.com/honojs/hono/blob/971106d132ec8a989be12ec5c8e63cfaf597cd4f/src/types.test.ts#L1905) in `/src/tests.ts`\n\n### TL;DR\n\n- when a handler or middleware is called with a `path` argument, the `Hono` instance [`this.#path` is updated](https://github.com/honojs/hono/blob/971106d132ec8a989be12ec5c8e63cfaf597cd4f/src/hono-base.ts#L139)\n  - if the next method in the chain is also called with the `path` argument, there's no issue\n  - if the next method is called _without_ the `path` argument, then:\n    - the call defaults the path to the previously-set `this.#path` (expected)\n    - the schema uses the previously-set path type (expected)\n    - _any methods called before the middleware are also **typed** using the not-yet-set path (unexpected)_\n- i don't totally understand why this happens, but i think has to do with the [type merging](https://github.com/honojs/hono/blob/971106d132ec8a989be12ec5c8e63cfaf597cd4f/src/types.ts#L2139) that `ChangePathOfSchema` does\n  - in order to resolve downstream schemas, it flattens them to the `Path` key, but i think this also overwrites the correct (type) paths for  _upstream_ schemas\n  - linking these PRs as they seem like relevant context:\n    - https://github.com/honojs/hono/pull/3087\n    - https://github.com/honojs/hono/pull/3128\n\n### Test Case\n\n- the expected endpoints are `GET /` and `POST /:id`\n- the actual endpoints are `GET /` and `POST /:id`\n- the endpoint _types_ are `GET /:id` and `POST /:id`\n\n```typescript\ntype Env = {\n  Variables: {\n    foo: string\n  }\n}\n\nconst app = new Hono<Env>()\n  .get((c) => c.text('before'))\n  .use('/:id', async (_c, next) => {\n    await next()\n  })\n  .post((c) => c.text('after'))\n\ntype Actual = ExtractSchema<typeof app>\n/**\n  {\n    '/:id': {\n      $get: {\n        input: {};\n        output: 'before';\n        outputFormat: 'text';\n        status: ContentfulStatusCode;\n      }\n    }\n  } & {\n    '/:id': {\n      $post: {\n        input: {\n          param: {\n            id: string;\n          };\n        };\n        output: 'after';\n        outputFormat: 'text';\n        status: ContentfulStatusCode;\n      }\n    }\n  }\n*/\ntype Expected = {\n  '/': {\n    $get: {\n      input: {};\n      output: 'before';\n      outputFormat: 'text';\n      status: ContentfulStatusCode;\n    }\n  }\n} & {\n  '/:id': {\n    $post: {\n      input: {\n        param: {\n          id: string;\n        };\n      };\n      output: 'after';\n      outputFormat: 'text';\n      status: ContentfulStatusCode;\n    }\n  }\n}\n\n// error\ntype verify = Expect<Equal<Expected, Actual>>\n```\n\n\n### What is the expected behavior?\n\n_No response_\n\n### What do you see instead?\n\n_No response_\n\n### Additional information\n\nideally the types would be in sync with the endpoint behavior. that being said, the current solution covers a majority of cases, and i'm not sure there's a performant solution with better coverage. there are a few simple rules/workarounds\n- avoid calling methods/`use` without the `path` argument\n- front-load middleware at the top of the chain\n- break routes up RESTfully\n\n### Example Workaround\n```typescript\nconst idRoute = new Hono<Env>()\n  .use('/:id', async (_c, next) => {\n    await next()\n  })\n  .post('/:id', (c) => c.text('after'))\n\nconst app = new Hono<Env>()\n  .get('/', (c) => c.text('before'))\n  .route('/', idRoute)\n```\n\n### Next Steps\n\n- i'll update the docs to describe the path defaulting behavior when methods are called without a `path` argument\n  - i'll include a warning about this edge-case\n- i'll work on a solution when i have a bit more time, but i'm wondering whether it's worth trying to resolve at all right now",
+      "labels": [
+        "bug"
+      ],
+      "sha": "3e12de624a123cfdf158274a1c2b7620268343ef",
+      "parent": "6d626387ad8d348a93ce20aee0f125ee49ca5756",
+      "files": [
+        {
+          "path": "src/hono-base.ts",
+          "ranges": [
+            [
+              98,
+              105
+            ],
+            [
+              170,
+              171
+            ],
+            [
+              207,
+              207
+            ],
+            [
+              210,
+              211
+            ],
+            [
+              241,
+              241
+            ],
+            [
+              263,
+              263
+            ],
+            [
+              283,
+              283
+            ],
+            [
+              324,
+              324
+            ]
+          ]
+        },
+        {
+          "path": "src/types.ts",
+          "ranges": [
+            [
+              71,
+              71
+            ],
+            [
+              128,
+              128
+            ],
+            [
+              132,
+              132
+            ],
+            [
+              138,
+              138
+            ],
+            [
+              142,
+              142
+            ],
+            [
+              154,
+              154
+            ],
+            [
+              167,
+              167
+            ],
+            [
+              171,
+              171
+            ],
+            [
+              193,
+              193
+            ],
+            [
+              212,
+              214
+            ],
+            [
+              219,
+              219
+            ],
+            [
+              247,
+              247
+            ],
+            [
+              269,
+              276
+            ],
+            [
+              281,
+              281
+            ],
+            [
+              319,
+              319
+            ],
+            [
+              349,
+              359
+            ],
+            [
+              364,
+              364
+            ],
+            [
+              407,
+              407
+            ],
+            [
+              441,
+              452
+            ],
+            [
+              457,
+              457
+            ],
+            [
+              505,
+              505
+            ],
+            [
+              543,
+              555
+            ],
+            [
+              560,
+              560
+            ],
+            [
+              613,
+              613
+            ],
+            [
+              655,
+              668
+            ],
+            [
+              673,
+              673
+            ],
+            [
+              731,
+              731
+            ],
+            [
+              777,
+              791
+            ],
+            [
+              796,
+              796
+            ],
+            [
+              859,
+              859
+            ],
+            [
+              909,
+              924
+            ],
+            [
+              978,
+              994
+            ],
+            [
+              999,
+              999
+            ],
+            [
+              1004,
+              1004
+            ],
+            [
+              1009,
+              1010
+            ],
+            [
+              1015,
+              1015
+            ],
+            [
+              1031,
+              1032
+            ],
+            [
+              1036,
+              1037
+            ],
+            [
+              1043,
+              1043
+            ],
+            [
+              1046,
+              1046
+            ],
+            [
+              1048,
+              1048
+            ],
+            [
+              1052,
+              1052
+            ],
+            [
+              1059,
+              1059
+            ],
+            [
+              1066,
+              1066
+            ],
+            [
+              1068,
+              1068
+            ],
+            [
+              1077,
+              1077
+            ],
+            [
+              1085,
+              1085
+            ],
+            [
+              1093,
+              1093
+            ],
+            [
+              1095,
+              1095
+            ],
+            [
+              1105,
+              1105
+            ],
+            [
+              1114,
+              1114
+            ],
+            [
+              1123,
+              1123
+            ],
+            [
+              1125,
+              1125
+            ],
+            [
+              1141,
+              1145
+            ],
+            [
+              1155,
+              1155
+            ],
+            [
+              1165,
+              1165
+            ],
+            [
+              1167,
+              1167
+            ],
+            [
+              1185,
+              1189
+            ],
+            [
+              1200,
+              1200
+            ],
+            [
+              1211,
+              1211
+            ],
+            [
+              1213,
+              1213
+            ],
+            [
+              1233,
+              1237
+            ],
+            [
+              1249,
+              1249
+            ],
+            [
+              1261,
+              1261
+            ],
+            [
+              1263,
+              1263
+            ],
+            [
+              1285,
+              1289
+            ],
+            [
+              1302,
+              1302
+            ],
+            [
+              1315,
+              1315
+            ],
+            [
+              1317,
+              1317
+            ],
+            [
+              1341,
+              1345
+            ],
+            [
+              1359,
+              1359
+            ],
+            [
+              1373,
+              1373
+            ],
+            [
+              1375,
+              1375
+            ],
+            [
+              1403,
+              1404
+            ],
+            [
+              1411,
+              1411
+            ],
+            [
+              1440,
+              1440
+            ],
+            [
+              1460,
+              1460
+            ],
+            [
+              1482,
+              1482
+            ],
+            [
+              1511,
+              1511
+            ],
+            [
+              1543,
+              1543
+            ],
+            [
+              1578,
+              1578
+            ],
+            [
+              1616,
+              1616
+            ],
+            [
+              1657,
+              1657
+            ],
+            [
+              1701,
+              1701
+            ],
+            [
+              1748,
+              1748
+            ],
+            [
+              1751,
+              1751
+            ],
+            [
+              1760,
+              1761
+            ],
+            [
+              1763,
+              1763
+            ],
+            [
+              1778,
+              1778
+            ],
+            [
+              1781,
+              1781
+            ],
+            [
+              1798,
+              1798
+            ],
+            [
+              1801,
+              1801
+            ],
+            [
+              1820,
+              1820
+            ],
+            [
+              1823,
+              1823
+            ],
+            [
+              1849,
+              1849
+            ],
+            [
+              1852,
+              1852
+            ],
+            [
+              1881,
+              1881
+            ],
+            [
+              1884,
+              1884
+            ],
+            [
+              1916,
+              1916
+            ],
+            [
+              1919,
+              1919
+            ],
+            [
+              1954,
+              1954
+            ],
+            [
+              1957,
+              1957
+            ],
+            [
+              1995,
+              1995
+            ],
+            [
+              1998,
+              1998
+            ],
+            [
+              2039,
+              2039
+            ],
+            [
+              2042,
+              2042
+            ],
+            [
+              2086,
+              2086
+            ],
+            [
+              2093,
+              2094
+            ],
+            [
+              2097,
+              2097
+            ],
+            [
+              2099,
+              2101
+            ],
+            [
+              2104,
+              2105
+            ],
+            [
+              2117,
+              2140
+            ],
+            [
+              2142,
+              2145
+            ],
+            [
+              2153,
+              2155
+            ],
+            [
+              2261,
+              2267
+            ],
+            [
+              2344,
+              2344
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 3628,
+      "title": "serveStatic invalid response when index.html is not found",
+      "body": "### What version of Hono are you using?\n\n4.6.9\n\n### What runtime/platform is your app running on? (with version if possible)\n\nDeno\n\n### What steps can reproduce the bug?\n\n```ts\r\nconst publicFiles = serveStatic({ root: './public/' });\r\napp.use('/.well-known/*', publicFiles);\r\n```\r\n\r\nEnsure that `./public/.well-known/` exists, but does not contain an `index.html`, then:\r\n\r\n```sh\r\n➜  curl http://0.0.0.0:4036/.well-known/\r\ncurl: (18) transfer closed with outstanding read data remaining\r\n➜  curl http://0.0.0.0:4036/.well-known\r\ncurl: (18) transfer closed with outstanding read data remaining\r\n```\n\n### What is the expected behavior?\n\nIt should return a valid 404 response.\n\n### What do you see instead?\n\nIt does not return a valid response.\n\n### Additional information\n\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "65f2a3be93c7500c186d3261c30c3824ab845697",
+      "parent": "a6ccfa29cac213a9c30aed0c2b8a8607fb8a9aaa",
+      "files": [
+        {
+          "path": "src/adapter/deno/serve-static.ts",
+          "ranges": [
+            [
+              12,
+              12
+            ],
+            [
+              32,
+              32
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 3473,
+      "title": "jsx memo break hooks in client side",
+      "body": "### What version of Hono are you using?\r\n\r\n4.6.3\r\n\r\n### What runtime/platform is your app running on?\r\n\r\nBun\r\n\r\n### What steps can reproduce the bug?\r\n\r\n```jsx\r\nconst Counter = memo(function Counter() {\r\n  const [count, setCount] = useState(0);\r\n  return (\r\n    <div>\r\n      <p>Count: {count}</p>\r\n      <button onClick={() => setCount(count + 1)}>Increment</button>\r\n    </div>\r\n  );\r\n});\r\n```\r\n\r\n### What is the expected behavior?\r\n\r\nthe hook should keep working after memoization (to compatible with react) on client side\r\n\r\n### What do you see instead?\r\n\r\nclick increment not working, it seems the behavior is different between hono and react, is it expected?\r\n\r\n### Additional information\r\n\r\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "ea3d799cdf199781c8a38496003aa32bad1d255e",
+      "parent": "2bde76d3b5725283d2a18ee8fd5300f0925436a6",
+      "files": [
+        {
+          "path": "src/jsx/base.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ],
+            [
+              349,
+              349
+            ],
+            [
+              375,
+              375
+            ],
+            [
+              382,
+              382
+            ],
+            [
+              388,
+              388
+            ]
+          ]
+        },
+        {
+          "path": "src/jsx/constants.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "src/jsx/dom/index.ts",
+          "ranges": [
+            [
+              6,
+              7
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              74,
+              74
+            ]
+          ]
+        },
+        {
+          "path": "src/jsx/dom/render.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              3,
+              3
+            ],
+            [
+              47,
+              47
+            ],
+            [
+              519,
+              527
+            ],
+            [
+              628,
+              628
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 3567,
+      "title": "jsx/dom: All components are memoized.",
+      "body": "### What version of Hono are you using?\n\nv4.6.7\n\n### What runtime/platform is your app running on?\n\nAny environment.\n\n### What steps can reproduce the bug?\n\nRrender the following app.\r\n\r\n```ts\r\nconst RandomValue = () => <div>{Math.random()}</div>\r\nconst RandomApp = () => {\r\n  const [count, setCount] = useState(0)\r\n  return (\r\n    <>\r\n      <RandomValue />\r\n      <div>{count}</div>\r\n      <button onClick={() => setCount(count + 1)}>+</button>\r\n    </>\r\n  )\r\n}\r\n```\n\n### What is the expected behavior?\n\nSince it is not memoized, a random value should be displayed each time it is updated.\r\n\r\nhttps://github.com/user-attachments/assets/6d355ee0-e0ce-441f-9433-d456f98f073d\r\n\r\n\n\n### What do you see instead?\n\nThe value is not updated.\r\n\r\nhttps://github.com/user-attachments/assets/546b47ea-26d9-49f0-a007-7e62789990ca\r\n\r\n\n\n### Additional information\n\nThis bug is due to the fact that the fix was applied incorrectly when checking the behavior of the React Compiler. In order to be memoized by the React Compiler, a different approach is needed to handle memoization.\r\nhttps://github.com/honojs/hono/pull/3049",
+      "labels": [
+        "bug"
+      ],
+      "sha": "ea3d799cdf199781c8a38496003aa32bad1d255e",
+      "parent": "2bde76d3b5725283d2a18ee8fd5300f0925436a6",
+      "files": [
+        {
+          "path": "src/jsx/base.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ],
+            [
+              349,
+              349
+            ],
+            [
+              375,
+              375
+            ],
+            [
+              382,
+              382
+            ],
+            [
+              388,
+              388
+            ]
+          ]
+        },
+        {
+          "path": "src/jsx/constants.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "src/jsx/dom/index.ts",
+          "ranges": [
+            [
+              6,
+              7
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              74,
+              74
+            ]
+          ]
+        },
+        {
+          "path": "src/jsx/dom/render.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              3,
+              3
+            ],
+            [
+              47,
+              47
+            ],
+            [
+              519,
+              527
+            ],
+            [
+              628,
+              628
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 3333,
+      "title": "ErrorBoundary breaks with multiple async components when one throws an error",
+      "body": "### What version of Hono are you using?\n\n4.5.9\n\n### What runtime/platform is your app running on?\n\nDeno 1.45.5 on Windows 11\n\n### What steps can reproduce the bug?\n\nThrow an exception in an async component within an `ErrorBoundary` that is next to a slower async component:\r\n```tsx\r\n/** @jsx react-jsx */\r\n/** @jsxImportSource jsr:@hono/hono@4.5.9/jsx */\r\n\r\nimport { Hono } from \"jsr:@hono/hono@4.5.9\";\r\nimport { ErrorBoundary, FC } from \"jsr:@hono/hono@4.5.9/jsx\";\r\n\r\nconst app = new Hono();\r\n\r\nexport const SlowComponent: FC = async () => {\r\n    await new Promise((resolve) => setTimeout(resolve, 100));\r\n    return <div></div>;\r\n};\r\n\r\nconst BrokenComponent: FC = async () => {\r\n    await new Promise((resolve) => setTimeout(resolve, 10));\r\n    throw new Error(\"Out of service\");\r\n};\r\n\r\napp.get(\"/\", (ctx) => {\r\n    return ctx.html(\r\n        <>\r\n            <SlowComponent />\r\n            <ErrorBoundary fallback=\"An error occurred\">\r\n                <BrokenComponent />\r\n            </ErrorBoundary>\r\n        </>,\r\n    );\r\n});\r\n\r\nDeno.serve(app.fetch);\r\n```\n\n### What is the expected behavior?\n\n\"An error occurred\" (the `ErrorBoundary`'s fallback) is returned from the request\n\n### What do you see instead?\n\nThe error is never caught and the server crashes\n\n### Additional information\n\nThe issue appears to be similar to #3252 (except with `ErrorBoundary` this time)\r\n\r\nI'm not using latest Deno because of [Deno issue 25203](https://github.com/denoland/deno/issues/25203).",
+      "labels": [
+        "triage"
+      ],
+      "sha": "07125309b25eebc592412786450d5783450e47fa",
+      "parent": "040b0d41dec8446d854bd30a4fbdd455929dde39",
+      "files": [
+        {
+          "path": "src/jsx/components.ts",
+          "ranges": [
+            [
+              95,
+              95
+            ],
+            [
+              101,
+              102
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 3027,
+      "title": "`c.req.valid` does not work in route without path",
+      "body": "### What version of Hono are you using?\n\n4.4.7\n\n### What runtime/platform is your app running on?\n\nany\n\n### What steps can reproduce the bug?\n\n```ts\r\nconst app = new Hono()\r\n\r\napp\r\n  .get('/', (c) => {\r\n    return c.json(0)\r\n  })\r\n  .post(\r\n    validator('json', () => {\r\n      return {\r\n        foo: 'bar',\r\n      }\r\n    }),\r\n    (c) => {\r\n      const foo = c.req.valid('json')\r\n      return c.json(1)\r\n    }\r\n  )\r\n```\n\n### What is the expected behavior?\n\nIt does not throw a type error.\n\n### What do you see instead?\n\n![CleanShot 2024-06-24 at 04 24 58@2x](https://github.com/honojs/hono/assets/10682/0ac0d3a0-0219-4546-8985-4ce9705e90f0)\r\n\n\n### Additional information\n\nThis will be fixed when changing the order for overloading in `HandlerInterface`.\r\n\r\n```diff\r\ndiff --git a/src/types.ts b/src/types.ts\r\nindex 7c9ba8c..ce95d6b 100644\r\n--- a/src/types.ts\r\n+++ b/src/types.ts\r\n@@ -121,22 +121,6 @@ export interface HandlerInterface<\r\n     handler: H<E2, P, I, R>\r\n   ): Hono<IntersectNonAnyTypes<[E, E2]>, S & ToSchema<M, P, I, MergeTypedResponse<R>>, BasePath>\r\n\r\n-  // app.get(path, handler)\r\n-  <\r\n-    P extends string,\r\n-    MergedPath extends MergePath<BasePath, P> = MergePath<BasePath, P>,\r\n-    R extends HandlerResponse<any> = any,\r\n-    I extends Input = BlankInput,\r\n-    E2 extends Env = E\r\n-  >(\r\n-    path: P,\r\n-    handler: H<E2, MergedPath, I, R>\r\n-  ): Hono<\r\n-    IntersectNonAnyTypes<[E, E2]>,\r\n-    S & ToSchema<M, MergePath<BasePath, P>, I, MergeTypedResponse<R>>,\r\n-    BasePath\r\n-  >\r\n-\r\n   // app.get(handler x2)\r\n   <\r\n     P extends string = ExtractKey<S> extends never ? BasePath : ExtractKey<S>,\r\n@@ -153,6 +137,22 @@ export interface HandlerInterface<\r\n     BasePath\r\n   >\r\n\r\n+  // app.get(path, handler)\r\n+  <\r\n+    P extends string,\r\n+    MergedPath extends MergePath<BasePath, P> = MergePath<BasePath, P>,\r\n+    R extends HandlerResponse<any> = any,\r\n+    I extends Input = BlankInput,\r\n+    E2 extends Env = E\r\n+  >(\r\n+    path: P,\r\n+    handler: H<E2, MergedPath, I, R>\r\n+  ): Hono<\r\n+    IntersectNonAnyTypes<[E, E2]>,\r\n+    S & ToSchema<M, MergePath<BasePath, P>, I, MergeTypedResponse<R>>,\r\n+    BasePath\r\n+  >\r\n+\r\n   // app.get(path, handler x2)\r\n   <\r\n     P extends string,\r\n```",
+      "labels": [
+        "bug"
+      ],
+      "sha": "d038d82e66dbd9c3a4c5741a2ddf1f45be54561e",
+      "parent": "ddc1de83947d799c528ff520a0d5863b35dabe11",
+      "files": [
+        {
+          "path": "src/types.ts",
+          "ranges": [
+            [
+              124,
+              135
+            ],
+            [
+              152,
+              152
+            ],
+            [
+              158,
+              160
+            ],
+            [
+              163,
+              164
+            ],
+            [
+              184,
+              184
+            ],
+            [
+              191,
+              191
+            ],
+            [
+              193,
+              194
+            ],
+            [
+              197,
+              198
+            ],
+            [
+              220,
+              220
+            ],
+            [
+              228,
+              228
+            ],
+            [
+              231,
+              232
+            ],
+            [
+              235,
+              241
+            ],
+            [
+              265,
+              265
+            ],
+            [
+              274,
+              274
+            ],
+            [
+              278,
+              279
+            ],
+            [
+              286,
+              287
+            ],
+            [
+              289,
+              289
+            ],
+            [
+              322,
+              322
+            ],
+            [
+              332,
+              332
+            ],
+            [
+              337,
+              338
+            ],
+            [
+              346,
+              347
+            ],
+            [
+              349,
+              349
+            ],
+            [
+              385,
+              385
+            ],
+            [
+              396,
+              396
+            ],
+            [
+              402,
+              403
+            ],
+            [
+              412,
+              413
+            ],
+            [
+              415,
+              415
+            ],
+            [
+              454,
+              454
+            ],
+            [
+              466,
+              466
+            ],
+            [
+              473,
+              474
+            ],
+            [
+              484,
+              485
+            ],
+            [
+              487,
+              487
+            ],
+            [
+              529,
+              529
+            ],
+            [
+              542,
+              542
+            ],
+            [
+              550,
+              551
+            ],
+            [
+              562,
+              563
+            ],
+            [
+              565,
+              565
+            ],
+            [
+              609,
+              609
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 2921,
+      "title": "Setting multiple cookies at once does not work using lambda streamHandle",
+      "body": "### What version of Hono are you using?\n\n4.4.3\n\n### What runtime/platform is your app running on?\n\nAWS Lambda\n\n### What steps can reproduce the bug?\n\nCreate a response of a request which is setting multiple cookies with `Set-Cookie` header.\r\n\n\n### What is the expected behavior?\n\nAll cookies are sent on headers to the client response.\n\n### What do you see instead?\n\nOnly one header is sent to the client response.\n\n### Additional information\n\n[This line in the code](https://github.com/honojs/hono/blob/main/src/adapter/aws-lambda/handler.ts#L130-L133) does overwrite multiple headers with the same name.\r\n\r\n[As documented here](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html) the cookies should be returned as an array of strings to the lambda runtime.\r\n\r\nIf you accept this, I'll provide a PR to fix this.\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "a2a04a98a1802b2598d3ab02a1a277ee612d26c3",
+      "parent": "75663ff16232d4b4395ce5a1baa3f4cb8d4ca958",
+      "files": [
+        {
+          "path": "runtime_tests/lambda/vitest.config.ts",
+          "ranges": [
+            [
+              12,
+              12
+            ]
+          ]
+        },
+        {
+          "path": "src/adapter/aws-lambda/handler.ts",
+          "ranges": [
+            [
+              128,
+              128
+            ],
+            [
+              132,
+              132
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 2883,
+      "title": "Error using WebSocket Helper for Cloudflare Workers",
+      "body": "### What version of Hono are you using?\n\n4.4.2\n\n### What runtime/platform is your app running on?\n\nCloudflare Workers\n\n### What steps can reproduce the bug?\n\n### Range Error\r\nEmploying the `upgradeWebSocket` helper produces an error and immediately returns a `500` response:\r\n\r\n`✘ [ERROR] RangeError: Responses with a WebSocket must have status code 101.`\r\n\r\n\r\n### Minimal Example\r\nHere is a minimal example using a snippet taken from the [docs](https://hono.dev/helpers/websocket):\r\n\r\n```\r\nimport { Hono } from 'hono'\r\nimport { upgradeWebSocket } from 'hono/cloudflare-workers'\r\n\r\nconst app = new Hono()\r\n\r\napp.get(\r\n\t'/ws',\r\n\tupgradeWebSocket((c) => {\r\n\t\treturn {\r\n\t\t\tonMessage(event, ws) {\r\n\t\t\t\tconsole.log(`Message from client: ${event.data}`)\r\n\t\t\t\tws.send('Hello from server!')\r\n\t\t\t},\r\n\t\t\tonClose: () => {\r\n\t\t\t\tconsole.log('Connection closed')\r\n\t\t\t},\r\n\t\t}\r\n\t}),\r\n)\r\n\r\nexport default app\r\n```\r\n### Example Repo\r\nI also created a repo with the example so that this can be easily reproduced:\r\nhttps://github.com/ronkeiser/hono-ws-example\r\n\r\n\r\n\n\n### What is the expected behavior?\n\nRequests to the `/ws` endpoint should be upgraded to a websocket. \n\n### What do you see instead?\n\n<img width=\"878\" alt=\"hono-ws-error\" src=\"https://github.com/honojs/hono/assets/682323/ff387fad-7845-4014-8735-420caf9e1e05\">\n\n### Additional information\n\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "eb3d85674f3a0be1e5939e92d1c6413d009745d8",
+      "parent": "320b945effeb3b092df63df386de75434647cc75",
+      "files": [
+        {
+          "path": "src/adapter/cloudflare-workers/websocket.ts",
+          "ranges": [
+            [
+              45,
+              45
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 2645,
+      "title": "WebSocket Helper not working",
+      "body": "### What version of Hono are you using?\n\n4.1.1\n\n### What runtime/platform is your app running on?\n\nBun\n\n### What steps can reproduce the bug?\n\nI'm using [Hono websocket helper](https://hono.dev/helpers/websocket) but it return me and error when I try to connect to it\r\n![image](https://github.com/honojs/hono/assets/38434126/6be818ca-fea7-43ee-b71e-6db50d05d0d5)\r\nI cheked if my setup was good and for me it was \r\n![image](https://github.com/honojs/hono/assets/38434126/43acae28-f9fa-4dc1-bfca-4221dfdc405c)\r\nHere how I  setup the ws to hono\r\n![image](https://github.com/honojs/hono/assets/38434126/b042fe79-2461-4dc4-acba-ad72ef6fc694)\r\n\n\n### What is the expected behavior?\n\n_No response_\n\n### What do you see instead?\n\n_No response_\n\n### Additional information\n\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "3d0fbfb7a8b9b9560ef789e193b83ceb665c1393",
+      "parent": "a3d9cc7d9593b717986f81014892303d0f5b8846",
+      "files": [
+        {
+          "path": "src/adapter/bun/conninfo.ts",
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              10,
+              18
+            ]
+          ]
+        },
+        {
+          "path": "src/adapter/bun/websocket.ts",
+          "ranges": [
+            [
+              7,
+              7
+            ],
+            [
+              15,
+              22
+            ],
+            [
+              63,
+              63
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 2696,
+      "title": "WebSockets In Bun",
+      "body": "### What version of Hono are you using?\n\n4.3.7\n\n### What runtime/platform is your app running on?\n\nBun\n\n### What steps can reproduce the bug?\n\nIf you `Bun.serve` and return `app.fetch()` it will not allow Bun to switch protocols, making web sockets unusable. The following is an example of that\r\n```ts\r\nBun.serve({\r\n  fetch(req, server) {\r\n    return app.fetch(req, { ip: server.requestIP(req) }) // This return prevents protocol switching\r\n  },\r\n  websocket,\r\n})\r\n```\r\n\r\nNow that is expected behavior in Bun, so here is how [Bun says it should be done instead](https://bun.sh/guides/websocket/simple):\r\n```ts\r\nconst server = Bun.serve{\r\n  fetch(req, server) {\r\n    const success = server.upgrade(req);\r\n    if (success) {\r\n      // Bun automatically returns a 101 Switching Protocols\r\n      // if the upgrade succeeds\r\n      return undefined;\r\n    }\r\n\r\n    // handle HTTP request normally\r\n    return app.fetch(req, { ip: server.requestIP(req) })\r\n  },\r\n  websocket,\r\n  },\r\n});\r\n\r\nconsole.log(`Listening on ${server.hostname}:${server.port}`);\r\n```\n\n### What is the expected behavior?\n\n_No response_\n\n### What do you see instead?\n\nThis appears to be because since the `server.upgrade` was already ran, it is causing issues.\r\nHere is the error that is received:\r\n\r\n```bash\r\n43 |       if (websocketListeners.onOpen) {\r\n44 |         websocketListeners.onOpen(new Event(\"open\"), createWSContext(ws));\r\n45 |       }\r\n46 |     },\r\n47 |     close(ws, code, reason) {\r\n48 |       const websocketListeners = websocketConns[ws.data.connId];\r\n                                                     ^\r\nTypeError: undefined is not an object (evaluating 'ws.data.connId')\r\n      at close (/hono-test/node_modules/hono/dist/adapter/bun/websocket.js:48:49)\r\n      at fetch (/hono-test/src/index.ts:41:16)\r\n37 |       await next();\r\n38 |     };\r\n39 |   };\r\n40 |   const websocket = {\r\n41 |     open(ws) {\r\n42 |       const websocketListeners = websocketConns[ws.data.connId];\r\n                                                     ^\r\nTypeError: undefined is not an object (evaluating 'ws.data.connId')\r\n      at open (/hono-test/node_modules/hono/dist/adapter/bun/websocket.js:42:49)\r\n      at fetch (/hono-test/src/index.ts:41:16)\r\n\r\n22 |   const websocketConns = [];\r\n23 |   const upgradeWebSocket = (createEvents) => {\r\n24 |     return async (c, next) => {\r\n25 |       const server = c.env;\r\n26 |       const connId = websocketConns.push(await createEvents(c)) - 1;\r\n27 |       const upgradeResult = server.upgrade(c.req.raw, {\r\n                                 ^\r\nTypeError: undefined is not an object (evaluating 'server.upgrade')\r\n      at /hono-test/node_modules/hono/dist/adapter/bun/websocket.js:27:29\r\n\r\n```\n\n### Additional information\n\nI've had two different people mention this issue, so I decided to investigate further. I think it is important and reasonable, for a user to need to access the IP, or set any env and be able to still use websockets",
+      "labels": [
+        "bug"
+      ],
+      "sha": "3d0fbfb7a8b9b9560ef789e193b83ceb665c1393",
+      "parent": "a3d9cc7d9593b717986f81014892303d0f5b8846",
+      "files": [
+        {
+          "path": "src/adapter/bun/conninfo.ts",
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              10,
+              18
+            ]
+          ]
+        },
+        {
+          "path": "src/adapter/bun/websocket.ts",
+          "ranges": [
+            [
+              7,
+              7
+            ],
+            [
+              15,
+              22
+            ],
+            [
+              63,
+              63
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 2509,
+      "title": "TypeError: Cannot determine default value of object",
+      "body": "### What version of Hono are you using?\n\n4.2.3\n\n### What runtime/platform is your app running on?\n\nExpo\n\n### What steps can reproduce the bug?\n\nDocumenting this for posterity, but will have a PR to fix on the way.\r\n\r\n1. Create a new expo app\r\n2. Instantiate a `hono/client` instance (e.g.`const client = hc<AppType>(API_URL)`\r\n3. console.log the client: `console.log(client)`\n\n### What is the expected behavior?\n\nLogs the client object\n\n### What do you see instead?\n\n`TypeError: Cannot determine default value of object`\r\n\r\nThis comes from the hermes javascript engine: https://github.com/facebook/hermes/issues/205\r\n\r\nWhat's happening is that when you try to console.log the client, react-native tries to console.log a function. So it calls `client.name.valueOf()` and `client.name.toString()`. But because the client creates proxy objects for methods, it tries to return a instance of `ClientRequestImpl` with the url of `/name/valueOf` and `/name/toString` respectively.\r\n\r\nFix is to catch these cases (and maybe others?) and return a string instead.\n\n### Additional information\n\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "932307efd887c5c0ad3d1499f25bca7fe91a5ede",
+      "parent": "13c3156c67414fdb43ce30d6ce74f3ab1c349305",
+      "files": [
+        {
+          "path": "deno_dist/client/client.ts",
+          "ranges": [
+            [
+              135,
+              135
+            ],
+            [
+              137,
+              137
+            ]
+          ]
+        },
+        {
+          "path": "src/client/client.ts",
+          "ranges": [
+            [
+              135,
+              135
+            ],
+            [
+              137,
+              137
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 1337,
+      "title": "Cookie helper can't handle with `.`",
+      "body": "### What version of Hono are you using?\n\n3.4.1\n\n### What runtime/platform is your app running on?\n\nCloudflare and others\n\n### What steps can reproduce the bug?\n\nUsing the code below:\r\n\r\n```ts\r\nimport { getCookie, setCookie } from 'hono/cookie'\r\n\r\nconst app = new Hono()\r\n\r\napp.get('/', (c) => {\r\n  setCookie(c, 'width', '375')\r\n  setCookie(c, 'ratio', '2.5')\r\n\r\n  const width = getCookie(c, 'width')\r\n  const ratio = getCookie(c, 'ratio')\r\n\r\n  return c.json({\r\n    width,\r\n    ratio,\r\n  })\r\n})\r\n```\r\n\r\nAnd access to `GET /`.\n\n### What is the expected behavior?\n\n```json\r\n{\"width\":\"375\",\"ratio\":\"2.5\"}\r\n```\n\n### What do you see instead?\n\n```json\r\n{}\r\n```\n\n### Additional information\n\nThe reason causes this problem is using `.` to separate a signed string:\r\n\r\nhttps://github.com/honojs/hono/blob/954c06ed4bc25680c46d0ef51959aeb7031ca353/src/utils/cookie.ts#L38",
+      "labels": [
+        "bug"
+      ],
+      "sha": "1a2c0d58e56513d9df02935dd8ddacc64619be98",
+      "parent": "f254fdc84669fef7a820186868e8f35d6b234731",
+      "files": [
+        {
+          "path": "deno_dist/utils/cookie.ts",
+          "ranges": [
+            [
+              23,
+              23
+            ],
+            [
+              36,
+              36
+            ],
+            [
+              38,
+              38
+            ],
+            [
+              41,
+              41
+            ],
+            [
+              56,
+              56
+            ]
+          ]
+        },
+        {
+          "path": "src/utils/cookie.ts",
+          "ranges": [
+            [
+              23,
+              23
+            ],
+            [
+              36,
+              36
+            ],
+            [
+              38,
+              38
+            ],
+            [
+              41,
+              41
+            ],
+            [
+              56,
+              56
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 952,
+      "title": "Basic auth not working when using app.onError",
+      "body": "Since version 3.0.0 the basic auth doesn't work anymore when also using `app.onError`\r\n\r\nExample:\r\n\r\n```js\r\n\r\napp.use('/test-auth', basicAuth(\r\n    {\r\n        username: 'test',\r\n        password: 'test',\r\n    }\r\n))\r\n\r\napp.get('/test-auth', async (c) => {\r\n    return c.json({\r\n        message: 'You are authorized!',\r\n        status: 200\r\n    })\r\n})\r\n\r\napp.onError((err, c) => {\r\n    console.log(\"An error has been thrown: \" + err)\r\n    return c.json({\r\n        message: 'Internal Server Error',\r\n        status: 500\r\n    }, 500);\r\n})\r\n\r\n```\r\n\r\nIn this example, when you use the /test-auth route, it just returns an \"Internal Server Error\" and the error it returns is: \"Error: Unauthorized\"\r\n\r\nWhen I am not using the `app.onError` (I comment that out), it does work normally.\r\nThis issue occurs since version 3.0.0\r\n\r\nI hope someone can help 🙂\r\nThanks in advance!",
+      "labels": [],
+      "sha": "7548eaa0f62aac6367cf6d251fb36074418ad105",
+      "parent": "95f6470d5b7553187585bf88ef09c79baa33a172",
+      "files": [
+        {
+          "path": "deno_dist/context.ts",
+          "ranges": [
+            [
+              18,
+              18
+            ],
+            [
+              159,
+              159
+            ],
+            [
+              161,
+              161
+            ],
+            [
+              166,
+              166
+            ],
+            [
+              203,
+              203
+            ],
+            [
+              205,
+              205
+            ],
+            [
+              208,
+              208
+            ],
+            [
+              211,
+              211
+            ],
+            [
+              215,
+              215
+            ],
+            [
+              225,
+              225
+            ],
+            [
+              228,
+              228
+            ],
+            [
+              230,
+              230
+            ],
+            [
+              232,
+              232
+            ],
+            [
+              238,
+              238
+            ],
+            [
+              241,
+              241
+            ],
+            [
+              243,
+              243
+            ],
+            [
+              247,
+              247
+            ],
+            [
+              254,
+              254
+            ],
+            [
+              257,
+              257
+            ]
+          ]
+        },
+        {
+          "path": "src/context.ts",
+          "ranges": [
+            [
+              18,
+              18
+            ],
+            [
+              159,
+              159
+            ],
+            [
+              161,
+              161
+            ],
+            [
+              166,
+              166
+            ],
+            [
+              203,
+              203
+            ],
+            [
+              205,
+              205
+            ],
+            [
+              208,
+              208
+            ],
+            [
+              211,
+              211
+            ],
+            [
+              215,
+              215
+            ],
+            [
+              225,
+              225
+            ],
+            [
+              228,
+              228
+            ],
+            [
+              230,
+              230
+            ],
+            [
+              232,
+              232
+            ],
+            [
+              238,
+              238
+            ],
+            [
+              241,
+              241
+            ],
+            [
+              243,
+              243
+            ],
+            [
+              247,
+              247
+            ],
+            [
+              254,
+              254
+            ],
+            [
+              257,
+              257
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 428,
+      "title": "await c.req.parseBody, 500 internal server error",
+      "body": "Calling\r\n\r\n`const body = await c.req.parseBody()`\r\n\r\nresults in a 500 internal server error if no body is submit. c.req.bodyUsed can be used to bypass this, but imo this should be checked inside parseBody()",
+      "labels": [],
+      "sha": "4a2de0c1d17d47e282ccc2af41f036b2c84f8bbf",
+      "parent": "bdcd53681267ccc5b5f9d657d988a6d4e963ef4c",
+      "files": [
+        {
+          "path": "src/utils/body.ts",
+          "ranges": [
+            [
+              7,
+              7
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "honojs/hono",
+      "issue": 381,
+      "title": "Throw error when using \"jwt\" middleware on Bun",
+      "body": "` crypto.subtle.importKey` is not implemented yet on Bun.",
+      "labels": [],
+      "sha": "adc9cf80cf5a00f17517b20581708a2b1af596a0",
+      "parent": "fc26f1a49044d90bbc7fa7c04bba5adabb056be3",
+      "files": [
+        {
+          "path": "src/middleware/jwt/index.ts",
+          "ranges": [
+            [
+              10,
+              10
+            ]
+          ]
+        },
+        {
+          "path": "src/utils/jwt/jwt.ts",
+          "ranges": [
+            [
+              74,
+              74
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    5580,
+    5406,
+    4417,
+    5306,
+    5298,
+    4633,
+    5056,
+    3281,
+    4439,
+    4510,
+    4911,
+    4904,
+    4577,
+    4811,
+    3750,
+    4731,
+    4440,
+    4429,
+    4427,
+    3264,
+    1429,
+    1265,
+    1120,
+    851,
+    812,
+    668,
+    677,
+    666,
+    503,
+    509,
+    511,
+    458,
+    451,
+    445,
+    418,
+    377,
+    371,
+    364,
+    357,
+    351,
+    362,
+    334,
+    302,
+    279,
+    248,
+    242,
+    243,
+    179,
+    141,
+    133,
+    82,
+    80,
+    25
+  ]
+}

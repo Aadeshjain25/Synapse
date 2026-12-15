@@ -1,0 +1,1877 @@
+{
+  "cases": [
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6655,
+      "title": "Bug: lt locale appends literal \"undefined\" to too_big/too_small messages for number, bigint, date and map",
+      "body": "## Summary\n\nThe Lithuanian (`lt`) locale appends the literal word `undefined` to every `too_big` / `too_small` message whose origin has no size unit: number, bigint, date and map. When `getSizing()` returns `null`, the fallback branch still interpolates `${sizing?.unit}`.\n\n## Reproduction\n\n1. `npm i zod@4.6.6`\n2. Run with `node repro.mjs`:\n\n```js\nimport * as z from \"zod\";\nz.config(z.locales.lt());\nconsole.log(z.number().max(5).safeParse(9).error.issues[0].message);\nconsole.log(z.date().min(new Date(5)).safeParse(new Date(1)).error.issues[0].message);\nconsole.log(z.bigint().max(5n).safeParse(9n).error.issues[0].message);\nconsole.log(z.map(z.string(), z.number()).max(1).safeParse(new Map([[\"a\", 1], [\"b\", 2]])).error.issues[0].message);\n```\n\n3. The bug happens whenever `issue.origin` is missing from the locale's `Sizable` table (in `lt` that's everything except string, file, array and set).\n\n## Actual behavior\n\n```\nSkaičius turi būti ne didesnis kaip 5 undefined\nDate turi būti ne mažesnis kaip 5 undefined\nSveikasis skaičius turi būti ne didesnis kaip 5 undefined\nMap turi būti ne didesnis kaip 1 undefined\n```\n\n## Expected behavior\n\nThere should be no trailing `undefined`. For example `Skaičius turi būti ne didesnis kaip 5`, which is what the other locales do in their fallback branch (e.g. `en`: `Too big: expected number to be <=5`).\n\n## Environment\n\n- Version/commit: zod 4.6.6 (npm), also present on `main` at 284243fb\n- OS: Ubuntu Linux, Node v24.21.0\n- Relevant configuration: `z.config(z.locales.lt())`\n\n## Evidence\n\n`packages/zod/src/v4/locales/lt.ts` lines 196 (`too_big`) and 209 (`too_small`):\n\n```ts\nreturn `${capitalizeFirstCharacter(origin ?? issue.origin ?? \"reikšmė\")} turi būti ${adj} ${issue.maximum.toString()} ${sizing?.unit}`;\n```\n\n`sizing` is `null` on this path (the `sizing?.verb` branch above it has already returned for sized origins), so `${sizing?.unit}` always renders `undefined`.\n\n## Additional context\n\n- Confirmed: the reproduction above, run against the published 4.6.6 package. I swept every locale over ~45 failing schemas and `lt` was the only one that leaks `undefined` this way.\n- Likely fix (not tested in a PR): drop the ` ${sizing?.unit}` suffix from both fallback returns.\n- Related but separate: #6406 (`lt` and other locales ignoring `issue.exact`). I found no existing issue or open PR for this bug.\n",
+      "labels": [],
+      "sha": "4fb18a3eef81c50d77194607bcbc1e76a9a48487",
+      "parent": "b539e16671e0aa7aa1739a2b1102cc26ed5267ee",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/locales/hy.ts",
+          "ranges": [
+            [
+              125,
+              125
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/lt.ts",
+          "ranges": [
+            [
+              213,
+              213
+            ],
+            [
+              226,
+              226
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6656,
+      "title": "Bug: hy locale single-value invalid_value message prints \"undefined\" (reads issue.values[1])",
+      "body": "## Summary\n\nIn the Armenian (`hy`) locale, the single-value `invalid_value` message reads `issue.values[1]` instead of `issue.values[0]`, so `z.literal()` (and any one-value enum) failures always print `undefined` where the expected value should be.\n\n## Reproduction\n\n1. `npm i zod@4.6.6`\n2. Run with `node repro.mjs`:\n\n```js\nimport * as z from \"zod\";\nz.config(z.locales.hy());\nconsole.log(z.literal(\"a\").safeParse(\"b\").error.issues[0].message);\nconsole.log(z.enum([\"only\"]).safeParse(\"x\").error.issues[0].message);\n```\n\n3. The bug triggers on any `invalid_value` issue with exactly one entry in `issue.values`.\n\n## Actual behavior\n\n```\nՍխալ մուտքագրում․ սպասվում էր undefined\nՍխալ մուտքագրում․ սպասվում էր undefined\n```\n\n## Expected behavior\n\n`Սխալ մուտքագրում․ սպասվում էր \"a\"`, which matches `en` (`Invalid input: expected \"a\"`) and every other locale. The array has one element, so index 0 is the expected value.\n\n## Environment\n\n- Version/commit: zod 4.6.6 (npm), also present on `main` at 284243fb\n- OS: Ubuntu Linux, Node v24.21.0\n- Relevant configuration: `z.config(z.locales.hy())`\n\n## Evidence\n\n`packages/zod/src/v4/locales/hy.ts:124-125`:\n\n```ts\nif (issue.values.length === 1)\n  return `Սխալ մուտքագրում․ սպասվում էր ${util.stringifyPrimitive(issue.values[1])}`;\n```\n\n## Additional context\n\n- Confirmed: the reproduction above, run against the published 4.6.6 package. A grep shows `values[1]` appears only in `hy.ts`; every other locale uses `values[0]`.\n- Fix: `issue.values[1]` → `issue.values[0]`.\n- I found no existing issue or open PR for this bug.\n",
+      "labels": [],
+      "sha": "4fb18a3eef81c50d77194607bcbc1e76a9a48487",
+      "parent": "b539e16671e0aa7aa1739a2b1102cc26ed5267ee",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/locales/hy.ts",
+          "ranges": [
+            [
+              125,
+              125
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/lt.ts",
+          "ranges": [
+            [
+              213,
+              213
+            ],
+            [
+              226,
+              226
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6657,
+      "title": "Bug: es, fr, he, hr and lt locales are missing the map entry in Sizable, so z.map() size errors lose their unit",
+      "body": "## Summary\n\nThe `es`, `fr`, `he`, `hr` and `lt` locales have no `map` entry in their `Sizable` table. As a result, `z.map().min()/max()/size()` errors fall through to the generic comparison wording, without the unit, and in `lt` they end with `undefined`. The matching `set` messages in the same locales are correct.\n\n## Reproduction\n\n1. `npm i zod@4.6.6`\n2. Run with `node repro.mjs`:\n\n```js\nimport * as z from \"zod\";\nfor (const l of [\"en\", \"es\", \"fr\", \"he\", \"hr\", \"lt\"]) {\n  z.config(z.locales[l]());\n  const m = z.map(z.string(), z.number()).max(1).safeParse(new Map([[\"a\", 1], [\"b\", 2]])).error.issues[0].message;\n  const s = z.set(z.string()).max(1).safeParse(new Set([\"a\", \"b\"])).error.issues[0].message;\n  console.log(`${l} map: ${m}  |  set: ${s}`);\n}\n```\n\n3. The bug triggers on any `too_big` / `too_small` issue with `origin: \"map\"` under one of those five locales.\n\n## Actual behavior\n\n```\nen map: Too big: expected map to have <=1 entries  |  set: Too big: expected set to have <=1 items\nes map: Demasiado grande: se esperaba que mapa fuera <=1  |  set: Demasiado grande: se esperaba que conjunto tuviera <=1 elementos\nfr map: Trop grand : map doit être <=1  |  set: Trop grand : ensemble doit avoir <=1 éléments\nhe map: גדול מדי: המפה (Map) צריכה להיות <=1  |  set: גדול מדי: הקבוצה (Set) צריכה להכיל 1 פריטים או פחות\nhr map: Preveliko: očekivano da mapa bude <=1  |  set: Preveliko: očekivano da skup ima <=1 stavki\nlt map: Map turi būti ne didesnis kaip 1 undefined  |  set: Set turi turėti ne daugiau kaip 1 elementą\n```\n\n## Expected behavior\n\nMap size errors should state the unit (entries), the way `en` and the `set` messages in the same locales do, e.g. `se esperaba que mapa tuviera <=1 entradas`.\n\n## Environment\n\n- Version/commit: zod 4.6.6 (npm), also present on `main` at 284243fb\n- OS: Ubuntu Linux, Node v24.21.0\n- Relevant configuration: `z.config(z.locales.es())` (or `fr` / `he` / `hr` / `lt`)\n\n## Evidence\n\nI compared each locale's `Sizable` keys against `en.ts` (`string`, `file`, `array`, `set`, `map`). These five lack `map`, e.g. `packages/zod/src/v4/locales/es.ts:6-11`:\n\n```ts\nconst Sizable: Record<string, { unit: string; verb: string }> = {\n  string: { unit: \"caracteres\", verb: \"tener\" },\n  file: { unit: \"bytes\", verb: \"tener\" },\n  array: { unit: \"elementos\", verb: \"tener\" },\n  set: { unit: \"elementos\", verb: \"tener\" },\n};\n```\n\n## Additional context\n\n- Confirmed: the five locales and their output above. Every other locale has a `map` entry.\n- Root cause: `Sizable` is typed `Record<string, …>`, so a missing origin type-checks fine and falls back silently. Same class as #6424 (the `credit_card` key missing from seven locales). Suggestion, not tested: type it over the sized origins, e.g. `Record<\"string\" | \"file\" | \"array\" | \"set\" | \"map\", …>`, so the next missing key becomes a compile error.\n- The `lt` `undefined` suffix is a separate bug in its fallback branch (#6655). Adding `map` to `lt` hides it for maps only.\n- I found no existing issue or open PR for this.\n",
+      "labels": [],
+      "sha": "40a5dba080b065cc430e5b0e64a8058d68c1660d",
+      "parent": "311cd74b2765ff7c7b58add60e37c5a0ea7a1972",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/locales/es.ts",
+          "ranges": [
+            [
+              10,
+              10
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/fr.ts",
+          "ranges": [
+            [
+              10,
+              10
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/he.ts",
+          "ranges": [
+            [
+              33,
+              33
+            ],
+            [
+              153,
+              155
+            ],
+            [
+              185,
+              187
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/hr.ts",
+          "ranges": [
+            [
+              10,
+              10
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/lt.ts",
+          "ranges": [
+            [
+              97,
+              97
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6163,
+      "title": "Wrong input type inferred from record with enum keys and default values",
+      "body": "When defining a Record with enums as keys and values with defaults, then zod is able to complete the missing keys with the default values in the parsed result:\n```ts\nimport z from \"zod\"\n\nconst schema = z.record(z.enum([\"UP\", \"DOWN\"]), z.string().default(\"unknown\"))\n\ntype Input = z.input<typeof schema>\n\n// @ts-ignore\nconst input: Input = {\n    UP: \"somewhere\"\n}\n\nconsole.log(z.parse(schema, input))\n```\noutput:\n```\n{ UP: 'somewhere', DOWN: 'unknown' }\n```\n\nThe only issue is that the inferred type `Input` is:\n```ts\ntype Input = {\n    UP: string | undefined;\n    DOWN: string | undefined;\n}\n```\nwhich requires using `// @ts-ignore` when defining partial inputs, otherwise typescript complains with:\n```\nerror TS2741: Property 'DOWN' is missing in type '{ UP: string; }' but required in type 'Record<\"UP\" | \"DOWN\", string | undefined>\n```\n\nAssuming it is intended for zod to generate the missing fields in the output, then it would be amazing if the inferred `z.input` type to be Partial. For example:\n```ts\ntype Input = Partial<{\n    UP: string | undefined;\n    DOWN: string | undefined;\n}>\n```",
+      "labels": [],
+      "sha": "3a49696865f3347a70852b544b0274692a00ad15",
+      "parent": "53cec2a0d0941a69d8add934ac3a8695fb5fb14c",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/json-schema-processors.ts",
+          "ranges": [
+            [
+              487,
+              487
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              3098,
+              3098
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6108,
+      "title": "Impossible to define a global error message *inside* the  schema?",
+      "body": "In zod3, I was able to specify a global error message\n\n`z.number({errorMap: () => ({ message: 'my error' })}).min(1).max(99, 'my special message')`\n\nWhen safeParse gets presented the following data:\n- undefined\n-  0\n- 100\n\n**zod 3** would always respond with the following errors:\n- --> my error\n- --> my error\n- --> my special message\n\nwhich made perfectly sense imho. \n\n**zod 4**, with the exact same schema - would always respond with: \n- --> Invalid input: expected number, received undefined\n- --> Too small: expected string to have >=1 characters\n- --> my  special message\n\nHow can I get the old behavior back? I **never ever** want any default zod error messages. Neither z.setErrorMap nor z.config are an option because I want *schema specific* error messages. I really need a fallback if no specific error message is defined. It's overly verbose to repeat any error message for every schema-rule. Additionally I now can't even pass undefined and there seems to be no way at all to override the error returned then.\n\nI need context specific user friendly error messages.\n\n### What I tried so far\nI tried to postprocess the error messages by adding an own meta-information containing my error message. I could then return this error message in case of an parse-error. But I fail to detect if the error message from zod is either a custom one or the default one. If it's the default --> return my own \"global\" message, if its a custom one --> return the custom one.\n\n```\n    const result = schema.value.safeParse(safeModel);\n\n    if (!result.success) {\n      const firstIssue = result.error.issues[0];\n      // 1. return custom error message if the failed rule had any specified\n      // 2. if not return \"global error\" if specified\n      // 3. otherwise return the zod-error\n\n      /* no way to detect if the ZodError.message is zod default or not, unfortunally ZodError has no flag to check that */\n      const isCustomMessage = false;\n\n      if (!isCustomMessage) {\n        const customGlobMessage = (schema.value as any)._def?.description;\n        if (customGlobMessage) {\n          validationError.value = customGlobMessage;\n          return false;\n        }\n      }\n      validationError.value = firstIssue.message;\n    } else {\n      validationError.value = undefined;\n    }\n```",
+      "labels": [],
+      "sha": "f300476db2942180206a08af2f093534adfbdffa",
+      "parent": "9f0a3d81221e3ab7c09ca4911ef35b54817869a4",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/util.ts",
+          "ranges": [
+            [
+              869,
+              869
+            ],
+            [
+              872,
+              872
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6209,
+      "title": "BigInt with default value fails to run toJSONSchema even before the override function is run",
+      "body": "## Summary\n\nWhen exporting JSON Schema from a schema that contains a `bigint` default value, Zod throws before the `override` callback is invoked.\n\nThis makes it impossible to normalize `bigint` output (for example to `{ type: \"integer\", format: \"int64\" }`) inside `override` for schemas that also use `.default(0n)`.\n\n## Minimal reproduction\n\n```ts\nimport { z } from 'zod'\n\nconst schema = z.object({\n  startAt: z.coerce.bigint().optional().default(0n)\n})\n\nconst jsonSchema = schema.toJSONSchema({\n  io: 'input',\n  unrepresentable: 'any',\n  override: ({ zodSchema, jsonSchema }) => {\n      if (zodSchema._zod.def.type === 'bigint') {\n        jsonSchema.type = 'integer'\n        jsonSchema.format = 'int64'\n      }\n  }\n})\n\nconsole.log(jsonSchema)\n```\n\n## Actual behavior\n\nA `TypeError` is thrown:\n\n```txt\nTypeError: Do not know how to serialize a BigInt\n    at JSON.stringify (<anonymous>)\n    at Module.defaultProcessor (.../zod/v4/core/json-schema-processors.js:464:36)\n```\n\nThe failure occurs while processing defaults, before `override` can run for the relevant subtree.\n\n## Expected behavior\n\nOne of the following should happen:\n\n1. `override` is applied before default serialization for the affected node, or\n2. `defaultProcessor` handles `bigint` defaults without throwing (for example by converting to string), or\n3. a documented and supported option exists to control default serialization for `bigint`.\n\n## Why this is a problem\n\n`bigint` support can be represented in JSON Schema by projects with custom conventions (for example `integer` + `int64`).\n\nCurrent behavior prevents customization for valid schemas that include `bigint` defaults because export fails too early.\n\n## Workaround used locally\n\nTemporarily patch schema internals to coerce `bigint` defaults to strings during `toJSONSchema`, then restore original values afterward.\n\n```\nfunction patchBigIntDefaultsForJsonSchema(rootSchema: unknown): () => void {\n  const seen = new Set<object>()\n  const restorations: Array<() => void> = []\n\n  const visitSchema = (candidate: unknown): void => {\n    if (!candidate || typeof candidate !== 'object' || seen.has(candidate)) {\n      return\n    }\n\n    seen.add(candidate)\n\n    const internalZod = Reflect.get(candidate, '_zod') as\n      | { def?: Record<string, unknown> }\n      | undefined\n    const definition = internalZod?.def\n    const valuesToVisit: Array<unknown> = []\n\n    if (definition) {\n      const defaultValueDescriptor = Object.getOwnPropertyDescriptor(\n        definition,\n        'defaultValue'\n      )\n      const defaultValue = definition.defaultValue\n\n      if (\n        typeof defaultValue === 'bigint' &&\n        defaultValueDescriptor?.configurable\n      ) {\n        Object.defineProperty(definition, 'defaultValue', {\n          value: defaultValue.toString(),\n          writable: true,\n          enumerable: defaultValueDescriptor.enumerable,\n          configurable: true\n        })\n        restorations.push(() => {\n          Object.defineProperty(\n            definition,\n            'defaultValue',\n            defaultValueDescriptor\n          )\n        })\n      }\n\n      valuesToVisit.push(...Object.values(definition))\n    } else {\n      valuesToVisit.push(...Object.values(candidate as Record<string, unknown>))\n    }\n\n    for (const value of valuesToVisit) {\n      if (Array.isArray(value)) {\n        for (const item of value) {\n          visitSchema(item)\n        }\n      } else {\n        visitSchema(value)\n      }\n    }\n  }\n\n  visitSchema(rootSchema)\n\n  return () => {\n    for (const restore of restorations) {\n      restore()\n    }\n  }\n}\n```\n\nThis is brittle and relies on internal implementation details.\n\n## Environment\n\n- Node: 24.4.1\n- Zod: v4 (observed in `zod/v4/core/json-schema-processors.js`)\n- Reproduced in a TypeScript test using `schema.toJSONSchema(...)`\n",
+      "labels": [],
+      "sha": "4d6b5cd3eb36e650fec0586bc085ed7263d43ef4",
+      "parent": "2abc9e0557343863b9429e29b1b8909591d52f62",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/json-schema-processors.ts",
+          "ranges": [
+            [
+              5,
+              5
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              508,
+              508
+            ],
+            [
+              514,
+              514
+            ],
+            [
+              522,
+              522
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6304,
+      "title": "fromJSONSchema doesn't support format:hostname (but could)",
+      "body": "Doing a check of supported JSON Schema features vs what OpenAI supports for JSON schema, the only observed difference is that OpenAI supports `format:hostname` on string fields, and zod's `fromJsonSchema` does not.  https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-validation-00#rfc.section.7.3.3\n\nHowever, we have `z.hostname()`, so supporting this is very feasible.",
+      "labels": [],
+      "sha": "578e1cd0ce6060157b0bb8d45136f8dd11cb4f13",
+      "parent": "942bf8cb9a4085e66f785c04b5a9a3ed6877709c",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/from-json-schema.ts",
+          "ranges": [
+            [
+              332,
+              332
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 6027,
+      "title": "Bug: toJSONSchema `$ref` pointer not encoded when meta id contains `/` or `~`",
+      "body": "## Description\n\nAccording to [RFC 6901 (JSON Pointer)](https://datatracker.ietf.org/doc/html/rfc6901), reference tokens inside a JSON Pointer must escape two characters:\n\n- `~` → `~0`\n- `/` → `~1`\n\nWhen `z.toJSONSchema()` builds the `$ref` URI fragment from a schema's `.meta({ id })`, it uses the raw id without applying these escapes. The `$defs` key itself is a plain JSON object key and does not need escaping — but the `$ref` pointer path does, and it currently doesn't get it.\n\n## Steps to reproduce\n\n```typescript\nimport { z } from 'zod';\n\nconst User = z.object({ name: z.string() })\n  .meta({ id: 'Shared/User~' });\n\nconsole.log(z.toJSONSchema(z.object({ User })));\n```\n\n## Actual output\n\n```json\n{\n  \"properties\": {\n    \"User\": {\n      \"$ref\": \"#/$defs/Shared/User~\"\n    }\n  },\n  \"$defs\": {\n    \"Shared/User~\": {}\n  }\n}\n```\n\nThe `$ref` pointer token `Shared/User~` is not escaped — `/` should be `~1` and `~` should be `~0`.\n\n## Expected output\n\n```json\n{\n  \"properties\": {\n    \"User\": {\n      \"$ref\": \"#/$defs/Shared~1User~0\"\n    }\n  },\n  \"$defs\": {\n    \"Shared/User~\": {}\n  }\n}\n```\n\nThe `$defs` key stays as the original unescaped id. Only the `$ref` pointer path needs encoding.",
+      "labels": [
+        "bug"
+      ],
+      "sha": "bd18314c6d0e29a7890ecea73e206f8bbca54ec9",
+      "parent": "2a5164f5e753650c0dca74801c6cde38ca7be7d8",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/to-json-schema.ts",
+          "ranges": [
+            [
+              265,
+              265
+            ],
+            [
+              312,
+              312
+            ],
+            [
+              323,
+              323
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5697,
+      "title": "Weird error message after update | 4.3.6",
+      "body": "In zod v4.3.6, when I give Infinity to finite() number I receive awkward message.\n\n```\n const schema = z.object({\n          id: z.number().finite()\n        }).required({ id: true })\n\nconst value = Infinity\n\n// validate schema with value\n\n// error message: Invalid input: expected number, received number\n// error code: invalid_type\n\n```\n",
+      "labels": [],
+      "sha": "c8f06d36fc1b56b99c8a12b2a3270394387cb507",
+      "parent": "9a7ecc358b5b9bf9e2a682cf797ae4c14413e5a6",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              1199,
+              1199
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/locales/en.ts",
+          "ranges": [
+            [
+              61,
+              61
+            ],
+            [
+              65,
+              65
+            ],
+            [
+              67,
+              67
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4461,
+      "title": "Zod triggers unsafe-eval CSP error",
+      "body": "in core/utils.js, the following code triggers a unsafe-eval CSP error:\n\n```js\nexport const allowsEval = cached(() => {\n    try {\n        const F = Function;\n        new F(\"\");\n        return true;\n    }\n    catch (_) {\n        return false;\n    }\n});\n```\n\nadding `z.config({ jitless: true });` doesnt solve the problem.\n\n### System\n\nzod v3.25.17",
+      "labels": [],
+      "sha": "b9b62c65357c2b0fed4ae046a30c8e84e4094202",
+      "parent": "584b1089e1fc7bfcc97797576eff8da85bcdf031",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/util.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              363,
+              363
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5414,
+      "title": "Zod triggers unsafe-eval CSP error",
+      "body": "Previous issues related to this were closed:\n - https://github.com/colinhacks/zod/issues/4461\n - https://github.com/colinhacks/zod/issues/5041\n\nCSP is a critical security layer that helps prevent XSS, code injection, and other attacks. The unsafe-eval directive specifically allows dynamic code evaluation through functions like eval(), Function(), and setTimeout(string), which are common attack vectors.\nGiven Zod's widespread adoption and position, having CSP-compliant behavior by default would significantly benefit the ecosystem.\n\nWorkaround with `z.config({ jitless: true });` works, but I wouldn't consider it a proper solution:\n - This flag does not have any connection with CSP by itself \n - This flag is not enabled by default and will require a major rewrite to enable it, since it has to be added in one place \n\nPlease consider providing CSP-compliant behavior by default, as it would significantly benefit the ecosystem. ",
+      "labels": [],
+      "sha": "b9b62c65357c2b0fed4ae046a30c8e84e4094202",
+      "parent": "584b1089e1fc7bfcc97797576eff8da85bcdf031",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/util.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              363,
+              363
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5821,
+      "title": "[Bug] toJSONSchema crashes on undefined schema inputs in process() and isTransforming()",
+      "body": "**Zod version**: 4.3.6 (also reproduced on 4.3.5)\n**Related**: #5129 (closed, but bug still present in 4.3.6)\n\n## Description\n\n`process()` and `isTransforming()` in `v4/core/to-json-schema.js` access `schema._zod.def` without null-checking the input. When a record schema has an undefined `valueType` (e.g., from JSON Schema → Zod conversion generating schemas with optional record types), the `recordProcessor` passes `undefined` to these functions, causing a crash.\n\n## Error\n\n```\nTypeError: Cannot read properties of undefined (reading '_zod')\n    at process (zod/v4/core/to-json-schema.js:33)\n```\n\nAnd after patching `process()`:\n\n```\nTypeError: Cannot read properties of undefined (reading '_zod')\n    at isTransforming (zod/v4/core/to-json-schema.js:365)\n```\n\n## Crash Sites\n\n**`process()` — line 33:**\n```js\nexport function process(schema, ctx, _params = { path: [], schemaPath: [] }) {\n    var _a;\n    // ❌ No null-check — crashes if schema is undefined\n    const def = schema._zod.def;\n```\n\n**`isTransforming()` — line 365:**\n```js\nfunction isTransforming(_schema, _ctx) {\n    // ❌ No null-check — crashes if _schema is undefined\n    const ctx = _ctx ?? { seen: new Set() };\n    // ...\n    const def = _schema._zod.def;\n```\n\n## Root Cause\n\nThe `recordProcessor` in `json-schema-processors.js` calls `process(def.valueType, ...)`. For some record schemas (particularly those generated from JSON Schema → Zod conversion via `json-schema-to-zod`), `def.valueType` can be `undefined`. Similarly, `isTransforming()` recursively processes `def.valueType` for record/map types without checking if it's defined first.\n\n## Reproduction Context\n\nThis affects anyone using the MCP (Model Context Protocol) ecosystem with Zod v4:\n\n1. `@modelcontextprotocol/sdk` calls `toJSONSchema` internally to serialize tool parameter schemas for `tools/list`\n2. `@payloadcms/plugin-mcp` uses `json-schema-to-zod` to convert collection JSON Schemas → Zod schemas\n3. Some generated Zod record schemas have `undefined` `valueType` in their `_zod.def`\n4. `tools/list` → `toJsonSchemaCompat()` → `toJSONSchema()` → `process(undefined)` → crash\n\n## Proposed Fix\n\nSimple null guards at the entry of both functions:\n\n```diff\n export function process(schema, ctx, _params = { path: [], schemaPath: [] }) {\n     var _a;\n+    if (!schema || !schema._zod) return {};\n     const def = schema._zod.def;\n```\n\n```diff\n function isTransforming(_schema, _ctx) {\n+    if (!_schema || !_schema._zod) return false;\n     const ctx = _ctx ?? { seen: new Set() };\n```\n\nThese are safe defaults — an undefined schema has no JSON Schema representation (empty object) and is not transforming (false).\n\n## Relationship to #5129\n\nIssue #5129 reported the identical crash on v4.0.17 and was closed. However, we've verified the bug still exists in **v4.3.6** — the `to-json-schema.js` source has no null-checks in either function. The only change between 4.3.5 and 4.3.6 in this file is an unrelated `refSeen.def` guard at line 256.\n\n## Impact\n\nThis blocks the entire MCP tool listing for any project using `@payloadcms/plugin-mcp` (or any MCP server that generates Zod schemas from JSON Schema) with Zod v4. The `tools/list` response fails completely, making all MCP tools inaccessible. We're currently working around this with `pnpm patch`.",
+      "labels": [],
+      "sha": "0e960108f0d98dbea7844a8ff914f0980352f636",
+      "parent": "cc9139d209001bfdeb23dfe2d5b0262c02c950cf",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "ranges": [
+            [
+              1511,
+              1511
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/mini/schemas.ts",
+          "ranges": [
+            [
+              1168,
+              1168
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5792,
+      "title": "`multipleOf` silently accepts non-multiples for small numbers (scientific notation bug in `floatSafeRemainder`)",
+      "body": "`z.number().multipleOf(1e-7).safeParse(2.5e-7)` returns `{ success: true }`,  but `2.5e-7 / 1e-7 = 2.5`  (not a whole number).\n\nRepro:\n```\nz.number().multipleOf(1e-7).safeParse(2.5e-7)  //  { success: true } — should be false\nz.number().multipleOf(1e-7).safeParse(3.3e-7)  // { success: true } — should be false\nz.number().multipleOf(1e-7).safeParse(3e-7)    // { success: true } — correct\n```\n\nRoot cause: `floatSafeRemainder` in util.ts counts decimal places by splitting `val.toString()` on \".\". For small numbers, JS uses scientific notation: (2.5e-7).toString() gives \"2.5e-7\", so the fractional part is \"5e-7\" (length 4) instead of the actual 8 decimal places. \n\nThe function already handles this for the step parameter (lines 251-255) but not for val.\n\nSuggested fix: Apply the same scientific notation regex to val.toString().\n\nZod version: 4.3.6 \n",
+      "labels": [],
+      "sha": "5b7ed214526cb5a7cc508aec236603ff79ae9579",
+      "parent": "2564caa440e690fd3ad58ce55fdff0fe073d6cc0",
+      "files": [
+        {
+          "path": "packages/zod/src/v3/types.ts",
+          "ranges": [
+            [
+              1355,
+              1360
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/util.ts",
+          "ranges": [
+            [
+              248,
+              261
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5778,
+      "title": "docs: 404 page has broken styling in light mode and is not centered",
+      "body": "## Description\n\nThe 404 page on zod.dev has several visual issues:\n\n1. **Light mode background is black** — the default Next.js error page uses a hardcoded black background that doesn't respect the Fumadocs theme\n2. **Navbar/banner text invisible in light mode** — the announcement banner (\"Zod 4 is now stable!\") renders white text on a white background because the default error page overrides the color scheme\n3. **404 text is not centered** — it sits at the bottom-left of the content area instead of being centered\n4. **Tab title is too verbose** — shows \"404: This page could not be found\" instead of something shorter like \"Page not found | Zod\"\n\n## Steps to reproduce\n\n1. Go to https://zod.dev/nonexistent (any invalid URL)\n2. Switch to light mode using the theme toggle in the sidebar footer\n3. Observe the black background, invisible banner text, and off-center 404 message\n\n## Screenshot\n<img width=\"1512\" height=\"948\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/5f77f66d-a5a5-4e8c-b39a-f3171912e153\" />\n\n## Expected behavior\n\nThe 404 page should:\n- Use the correct theme-aware background (white in light mode, dark in dark mode)\n- Center the 404 message in the content area\n- Keep the banner text readable in both modes\n- Have a concise tab title\n\n## Root cause\n\nThere is no custom `not-found.tsx` in the docs app. Next.js falls back to its default error page which renders with `color-scheme: dark` and a hardcoded black background, ignoring the Fumadocs theme entirely.",
+      "labels": [],
+      "sha": "2564caa440e690fd3ad58ce55fdff0fe073d6cc0",
+      "parent": "93bba686325e09dced20da8d7bc18c7e61b71562",
+      "files": [
+        {
+          "path": "packages/docs/app/(doc)/layout.tsx",
+          "ranges": [
+            [
+              11,
+              11
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5593,
+      "title": "discriminatedUnion fails on encode() when discriminator is a ZodCodec",
+      "body": "## Description\n\nWhen using `z.discriminatedUnion` with a discriminator field implemented as a `ZodCodec`,\n`decode()` works correctly, but `encode()` fails at runtime with\n`No matching discriminator`.\n\nThis happens even though:\n\n- the types of `decode()` / `encode()` inputs are correct\n- the codec itself is fully bidirectional\n- the decoded domain object is valid\n\nThe issue appears to be that `discriminatedUnion` attempts to select a branch\n**before encoding the discriminator field**, using the domain value instead of\nthe encoded (raw) value.\n\n---\n\n## Reproducible example\n\n```ts\nconst LiteralTestCodec1 = z.codec(z.literal(1), z.literal('one'), {\n    decode: (raw) => 'one' as const,\n    encode: (domain) => 1 as const,\n})\n\nconst LiteralTestCodec2 = z.codec(z.literal(2), z.literal('two'), {\n    decode: (raw) => 'two' as const,\n    encode: (domain) => 2 as const,\n})\n\nconst TestUnionSchema = z.discriminatedUnion(\n    'type',\n    [\n        z.object({\n            type: LiteralTestCodec1,\n            valueString: z.string(),\n        }),\n        z.object({\n            type: LiteralTestCodec2,\n            valueNumber: z.number(),\n        }),\n    ]\n)\n\nconst domain = TestUnionSchema.decode({\n    type: 1,\n    valueString: 'test value',\n})\n\nconst raw = TestUnionSchema.encode({\n    type: 'one',\n    valueString: 'test value',\n})\n```\n\n---\n\n## Actual result\n\n`decode()` works correctly.\n\n`encode()` throws the following error:\n\n```json\nZodError: [\n  {\n    \"code\": \"invalid_union\",\n    \"errors\": [],\n    \"note\": \"No matching discriminator\",\n    \"discriminator\": \"type\",\n    \"path\": [\"type\"],\n    \"message\": \"Invalid input\"\n  }\n]\n```\n\n---\n\n## Expected behavior\n\nGiven that:\n\n- the discriminator codec is bidirectional\n- `encode()` should produce a valid raw representation\n\n`encode()` is expected to succeed and return:\n\n```ts\n{\n    type: 1,\n    valueString: \"test value\"\n}\n```\n\n---\n\n## Notes / Workaround\n\nAt the application level, this issue can be worked around by enabling\n`{ unionFallback: true }` when creating the `discriminatedUnion`.\n\nThis forces Zod to fall back to full union validation instead of the fast\ndiscriminator-based path.\n\nHowever, this behavior is surprising when combining:\n\n- `z.discriminatedUnion`\n- codecs used as discriminator fields\n- `encode()` direction\n\n---\n\n## Possible directions\n\nBelow are concrete implementation-oriented ideas based on the current internal behavior of `ZodDiscriminatedUnion` (not prescriptions).\n\n### 1. Make discriminator resolution context-aware\n\nCurrently, branch selection in `ZodDiscriminatedUnion` is based on a precomputed map:\n\n```ts\nconst opt = disc.value.get(input?.[def.discriminator] as any);\nif (opt) {\n  return opt._zod.run(payload, ctx) as any;\n}\n```\n\nWhere `disc` is a `Map` computed once from `propValues`, derived by recursively inspecting each option schema and then cached.\n\nFor `ZodCodec`, `propValues` are defined as:\n\n```ts\nutil.defineLazy(inst._zod, \"propValues\", () => def.in._zod.propValues);\n```\n\nThis means:\n- discriminator values are taken exclusively from the **`in` schema**\n- there is no context available to distinguish `decode` vs `encode`\n- during `encode()`, discriminator resolution still relies on *forward* (`in`) values\n\nOne possible direction would be to make `propValues` resolution context-aware, for example by turning it into a function that receives encoding direction from the parsing context (e.g. `ctx.direction: \"forward\" | \"backward\"`), allowing codecs to expose discriminator values appropriate to the current direction.\n\n---\n\n### 2. Introduce a backward discriminator path\n\nAn alternative (more explicit) approach would be to keep the existing fast-path intact, but add a mirrored mechanism for the backward direction:\n\n- introduce `propValuesBackward` (mirroring `propValues`)\n- derive it from `def.out` instead of `def.in` for codecs\n- build and cache a separate `discBackward` map\n- select between `disc` and `discBackward` based on encoding direction\n\nThis would preserve:\n- current performance characteristics\n- clear separation of forward (`decode`) and backward (`encode`) discriminator resolution\n\nwhile allowing discriminators implemented as codecs to work symmetrically.\n\n---\n\n### Documentation note\n\nRegardless of implementation, this behavior could also be documented explicitly as a current limitation of combining:\n\n- `z.discriminatedUnion`\n- codecs used as discriminator fields\n- `encode()` direction\n\nSee: https://zod.dev/codecs\n\n---\n\n## Question\n\nIs this behavior considered an intentional limitation of `discriminatedUnion`,\nor would a change in discriminator resolution (or explicit documentation of the limitation) be acceptable?\n\nIf this aligns with the intended direction of the API, I am willing to prepare a PR.\n",
+      "labels": [
+        "stale"
+      ],
+      "sha": "c7a8ccc0d0fb4f2bd1c938b8d79873a8ebd6573e",
+      "parent": "b6a3b3369a5b9fdde9adde8203b96b71c0634ad5",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              2350,
+              2350
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5495,
+      "title": "Bug: Cannot type `{ key?: string }`, can only do `{ key?: string | undefined }`",
+      "body": "Previous issues:\n* https://github.com/colinhacks/zod/issues/635\n* https://github.com/colinhacks/zod/issues/1510\n* https://github.com/colinhacks/zod/issues/1540\n* https://github.com/colinhacks/zod/issues/3186\n\nZod automatically adds undefined to optional types on objects. This is causing a lot of headaches for us.\n\nWe need to type an object such that if the key is present, the value must also be present.\n\n```typescript\n{\n  key?: string\n}\n```\n\nBut Zod's `optional()` adds undefined to the resulting values:\n\n```typescript\n{\n  key?: string | undefined\n}\n```\n\nwhich is causing issues for us in development. As such, I would consider this a bug, not a feature request.\n\nValibot supports this: https://valibot.dev/guides/optionals/ \n\n```\nNote: exactOptional allows missing entries in objects, but does not allow undefined as a specified value.\n```",
+      "labels": [],
+      "sha": "a7b1d18d4d02b4de997194da80d935b662104e76",
+      "parent": "363c966b4a3001489b8f444e43ff30f6780b3b1f",
+      "files": [
+        {
+          "path": "packages/bench/object-moltar.ts",
+          "ranges": [
+            [
+              48,
+              75
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "ranges": [
+            [
+              102,
+              102
+            ],
+            [
+              216,
+              216
+            ],
+            [
+              1847,
+              1847
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              1707,
+              1707
+            ],
+            [
+              1708,
+              1708
+            ],
+            [
+              1801,
+              1801
+            ],
+            [
+              1811,
+              1811
+            ],
+            [
+              1813,
+              1813
+            ],
+            [
+              1890,
+              1890
+            ],
+            [
+              1893,
+              1893
+            ],
+            [
+              1895,
+              1895
+            ],
+            [
+              1937,
+              1937
+            ],
+            [
+              1939,
+              1939
+            ],
+            [
+              1947,
+              1947
+            ],
+            [
+              1956,
+              1956
+            ],
+            [
+              3292,
+              3292
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/mini/schemas.ts",
+          "ranges": [
+            [
+              1387,
+              1387
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              3,
+              3
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5218,
+      "title": "Confusing error when attempting to parse data using invalid schema",
+      "body": "If you try to specify a schema for an object nested inside another, but forget to use `z.object()` for the inner object, the type system doesn't correct you and you get a very confusing error when you call `.parse()`.\n\nI'm using zod 4.1.5.\n\n### To reproduce\n\n#### `reproduction.ts`\n\n```typescript\nimport z from \"zod\";\n\nz.object({\n\tinner: {\n\t\ta: z.number(),\n\t},\n}).parse({ inner: { a: 1 } });\n```\n\n#### Error\n\n```\nfile:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/core/schemas.js:718\n        if (!def.shape[k]._zod.traits.has(\"$ZodType\")) {\n                               ^\n\nTypeError: Cannot read properties of undefined (reading 'traits')\n    at normalizeDef (file:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/core/schemas.js:718:32)\n    at file:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/core/schemas.js:821:43\n    at get value (file:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/core/util.js:33:31)\n    at inst._zod.parse (file:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/core/schemas.js:871:39)\n    at Module.<anonymous> (file:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/core/parse.js:6:32)\n    at inst.parse (file:///home/harper/manifold-harper/node_modules/.store/zod-npm-4.1.5-c7a602f4fa/package/v4/classic/schemas.js:30:42)\n    at file:///home/harper/manifold-harper/src/reproduction.ts:7:4\n    at ModuleJob.run (node:internal/modules/esm/module_job:370:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:99:5)\n```",
+      "labels": [],
+      "sha": "aa6f0f02c2a92a266ff1495a8d2541ae46012fcb",
+      "parent": "9f650385644ae319f806a965b83f79ebd252e497",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              833,
+              834
+            ],
+            [
+              836,
+              836
+            ],
+            [
+              1766,
+              1766
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5184,
+      "title": "[Zod 4]: CidrSchema test fails for invalid IPv6 CIDR input",
+      "body": "## Description\n\nThe following Mocha/Chai test for the CidrSchema fails unexpectedly. The test is meant to validate that an invalid CIDR string is rejected, but the schema incorrectly parses it as valid.\n\n```typescript\ndescribe(\"CidrSchema\", () => {\n  const CidrSchema = z.object({\n    cidr: z.union([\n      z.cidrv4(),\n      z.cidrv6(),\n    ]),\n  });\n\n  it(\"should fail parsing an invalid CIDR\", () => {\n    const cidrObj = { cidr: \"22d9:f4a8:6a90:f3bf:dcaa:2beb:5fba:0000/112/268\" };\n    const result = CidrSchema.safeParse(cidrObj);\n\n    expect(result.success).to.be.false;\n  });\n});\n```\n\n## Expected behaviour\n\nThe CidrSchema.safeParse() method should return success: false for the invalid CIDR string \"22d9:f4a8:6a90:f3bf:dcaa:2beb:5fba:0000/112/268\".\nHowever the schema incorrectly validates the input as a valid IPv6 CIDR and the test fails.\n\n\n## Previous behaviour in Zod v3\n\nIn zod v3 the same validation was done with the following schema:\n\n```typescript\nconst CidrSchema = z.object({\n  cidr: z.string().cidr(),\n});\n```\n\nWith Zod v3, the invalid CIDR \"22d9:.../112/268\" was correctly rejected and the test passed as expected.\n\n",
+      "labels": [],
+      "sha": "aa6f0f02c2a92a266ff1495a8d2541ae46012fcb",
+      "parent": "9f650385644ae319f806a965b83f79ebd252e497",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              833,
+              834
+            ],
+            [
+              836,
+              836
+            ],
+            [
+              1766,
+              1766
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 5217,
+      "title": "Async Codecs return type error",
+      "body": "Hey, thanks for the work you've done on this project.\n\nI was trying out the new codecs feature, but the TypeScript definitions don't allow async transforms, despite [the docs saying](https://zod.dev/codecs?id=async-and-safe-variants) that it does (\"codecs support async transforms\" and the following sample).\n\nI'm using v4.1.5\n\n## Expected Behaviour\n\nThe sample code in [the docs](https://zod.dev/codecs?id=async-and-safe-variants) shouldn't return any TypeScript errors\n\n```ts\nconst asyncCodec = z.codec(z.string(), z.number(), {\n  decode: async (str) => Number(str),\n  encode: async (num) => num.toString(),\n});\n```\n\n## Actual Behaviour\n\nThe sample code returns a TypeScript error:\n\n<img width=\"512\" height=\"173\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/be75bd40-8509-4025-8bc2-689725babf95\" />\n\n```\nType 'Promise<number>' is not assignable to type 'number'.\nType 'Promise<string>' is not assignable to type 'string'.\n```\n\nhttps://www.typescriptlang.org/play/?#code/JYWwDg9gTgLgBALzgMyhEcBECIBMD0AbgCyYDcAUBQMYQB2AzvAIYMCed1AwngKbVwAvIgB0tXPwAUCEUyjA6Ac0kBKADSi6AVxAAjXlFUaA3hThwJ43gC44rDgMlyVQgHxwAcjv2Hnas3C8nHy29pxwktogLoLuUSIwEADKMPJKRhQAviqUQA\n\n## Notes\n\nLooking at the `schema.d.ts` in v4.1.5, I'd expect the `encode`/`decode` return types to use `Awaited` or similar:\n\n```ts\nexport declare function codec<const A extends core.SomeType, B extends core.SomeType = core.$ZodType>(in_: A, out: B, params: {\n    decode: (value: core.output<A>, payload: core.ParsePayload<core.output<A>>) => core.input<B>;\n    encode: (value: core.input<B>, payload: core.ParsePayload<core.input<B>>) => core.output<A>;\n}): ZodCodec<A, B>;\n```",
+      "labels": [],
+      "sha": "976b43657d4aff6d47c73c1c86125623ea08752d",
+      "parent": "937f73c90cac90bd3b99b12c792c289b50416510",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "ranges": [
+            [
+              92,
+              92
+            ],
+            [
+              1934,
+              1935
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              3596,
+              3596
+            ],
+            [
+              3598,
+              3598
+            ],
+            [
+              3656,
+              3657
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/versions.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/mini/schemas.ts",
+          "ranges": [
+            [
+              1463,
+              1464
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4909,
+      "title": "V4 discriminated union parse error does not inform which discriminator value is missing",
+      "body": "Let's say we have such schema:\n\n```ts\nexport const serviceConfigSchema = z.discriminatedUnion(\"serviceType\", [\n    z.object({\n        serviceType: z.literal(\"ServiceA\"),\n        hostUrl: z.string(),\n        portNumber: z.number()\n    }),\n    z.object({\n        serviceType: z.literal(\"ServiceB\"),\n        hostUrl: z.string(),\n        portNumber: z.number()\n    }),\n    z.object({\n        serviceType: z.literal(\"ServiceC\"),\n        memberId: z.string(),\n        accountId: z.string()\n    }),\n    z.object({\n        serviceType: z.literal(\"ServiceD\")\n    }),\n    z.object({\n        serviceType: z.literal(\"ServiceE\")\n    })\n]);\n```\n\nAnd everything works fine until someone added **ServiceF** to contract which is going to be parsed via zod schema.\n\n```json\n{\n    \"serviceType\": \"ServiceF\"\n}\n```\n\nParsing fails and the error output looks like:\n\n```\n[\n  {\n    \"code\": \"invalid_union\",\n    \"errors\": [],\n    \"note\": \"No matching discriminator\",\n    \"path\": [\n      \"serviceType\"\n    ],\n    \"message\": \"Invalid input\"\n  }\n]\n```\n\nWith this shape it's unable to infer which discriminator value is missing",
+      "labels": [],
+      "sha": "813451db7fcf64c5322835984eded9bfe95be1da",
+      "parent": "2b571a21875e9e3299de261e512dad300878c3a1",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/errors.ts",
+          "ranges": [
+            [
+              69,
+              69
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              2071,
+              2071
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/versions.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              3,
+              3
+            ],
+            [
+              5,
+              11
+            ],
+            [
+              13,
+              13
+            ],
+            [
+              15,
+              15
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4961,
+      "title": "\"Cannot redefine property: checks\" error occurs when using ZodObject.shape elements to extend multiple times since v4.0.6.",
+      "body": "\"Cannot redefine property: checks\" error occurs when using ZodObject.shape elements to extend multiple times since v4.0.6.\n\n### Minimal reproduction\n\n```ts\nimport * as z from 'zod';\n\nconst schema1 = z.object({\n  email: z.string(),\n});\n\nconst schema2 = schema1.extend({\n  email: schema1.shape.email.check(z.email()),\n});\n\nconst schema3 = schema2.extend({\n  email: schema2.shape.email.or(z.literal('')),\n});\n```\n\n### Error\n\n```sh\nfile:///local/node_modules/.pnpm/zod@4.0.7/node_modules/zod/v4/core/util.js:346\n    Object.defineProperties(def, {\n           ^\n\nTypeError: Cannot redefine property: checks\n    at Function.defineProperties (<anonymous>)\n    at Module.extend (file:///local/node_modules/.pnpm/zod@4.0.7/node_modules/zod/v4/core/util.js:346:12)\n    at inst.extend (file:///local/node_modules/.pnpm/zod@4.0.7/node_modules/zod/v4/classic/schemas.js:497:21)\n    at <anonymous> (/local/packages/shared/core/src/schemas/tables/cameramanTableSchema.ts:31:48)\n    at ModuleJob.run (node:internal/modules/esm/module_job:271:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:578:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:116:5)\n```",
+      "labels": [],
+      "sha": "3048d14bc7b803507302b8ee3cd1eeeffbd27396",
+      "parent": "34b400a5422bc30b48395cdd44007ff4e811fb71",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/util.ts",
+          "ranges": [
+            [
+              285,
+              285
+            ],
+            [
+              287,
+              289
+            ],
+            [
+              548,
+              558
+            ],
+            [
+              559,
+              559
+            ],
+            [
+              561,
+              566
+            ],
+            [
+              567,
+              567
+            ],
+            [
+              576,
+              587
+            ],
+            [
+              589,
+              594
+            ],
+            [
+              595,
+              595
+            ],
+            [
+              606,
+              616
+            ],
+            [
+              617,
+              617
+            ],
+            [
+              623,
+              630
+            ],
+            [
+              632,
+              638
+            ],
+            [
+              639,
+              639
+            ],
+            [
+              650,
+              679
+            ],
+            [
+              680,
+              680
+            ],
+            [
+              681,
+              681
+            ],
+            [
+              683,
+              688
+            ],
+            [
+              689,
+              689
+            ],
+            [
+              700,
+              725
+            ],
+            [
+              726,
+              726
+            ],
+            [
+              727,
+              727
+            ],
+            [
+              729,
+              734
+            ],
+            [
+              735,
+              735
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/versions.ts",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              3,
+              3
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4926,
+      "title": "Zod v4: transform() runs even when .refine() fails, causing unexpected runtime errors",
+      "body": "In Zod v4, when chaining `.refine()` and `.transform()` on a schema, the `.transform()` function is still executed even if `.refine()` fails. This can lead to unexpected runtime exceptions (e.g. SyntaxError) during .parse() or .safeParse().\n\nThis behavior is surprising and different from v3 where transformation is expected to run only if validation succeeds.\n\nThe [migration guide](https://zod.dev/v4/changelog) has no mentioning of it. Disclaimer, maybe I'm misusing the schema and can fix on my side. \n\n# Example\n```typescript\nimport { z } from 'zod'\n\nconst Schema = z.string()\n  .refine((val) => {\n    try {\n      JSON.parse(val)\n      return true\n    } catch {\n      return false\n    }\n  }, { message: 'must be valid JSON stringified array' })\n  .transform((val) => JSON.parse(val)) // <-- this runs even if refine fails\n\n// Invalid input: not JSON\nconst result = Schema.safeParse('this-is-not-json')\nconsole.log(result)\n```\n\nInstead of returning { success: false, error: ZodError }, it throws:\n```\nUncaught SyntaxError: Unexpected token h in JSON at position 1\n```",
+      "labels": [],
+      "sha": "7ab1b3cd2e272a74c0f7c5cde70ee23c2ef288d6",
+      "parent": "7dd7484802b1351c8b81d3d523aadd876fcdf73e",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              3448,
+              3448
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4856,
+      "title": "discriminatedUnion on schema with transform throws an error [Zod V3]",
+      "body": "As the title states\nThis snippet:\n```js\nimport { z } from \"zod\";\n\nconst schema = z\n  .object({\n    type: z.literal(\"foo\"),\n  })\n  .transform((s) => ({ ...s, v: 2 }));\n\nconst schema2 = z.object({\n  type: z.literal(\"bar\"),\n});\n\nconst combinedSchema = z.discriminatedUnion(\"type\", [schema, schema2]);\n```\n\nThrows an error\n\n<img width=\"1438\" height=\"230\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/5def6133-e87c-4130-9bd3-275f17f027e7\" />\n\nThis is on V3 ",
+      "labels": [],
+      "sha": "f91a73ec23f9ec28d908af2caa643a54088516c5",
+      "parent": "9335f0543d6359f9236e3e33b78cc5b2788dbe0f",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/compat.ts",
+          "ranges": [
+            [
+              69,
+              107
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              2042,
+              2042
+            ],
+            [
+              3431,
+              3431
+            ],
+            [
+              3442,
+              3442
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              1,
+              3
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              7,
+              7
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4830,
+      "title": "Zod Error imported from zod/v4 don't have toString method",
+      "body": "<img width=\"1055\" height=\"474\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/50c874c0-4440-42be-aa35-af4d8ea2c396\" />\n\nOn this code ZodError is imported from zod/v4 here toString method just returning Object Object. \n\n<img width=\"1030\" height=\"484\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/60a3e1ce-f68d-44b5-be78-3b80bb29ebc0\" />\n\nI have to import the zodError from zod not zod/v4 then it works. \n\nWhy on v4 ZodError don't have that toString method?\n\nI am using Nextjs full stack project where I need to return serialize erorr from the nextjs server action.",
+      "labels": [],
+      "sha": "a3560aeb6c3a8675a932601be79cfae897eec9d9",
+      "parent": "9cce1c5779aea32d00226a931a7f67d3e2529d58",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "ranges": [
+            [
+              1940,
+              1940
+            ],
+            [
+              1943,
+              1943
+            ],
+            [
+              1965,
+              1968
+            ],
+            [
+              1986,
+              1986
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/api.ts",
+          "ranges": [
+            [
+              781,
+              781
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/checks.ts",
+          "ranges": [
+            [
+              15,
+              15
+            ],
+            [
+              22,
+              22
+            ],
+            [
+              24,
+              24
+            ],
+            [
+              26,
+              27
+            ],
+            [
+              455,
+              455
+            ],
+            [
+              504,
+              504
+            ],
+            [
+              553,
+              553
+            ],
+            [
+              607,
+              607
+            ],
+            [
+              658,
+              658
+            ],
+            [
+              710,
+              710
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/errors.ts",
+          "ranges": [
+            [
+              205,
+              205
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/registries.ts",
+          "ranges": [
+            [
+              30,
+              30
+            ],
+            [
+              47,
+              47
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              206,
+              206
+            ],
+            [
+              209,
+              211
+            ],
+            [
+              216,
+              216
+            ],
+            [
+              218,
+              218
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/to-json-schema.ts",
+          "ranges": [
+            [
+              50,
+              50
+            ],
+            [
+              616,
+              616
+            ],
+            [
+              628,
+              628
+            ],
+            [
+              632,
+              633
+            ],
+            [
+              649,
+              649
+            ],
+            [
+              666,
+              666
+            ],
+            [
+              672,
+              672
+            ],
+            [
+              674,
+              675
+            ],
+            [
+              692,
+              692
+            ],
+            [
+              698,
+              706
+            ],
+            [
+              770,
+              770
+            ],
+            [
+              783,
+              787
+            ],
+            [
+              827,
+              827
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              3,
+              3
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              7,
+              18
+            ],
+            [
+              21,
+              21
+            ],
+            [
+              25,
+              31
+            ],
+            [
+              33,
+              35
+            ],
+            [
+              37,
+              44
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4598,
+      "title": "Allow refine to run even if base schema parsing fails",
+      "body": "Hi, first of all, thank you for the amazing work on zod!\n\nI'd like to suggest a feature (or ask if there's a recommended way) to allow refine/check functions to run even when the base schema parsing fails.\n\n### Use Case\nThis would be particularly helpful in the context of form validation, where it's often desirable to run all validation logic and collect all errors in a single pass, even if some fields are already invalid.\n\n### Example\n```ts\nconst schema = z\n  .object({\n    password: z.string().min(8),\n    confirmPassword: z.string()\n  })\n  .refine((data) => data.password === data.confirmPassword, {\n    message: \"Passwords do not match\",\n    path: [\"confirmPassword\"],\n  });\n```\n\n\nCurrently, if password is too short (e.g. \"123\"), the refine step doesn't run so we only get the \"password too short\" error and miss the \"passwords do not match\" one.\n\n### Proposed Behavior\nAn option that tells zod to run refine/check even when prior parsing failed, so that all relevant errors can be collected and shown to the user.\n\nWould this be feasible or something you'd consider supporting?\n\nThanks again!",
+      "labels": [],
+      "sha": "a3560aeb6c3a8675a932601be79cfae897eec9d9",
+      "parent": "9cce1c5779aea32d00226a931a7f67d3e2529d58",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "ranges": [
+            [
+              1940,
+              1940
+            ],
+            [
+              1943,
+              1943
+            ],
+            [
+              1965,
+              1968
+            ],
+            [
+              1986,
+              1986
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/api.ts",
+          "ranges": [
+            [
+              781,
+              781
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/checks.ts",
+          "ranges": [
+            [
+              15,
+              15
+            ],
+            [
+              22,
+              22
+            ],
+            [
+              24,
+              24
+            ],
+            [
+              26,
+              27
+            ],
+            [
+              455,
+              455
+            ],
+            [
+              504,
+              504
+            ],
+            [
+              553,
+              553
+            ],
+            [
+              607,
+              607
+            ],
+            [
+              658,
+              658
+            ],
+            [
+              710,
+              710
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/errors.ts",
+          "ranges": [
+            [
+              205,
+              205
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/registries.ts",
+          "ranges": [
+            [
+              30,
+              30
+            ],
+            [
+              47,
+              47
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              206,
+              206
+            ],
+            [
+              209,
+              211
+            ],
+            [
+              216,
+              216
+            ],
+            [
+              218,
+              218
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/to-json-schema.ts",
+          "ranges": [
+            [
+              50,
+              50
+            ],
+            [
+              616,
+              616
+            ],
+            [
+              628,
+              628
+            ],
+            [
+              632,
+              633
+            ],
+            [
+              649,
+              649
+            ],
+            [
+              666,
+              666
+            ],
+            [
+              672,
+              672
+            ],
+            [
+              674,
+              675
+            ],
+            [
+              692,
+              692
+            ],
+            [
+              698,
+              706
+            ],
+            [
+              770,
+              770
+            ],
+            [
+              783,
+              787
+            ],
+            [
+              827,
+              827
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              3,
+              3
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              7,
+              18
+            ],
+            [
+              21,
+              21
+            ],
+            [
+              25,
+              31
+            ],
+            [
+              33,
+              35
+            ],
+            [
+              37,
+              44
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 4754,
+      "title": "The new v4 string helpers seem incorrectly validate strings that should fail (or be corrected)",
+      "body": "There seems to be a flaw with the new v4 format.  I like the simplification of being able to use `z.url()` or `z.email()` but it doesn't actually do what it says in the documentation.\n\nLet's take an example:\n\n```\nconst input = \" https://a.com\";\n\nconst schema = z.url();\n\nurl.parse(input):\n// returns \" https://a.com\"\n```\n\nThis is not a valid url but it is passing. \n\nNow if we use the URL constructor:\n\n```\nnew URL(input).href\n// returns \"https://a.com\"\n```\n\nIt strips the leading space and returns a valid URL.  \n\nSo, reading the docs where you say you use the URL constructor would lead you to assume that calling `z.url().parse()` would return a valid trimmed string, but this is just not the case.  Given that spaces are generally not acceptable in most of the helpers - email, url, etc - i think it would be preferable if the parser performs the trim by default.  Or even just returns the result of the native tools that you are using. \n\nIf I am missing something please let me know, but this seems to be a real problem. \n\n(thanks for all your work on this library by the way, overall I think it does a great job)\n",
+      "labels": [],
+      "sha": "1021d3c230d41d600698a6d98b9db86c19f56904",
+      "parent": "8b0df10c8757a5fbd75bd65128ae183d764b3304",
+      "files": [
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "ranges": [
+            [
+              367,
+              367
+            ],
+            [
+              1360,
+              1360
+            ],
+            [
+              1364,
+              1364
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "ranges": [
+            [
+              93,
+              93
+            ],
+            [
+              174,
+              175
+            ],
+            [
+              431,
+              431
+            ],
+            [
+              462,
+              462
+            ],
+            [
+              1492,
+              1493
+            ],
+            [
+              1495,
+              1495
+            ],
+            [
+              1498,
+              1499
+            ],
+            [
+              1563,
+              1563
+            ],
+            [
+              1575,
+              1575
+            ],
+            [
+              1713,
+              1713
+            ],
+            [
+              1715,
+              1715
+            ],
+            [
+              1889,
+              1890
+            ],
+            [
+              1893,
+              1893
+            ],
+            [
+              1899,
+              1899
+            ],
+            [
+              2372,
+              2372
+            ],
+            [
+              2385,
+              2385
+            ],
+            [
+              3434,
+              3434
+            ],
+            [
+              3445,
+              3445
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/core/to-json-schema.ts",
+          "ranges": [
+            [
+              20,
+              20
+            ],
+            [
+              22,
+              22
+            ],
+            [
+              63,
+              63
+            ],
+            [
+              70,
+              70
+            ],
+            [
+              113,
+              113
+            ],
+            [
+              738,
+              738
+            ]
+          ]
+        },
+        {
+          "path": "packages/zod/src/v4/mini/schemas.ts",
+          "ranges": [
+            [
+              1026,
+              1026
+            ],
+            [
+              1030,
+              1030
+            ]
+          ]
+        },
+        {
+          "path": "play.ts",
+          "ranges": [
+            [
+              3,
+              3
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 2184,
+      "title": "Prisma XOR with Zod  > 3.21.1 not working",
+      "body": "We encounterd a bug when using generated prisma types with versions greater than `3.21.1`. \r\n\r\nYou can reproduce the issue in the following repo:  https://github.com/chrishoermann/zod-prisma-types-bug\r\n\r\nAs you can read in the following discussion we first thought it was an issue with prisma, but after digging around and finding that the suspected type has been this way for a long time now @njdowdy found that this is a zod issue that happend somwhere in `3.21.2`\r\n\r\n### Discussed in https://github.com/colinhacks/zod/discussions/2171\r\n\r\n<div type='discussions-op-text'>\r\n\r\n<sup>Originally posted by **chrishoermann** March  9, 2023</sup>\r\nI've built a generator for prisma ([zod-prisma-types](https://github.com/chrishoermann/zod-prisma-types)) that throws a type error since prisma updated their `XOR` type in 4.11:\r\n\r\n```ts\r\n  type Without<T, U> = { [P in Exclude<keyof T, keyof U>]?: never };\r\n\r\n  /**\r\n   * XOR is needed to have a real mutually exclusive union type\r\n   * https://stackoverflow.com/questions/42123407/does-typescript-support-mutually-exclusive-types\r\n   */\r\n  type XOR<T, U> =\r\n    T extends object ?\r\n    U extends object ?\r\n      (Without<T, U> & U) | (Without<U, T> & T)\r\n    : U : T\r\n```\r\n\r\nbefore this type update the following zod schema worked without problems:\r\n\r\n```ts\r\nexport const UserCreateInputSchema: z.ZodType<Prisma.UserCreateInput> = z.object({\r\n  id: z.string().cuid().optional(),\r\n  email: z.string().email({ message: \"Invalid email address\" }),\r\n  name: z.string().min(1).max(100).optional().nullable(),\r\n  role: z.union([ z.lazy(() => UserCreateroleInputSchema),z.lazy(() => RoleSchema).array() ]).optional(),\r\n  enum: z.lazy(() => AnotherEnumSchema).optional(),\r\n  scalarList: z.union([ z.lazy(() => UserCreatescalarListInputSchema),z.string().array() ]).optional(),\r\n  posts: z.lazy(() => PostCreateNestedManyWithoutAuthorInputSchema).optional(),\r\n  profile: z.lazy(() => ProfileCreateNestedOneWithoutUserInputSchema).optional(),\r\n  location: z.lazy(() => LocationCreateNestedOneWithoutUserInputSchema).optional(),\r\n}).strict();\r\n\r\nexport const UserUncheckedCreateInputSchema: z.ZodType<Prisma.UserUncheckedCreateInput> = z.object({\r\n  id: z.string().cuid().optional(),\r\n  email: z.string().email({ message: \"Invalid email address\" }),\r\n  name: z.string().min(1).max(100).optional().nullable(),\r\n  role: z.union([ z.lazy(() => UserCreateroleInputSchema),z.lazy(() => RoleSchema).array() ]).optional(),\r\n  enum: z.lazy(() => AnotherEnumSchema).optional(),\r\n  scalarList: z.union([ z.lazy(() => UserCreatescalarListInputSchema),z.string().array() ]).optional(),\r\n  lat: z.number(),\r\n  lng: z.number(),\r\n  posts: z.lazy(() => PostUncheckedCreateNestedManyWithoutAuthorInputSchema).optional(),\r\n  profile: z.lazy(() => ProfileUncheckedCreateNestedOneWithoutUserInputSchema).optional(),\r\n}).strict();\r\n\r\nexport const UserCreateArgsSchema: z.ZodType<Prisma.UserCreateArgs> = z.object({\r\n  select: UserSelectSchema.optional(),\r\n  include: UserIncludeSchema.optional(),\r\n  data: z.union([ UserCreateInputSchema,UserUncheckedCreateInputSchema ]),\r\n}).strict()\r\n```\r\n\r\nso a simple union was sufficient to satisfy typescript. in Prisma 4.11 typescript now throws the following error because, as I see it, the `Without<...>` type can not be satisfied with a union anymore:\r\n```\r\nType 'ZodObject<{ select: ZodOptional<ZodType<UserSelect, ZodTypeDef, UserSelect>>; include: ZodOptional<ZodType<UserInclude, ZodTypeDef, UserInclude>>; data: ZodUnion<...>; }, \"strict\", ZodTypeAny, { ...; }, { ...; }>' is not assignable to type 'ZodType<UserCreateArgs, ZodTypeDef, UserCreateArgs>'.\r\n  The types of '_type.data' are incompatible between these types.\r\n    Type '(UserCreateInput | UserUncheckedCreateInput) & (UserCreateInput | UserUncheckedCreateInput | undefined)' is not assignable to type '(Without<UserCreateInput, UserUncheckedCreateInput> & UserUncheckedCreateInput) | (Without<...> & UserCreateInput)'.\r\n      Type 'UserCreateInput & UserUncheckedCreateInput' is not assignable to type '(Without<UserCreateInput, UserUncheckedCreateInput> & UserUncheckedCreateInput) | (Without<...> & UserCreateInput)'.\r\n        Type 'UserCreateInput & UserUncheckedCreateInput' is not assignable to type 'Without<UserUncheckedCreateInput, UserCreateInput> & UserCreateInput'.\r\n          Type 'UserCreateInput & UserUncheckedCreateInput' is not assignable to type 'Without<UserUncheckedCreateInput, UserCreateInput>'.\r\n            Types of property 'lat' are incompatible.\r\n              Type 'number' is not assignable to type 'undefined'.\r\n```\r\n\r\nI'm currently a bit stuck on how to solve this issue because I don't really know how to implement the `Without<...>` type especially because the `z.ZodType<...>` does not provide the object helper methods that would have been my first guess on how to approach this. Any help is appreciated.\r\n</div>",
+      "labels": [],
+      "sha": "02699107616f672d79d3d71557456ec55597a4fa",
+      "parent": "b9419146fc8c92b68375303c79c995cdef5df261",
+      "files": [
+        {
+          "path": "deno/lib/helpers/util.ts",
+          "ranges": [
+            [
+              103,
+              105
+            ],
+            [
+              110,
+              110
+            ],
+            [
+              113,
+              114
+            ]
+          ]
+        },
+        {
+          "path": "playground.ts",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              4,
+              6
+            ]
+          ]
+        },
+        {
+          "path": "src/helpers/util.ts",
+          "ranges": [
+            [
+              103,
+              105
+            ],
+            [
+              110,
+              110
+            ],
+            [
+              113,
+              114
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 1638,
+      "title": "[Bug]Error validate email",
+      "body": "- I use zod and react-hook-form when I validate emails but adding a dash at the end doesn't trigger the error\r\n\r\n- I tried using emailRegex in zod doc but no error trigger\r\n\r\n- I'm wondering if the problem is there or not?\r\n\r\n- I tried with yup and got the trigger error\r\n\r\n```\r\nimport { useCallback, VFC } from \"react\";\r\nimport { SubmitHandler, useForm } from \"react-hook-form\";\r\nimport { zodResolver } from \"@hookform/resolvers/zod\";\r\nimport * as z from \"zod\";\r\n\r\nconst auth = z.object({\r\n  email: z\r\n    .string()\r\n    .email(\"正しいメールアドレスの形式で入力してください\"),\r\n  password: z.string()\r\n});\r\n\r\n\r\nconst user = z.object({\r\n  firstName: z\r\n    .string()\r\n    .min(1, { message: \"1文字以上入力してください\" })\r\n    .max(10, { message: \"10文字以下で入力してください\" }),\r\n  lastName: z\r\n    .string()\r\n    .min(1, { message: \"1文字以上入力してください\" })\r\n    .max(10, { message: \"10文字以下で入力してください\" }),\r\n  phoneNumber: z.string().regex(/^0\\d{9,10}$/, {\r\n    message: \"正しい電話番号の形式で入力してください\"\r\n  }),\r\n  role: z.enum([\"admin\", \"user\"])\r\n});\r\n```\r\n![image](https://user-images.githubusercontent.com/39109300/205795003-f7fcd40f-0524-4714-9226-e664d4e4a938.png)\r\n\r\n![image](https://user-images.githubusercontent.com/39109300/205794262-5b0b6c51-6ecf-4bfe-a500-a443cbc4ce8d.png)\r\n\r\n![image](https://user-images.githubusercontent.com/39109300/205794327-b13a71ff-e8f0-4df6-8fae-7238d4b54a6e.png)\r\n\r\n\r\n\r\n\r\n",
+      "labels": [],
+      "sha": "dabd5ac5634a63f2940aaed0ed86106ed22f0c07",
+      "parent": "d2ed43cea7acc3970bf3e27aac39248a77cd0594",
+      "files": [
+        {
+          "path": "deno/lib/types.ts",
+          "ranges": [
+            [
+              518,
+              518
+            ]
+          ]
+        },
+        {
+          "path": "src/types.ts",
+          "ranges": [
+            [
+              518,
+              518
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 1046,
+      "title": "`.required()` doesn't remove optional flag from the result of `.nullish()`",
+      "body": "The (undocumented) function `.required` is not working properly for properties defined with `.nullish()`:\r\n\r\n```js\r\nconst base = z.object({\r\n  required: z.string(),\r\n  nullable: z.string().nullable(),\r\n  optional: z.string().optional(),\r\n  nullableOptional: z.string().nullable().optional(),\r\n  nullish: z.string().nullish(),\r\n})\r\n\r\nconst req = base.required()\r\n```\r\n\r\nThe resulting inferred type of `req` is:\r\n```ts\r\n{\r\n    required: string;\r\n    nullable: string | null;\r\n    optional: string;\r\n    nullableOptional: string | null;\r\n    nullish?: string | null | undefined;\r\n}\r\n```\r\n\r\nAs you can see, all fields that were defined as `.optional()` have properly been made non-optional except for the one created using `.nullish()`\r\n\r\nThis seems to arise from the fact that `.nullish()` is defined to return a `ZodNullable<ZodOptional<T>>` and `.required` simply returns the outermost `ZodOptional` without doing any type recursion, and as such it cannot see the optional in that type.",
+      "labels": [],
+      "sha": "d6fc2329b6f637d89a9320ce2c5ff896c6ced86d",
+      "parent": "bcef0141801c8922eaeadd11562de00ab7f9c98e",
+      "files": [
+        {
+          "path": "deno/lib/types.ts",
+          "ranges": [
+            [
+              1637,
+              1637
+            ]
+          ]
+        },
+        {
+          "path": "src/types.ts",
+          "ranges": [
+            [
+              1637,
+              1637
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 556,
+      "title": "Zod not working when imported across packages",
+      "body": "We ran into an issue when upgrading from 3.2.0 to 3.5.1, that when we're importing Zod defined schemas across our package boundaries (which just means that Zod is installed multiple times, once in each package that uses it) Zod breaks and the validation doesn't actually run.\r\n\r\nI've put together a small repo to reproduce this: https://github.com/krivachy/zod-object-bug\r\n\r\nThe setup is:\r\n- There are two packages in the `packages/` directory\r\n- packageA contains a validation: [zEmail](https://github.com/krivachy/zod-object-bug/blob/main/packages/packageA/src/emailValidation.ts)\r\n- packageB contains a model that uses zEmail: [models.ts](https://github.com/krivachy/zod-object-bug/blob/main/packages/packageB/src/models.ts)\r\n- test fails when it's imported, but passes when it's locally defined: [index.test.ts](https://github.com/krivachy/zod-object-bug/blob/main/packages/packageB/index.test.ts)\r\n- The same version of Zod is installed in both [packageA](https://github.com/krivachy/zod-object-bug/blob/main/packages/packageA/package.json) and [packageB](https://github.com/krivachy/zod-object-bug/blob/main/packages/packageB/package.json)\r\n\r\nIf we install Zod once at a root package.json level it seems to work, but we'd like to have our packages define their own dependencies.\r\n\r\nOther libraries work perfectly fine this way, so I'm a bit confused as to why Zod breaks with this setup? Any advice would be much appreciated, thanks!",
+      "labels": [],
+      "sha": "b1e0b29d3b6328a961e82f75e14b3e7d20f648a3",
+      "parent": "debb2c99dac837384c5ffe1ac45074c94619d2f5",
+      "files": [
+        {
+          "path": "deno/lib/helpers/parseUtil.ts",
+          "ranges": [
+            [
+              201,
+              201
+            ]
+          ]
+        },
+        {
+          "path": "src/helpers/parseUtil.ts",
+          "ranges": [
+            [
+              201,
+              201
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "colinhacks/zod",
+      "issue": 414,
+      "title": "(v3) Refinements don't respect custom error map",
+      "body": "See codesandbox with example: https://codesandbox.io/s/silly-dirac-1q3j0?file=/src/index.ts\r\n\r\nInstead, you must always use the refine function's second parameter, which is weird, inconsistent and doesn't seem intentional?\r\n\r\nThanks! The library is great.",
+      "labels": [],
+      "sha": "02524c51e5c753e3b8a9f7c73eca4eabc13e4a5d",
+      "parent": "96965637f1b186a05a96a5d1430f8d3a3abb7887",
+      "files": [
+        {
+          "path": "deno/lib/defaultErrorMap.ts",
+          "ranges": [
+            [
+              1,
+              94
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    6743,
+    6686,
+    6642,
+    6714,
+    6712,
+    6609,
+    6679,
+    6685,
+    6690,
+    6723,
+    6659,
+    6641,
+    6643,
+    6589,
+    6565,
+    6561,
+    6550,
+    6397,
+    6370,
+    6463,
+    6524,
+    6516,
+    6522,
+    6495,
+    6496,
+    5390,
+    6045,
+    6104,
+    6395,
+    5909,
+    5991,
+    6026,
+    6321,
+    5983,
+    5240,
+    5346,
+    5968,
+    2854,
+    5224,
+    2200,
+    6302,
+    6323,
+    6200,
+    6050,
+    5980,
+    5965,
+    6296,
+    4039,
+    5234,
+    5953,
+    6009,
+    6070,
+    5229,
+    5824,
+    5296,
+    5826,
+    5825,
+    5805,
+    5625,
+    5675,
+    5731,
+    5605,
+    5777,
+    5732,
+    5714,
+    5670,
+    5200,
+    5678,
+    5680,
+    5617,
+    5560,
+    5521,
+    4145,
+    5542,
+    5317,
+    5313,
+    4764,
+    4836,
+    5546,
+    5089,
+    5353,
+    5241,
+    5213,
+    5180,
+    5108,
+    5116,
+    5127,
+    5073,
+    4994,
+    5002,
+    3589,
+    4714,
+    3883,
+    3486,
+    3853,
+    4973,
+    4880,
+    4933,
+    4929,
+    4882,
+    4883,
+    4885,
+    4894,
+    4896,
+    4903,
+    4900,
+    4901,
+    4910,
+    4931,
+    4914,
+    4906,
+    4959,
+    4872,
+    4854,
+    4840,
+    4834,
+    4620,
+    4651,
+    4767,
+    4818,
+    4817,
+    4797,
+    4786,
+    4796,
+    4793,
+    4773,
+    4799,
+    4035,
+    4606,
+    4412,
+    4479,
+    4089,
+    4324,
+    3711,
+    3437,
+    2280,
+    2196,
+    2127,
+    1901,
+    1478,
+    1668,
+    1300,
+    1291,
+    880,
+    805,
+    461,
+    816,
+    452,
+    415,
+    258,
+    192,
+    184,
+    180,
+    161,
+    129,
+    135
+  ]
+}

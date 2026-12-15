@@ -1,0 +1,3149 @@
+{
+  "cases": [
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 4962,
+      "title": "[bug]: Error running hoppscotch-desktop on Ubuntu 24.04 `Cannot find unused port`",
+      "body": "### Is there an existing issue for this?\n\n- [x] I have searched existing issues and this bug hasn't been reported yet\n\n### Current behavior\n\nWhen i run hoppscotch-desktop installing from *.deb package on Ubuntu 24.04 i have error \n\n```\n INFO hoppscotch_desktop: Starting Hoppscotch Desktop...\n INFO hoppscotch_desktop_lib: Starting Hoppscotch Desktop v25.3.0\n\nthread 'main' panicked at src/lib.rs:64:55:\n```\n\n### Steps to reproduce\n\n1. Download and install *.deb package from https://hoppscotch.com/download\n2. Run it from desktop shortcut (not running)\n3. Run it from terminal (/usr/bin/hoppscotch-desktop) and get an error\n\n### Logs and Screenshots\n\n```shell\nTrace when run hoppscotch-desktop with ENV parameters \"RUST_BACKTRACE=full\"\n\n INFO hoppscotch_desktop: Starting Hoppscotch Desktop...\n INFO hoppscotch_desktop_lib: Starting Hoppscotch Desktop v25.3.0\n\nthread 'main' panicked at src/lib.rs:64:55:\nCannot find unused port\nstack backtrace:\n   0:     0x5e6d87b1f922 - <std::sys::backtrace::BacktraceLock::print::DisplayBacktrace as core::fmt::Display>::fmt::hcf2f3ed4d0972a5a\n   1:     0x5e6d87b4fe53 - core::fmt::write::h42e9526820ba3273\n   2:     0x5e6d87b1b013 - std::io::Write::write_fmt::h4ac55be9ec7ac8ed\n   3:     0x5e6d87b1f772 - std::sys::backtrace::BacktraceLock::print::hb29412fc70ee8fe5\n   4:     0x5e6d87b209d2 - std::panicking::default_hook::{{closure}}::h473aaea968588483\n   5:     0x5e6d87b207d5 - std::panicking::default_hook::hfda26a2ca18f638f\n   6:     0x5e6d87b213f2 - std::panicking::rust_panic_with_hook::h658b5d5e64320bf6\n   7:     0x5e6d87b2117a - std::panicking::begin_panic_handler::{{closure}}::h8e24b1080d899eb9\n   8:     0x5e6d87b1fe29 - std::sys::backtrace::__rust_end_short_backtrace::hde22e239e728e558\n   9:     0x5e6d87b20e0d - __rustc[bf0aed985e81a8c7]::rust_begin_unwind\n  10:     0x5e6d87b4d840 - core::panicking::panic_fmt::h1a4249e888b23b61\n  11:     0x5e6d87b4d81b - core::option::expect_failed::ha19e388e5c426940\n  12:     0x5e6d86adc671 - core::ops::function::FnOnce::call_once{{vtable.shim}}::h376aa3c5911eab2a\n  13:     0x5e6d86b05f38 - tauri::app::setup::h13f59b6543eabb32\n  14:     0x5e6d870d95c3 - tauri::app::App<R>::run::{{closure}}::h8f2e874a3c73e1e8\n  15:     0x5e6d86d0aa91 - tauri_runtime_wry::handle_event_loop::h5e735007ff58b1e0\n  16:     0x5e6d870de513 - <tauri_runtime_wry::Wry<T> as tauri_runtime::Runtime<T>>::run::{{closure}}::h222e00754255ef2b\n  17:     0x5e6d870cc343 - tao::platform_impl::platform::event_loop::EventLoop<T>::run_return::h3082658d3dd7b4a7\n  18:     0x5e6d86d46a9c - tao::platform_impl::platform::event_loop::EventLoop<T>::run::h058d98678b1ddd8c\n  19:     0x5e6d86d6cb23 - <tauri_runtime_wry::Wry<T> as tauri_runtime::Runtime<T>>::run::hbbe18485e10f25ac\n  20:     0x5e6d86b3d95f - hoppscotch_desktop_lib::run::h7cbb6a89a449dccc\n  21:     0x5e6d86aafeda - hoppscotch_desktop::main::hbb0fd507bc40c663\n  22:     0x5e6d86ab0343 - std::sys::backtrace::__rust_begin_short_backtrace::ha69277360cc310a1\n  23:     0x5e6d86aa6bc9 - std::rt::lang_start::{{closure}}::h842e4069dc9616ad\n  24:     0x5e6d87b12170 - std::rt::lang_start_internal::hc81a42ac6c70b754\n  25:     0x5e6d86ab0065 - main\n  26:     0x74083862a1ca - __libc_start_call_main\n                               at ./csu/../sysdeps/nptl/libc_start_call_main.h:58:16\n  27:     0x74083862a28b - __libc_start_main_impl\n                               at ./csu/../csu/libc-start.c:360:3\n  28:     0x5e6d86a9d7e5 - _start\n  29:                0x0 - <unknown>\n\n\nOutput of ` sudo netstat -tulnp | grep LISTEN`:\n\ntcp        0      0 127.0.0.53:53           0.0.0.0:*               LISTEN      1050/systemd-resolv \ntcp        0      0 127.0.0.1:631           0.0.0.0:*               LISTEN      1748/cupsd          \ntcp        0      0 127.0.0.1:63342         0.0.0.0:*               LISTEN      22039/phpstorm      \ntcp        0      0 0.0.0.0:902             0.0.0.0:*               LISTEN      3439/vmware-authdla \ntcp        0      0 127.0.0.54:53           0.0.0.0:*               LISTEN      1050/systemd-resolv \ntcp        0      0 127.0.0.1:43703         0.0.0.0:*               LISTEN      30453/full-line-inf\n```\n\n### Environment\n\nRelease\n\n### Hoppscotch Version\n\nLocal\n\n### Interceptor\n\nNative - Desktop App\n\n### Browsers Affected\n\n_No response_\n\n### Operating System\n\nLinux\n\n### Additional Information\n\n- tested on 25.3.0 and 25.2.3",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "9a550a31e437cff2240eaa7ddca22ca2463a518a",
+      "parent": "384cb0c84219c83d1c62871bbaedccbfb39fdf6e",
+      "files": [
+        {
+          "path": "packages/hoppscotch-selfhost-web/src/components/Login.vue",
+          "ranges": [
+            [
+              77,
+              77
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 5666,
+      "title": "[bug]:  100X performance improvement after fixing Database deadlocks in collection/request operations under concurrent load. ",
+      "body": "### Is there an existing issue for this?\n\n- [x] I have searched existing issues and this bug hasn't been reported yet\n\n### Platform\n\nDesktop App\n\n### Browser\n\nChrome\n\n### Operating System\n\nmacOS\n\n### Bug Description\n\n## What happened?\n\nWhen multiple users perform concurrent operations on collections and requests (create, delete, reorder), the backend encounters PostgreSQL deadlock errors causing operations to fail with `INTERNAL_SERVER_ERROR`.\n\n\nThe deadlocks occur because multiple transactions attempt to update `orderIndex` fields simultaneously, creating circular wait conditions.\n\n**Affected operations:**\n- `createRootCollection` / `createRESTRootUserCollection`\n- `deleteCollection` / `deleteUserCollection`\n- `createRequestInCollection` / `createRESTUserRequest`\n- Collection/request reordering\n\n## Steps to reproduce\n\n1. Deploy Hoppscotch backend with PostgreSQL\n2. Simulate 50+ concurrent users performing collection CRUD operations\n3. Observe deadlock errors in server logs and failed operations\n\n## Load Test Results (Before Fix)\n\n**Team Collections:**\n| Metric | Value |\n|--------|-------|\n| Total Requests | 756 |\n| Successful (OK) | 493 (65.2%) |\n| Failed (KO) | 263 (34.8%) |\n| Deadlock Errors | 20 (7.6%) |\n| Max Response Time | 13,277ms |\n\n**User Collections:**\n| Metric | Value |\n|--------|-------|\n| Total Requests | 759 |\n| Successful (OK) | 499 (65.7%) |\n| Failed (KO) | 260 (34.3%) |\n| Deadlock Errors | 21 (8.08%) |\n| Max Response Time | 17,413ms |\n\n## Errors observed\n\n**Team Collections:**\n- `deadlock detected` - 20 occurrences (7.6%)\n- `team_coll/reordering_failed` - 91 (34.6%)\n- `team_coll/creation_failed` - 129 (49%)\n\n**User Collections:**\n- `deadlock detected` - 21 occurrences (8.08%)\n- `user_coll/reordering_failed` - 86 (33%)\n- `user_request/creation_failed` - 88 (33.85%)\n- `user_collection/creation_failed` - 36 (13.85%)\n\n## Root Cause\n\nThe deadlocks are caused by concurrent transactions acquiring exclusive locks on rows in different orders when updating `orderIndex` fields. This creates circular wait conditions that PostgreSQL detects as deadlocks.\n\n## Proposed Fix\n\nImplement **row-level locking** using PostgreSQL's `SELECT ... FOR UPDATE` to acquire explicit locks on affected rows before performing updates. This ensures transactions acquire locks in a consistent order, preventing deadlocks.\n\n**New locking methods added to `PrismaService`:**\n- `lockTeamCollectionByTeamAndParent()`\n- `lockTeamRequestByCollections()`\n- `lockUserCollectionByParent()`\n- `lockUserRequestByCollections()`\n\n## Load Test Results (After Fix)\n\n**Team Collections:**\n| Metric | Before | After | Improvement |\n|--------|--------|-------|-------------|\n| Successful Requests | 493 | 25,744 | **52x** |\n| Failed Requests | 263 | 154 | **-98%** |\n| Deadlock Errors | 20 | 0 | **Eliminated** |\n| Max Response Time | 13,277ms | 375ms | **97% faster** |\n\n**User Collections:**\n| Metric | Before | After | Improvement |\n|--------|--------|-------|-------------|\n| Successful Requests | 499 | 21,635 | **43x** |\n| Failed Requests | 260 | 0 | **100% eliminated** |\n| Deadlock Errors | 21 | 0 | **Eliminated** |\n| Max Response Time | 17,413ms | 1,802ms | **90% faster** |\n\n## Files Changed\n\n- `packages/hoppscotch-backend/src/prisma/prisma.service.ts`\n- `packages/hoppscotch-backend/src/team-collection/team-collection.service.ts`\n- `packages/hoppscotch-backend/src/user-collection/user-collection.service.ts`\n- `packages/hoppscotch-backend/src/team-request/team-request.service.ts`\n- `packages/hoppscotch-backend/src/user-request/user-request.service.ts`\n\n## Additional context\n\n- Load tests performed using Gatling with 50 concurrent virtual users\n- Each user performs: authenticate → create collection → create request → get collections → delete collection\n- Tests ran for approximately 1 minute each\n\n### Deployment Type\n\nHoppscotch Cloud\n\n### Version\n\n_No response_",
+      "labels": [
+        "bug"
+      ],
+      "sha": "1824990980ddc84a0fcb293a787221e906aae005",
+      "parent": "a998d6c49393c5ff9ed4cc0bd79cbe997a221b18",
+      "files": [
+        {
+          "path": "packages/hoppscotch-backend/src/prisma/prisma.service.ts",
+          "ranges": [
+            [
+              148,
+              154
+            ],
+            [
+              156,
+              156
+            ],
+            [
+              158,
+              159
+            ],
+            [
+              161,
+              161
+            ],
+            [
+              163,
+              174
+            ],
+            [
+              176,
+              181
+            ],
+            [
+              183,
+              187
+            ],
+            [
+              191,
+              191
+            ],
+            [
+              193,
+              193
+            ],
+            [
+              195,
+              199
+            ],
+            [
+              201,
+              203
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-backend/src/team-collection/team-collection.service.ts",
+          "ranges": [
+            [
+              222,
+              222
+            ],
+            [
+              403,
+              403
+            ],
+            [
+              405,
+              405
+            ],
+            [
+              475,
+              475
+            ],
+            [
+              558,
+              558
+            ],
+            [
+              560,
+              560
+            ],
+            [
+              563,
+              571
+            ],
+            [
+              601,
+              601
+            ],
+            [
+              604,
+              604
+            ],
+            [
+              606,
+              624
+            ],
+            [
+              626,
+              626
+            ],
+            [
+              628,
+              629
+            ],
+            [
+              635,
+              636
+            ],
+            [
+              639,
+              655
+            ],
+            [
+              657,
+              657
+            ],
+            [
+              666,
+              666
+            ],
+            [
+              670,
+              680
+            ],
+            [
+              682,
+              692
+            ],
+            [
+              694,
+              709
+            ],
+            [
+              711,
+              718
+            ],
+            [
+              730,
+              730
+            ],
+            [
+              757,
+              757
+            ],
+            [
+              763,
+              763
+            ],
+            [
+              777,
+              803
+            ],
+            [
+              805,
+              809
+            ],
+            [
+              811,
+              813
+            ],
+            [
+              815,
+              818
+            ],
+            [
+              820,
+              826
+            ],
+            [
+              828,
+              842
+            ],
+            [
+              848,
+              848
+            ],
+            [
+              851,
+              853
+            ],
+            [
+              882,
+              882
+            ],
+            [
+              884,
+              886
+            ],
+            [
+              889,
+              889
+            ],
+            [
+              894,
+              904
+            ],
+            [
+              906,
+              914
+            ],
+            [
+              947,
+              952
+            ],
+            [
+              954,
+              954
+            ],
+            [
+              963,
+              963
+            ],
+            [
+              966,
+              969
+            ],
+            [
+              971,
+              973
+            ],
+            [
+              975,
+              983
+            ],
+            [
+              985,
+              993
+            ],
+            [
+              1509,
+              1509
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-backend/src/team-request/team-request.service.ts",
+          "ranges": [
+            [
+              123,
+              123
+            ],
+            [
+              125,
+              133
+            ],
+            [
+              135,
+              135
+            ],
+            [
+              180,
+              180
+            ],
+            [
+              384,
+              385
+            ],
+            [
+              408,
+              411
+            ],
+            [
+              422,
+              455
+            ],
+            [
+              458,
+              459
+            ],
+            [
+              461,
+              461
+            ],
+            [
+              462,
+              462
+            ],
+            [
+              463,
+              463
+            ],
+            [
+              465,
+              479
+            ],
+            [
+              537,
+              539
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-backend/src/user-collection/user-collection.service.ts",
+          "ranges": [
+            [
+              178,
+              178
+            ],
+            [
+              180,
+              180
+            ],
+            [
+              215,
+              227
+            ],
+            [
+              232,
+              232
+            ],
+            [
+              234,
+              234
+            ],
+            [
+              383,
+              426
+            ],
+            [
+              443,
+              444
+            ],
+            [
+              456,
+              456
+            ],
+            [
+              460,
+              470
+            ],
+            [
+              472,
+              483
+            ],
+            [
+              485,
+              496
+            ],
+            [
+              498,
+              505
+            ],
+            [
+              517,
+              517
+            ],
+            [
+              530,
+              530
+            ],
+            [
+              536,
+              536
+            ],
+            [
+              552,
+              552
+            ],
+            [
+              560,
+              560
+            ],
+            [
+              562,
+              562
+            ],
+            [
+              566,
+              573
+            ],
+            [
+              615,
+              636
+            ],
+            [
+              638,
+              640
+            ],
+            [
+              642,
+              672
+            ],
+            [
+              674,
+              688
+            ],
+            [
+              692,
+              692
+            ],
+            [
+              694,
+              694
+            ],
+            [
+              697,
+              699
+            ],
+            [
+              733,
+              740
+            ],
+            [
+              745,
+              751
+            ],
+            [
+              753,
+              761
+            ],
+            [
+              798,
+              803
+            ],
+            [
+              815,
+              836
+            ],
+            [
+              838,
+              846
+            ],
+            [
+              1122,
+              1122
+            ],
+            [
+              1365,
+              1365
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-backend/src/user-request/user-request.service.ts",
+          "ranges": [
+            [
+              102,
+              103
+            ],
+            [
+              142,
+              142
+            ],
+            [
+              238,
+              238
+            ],
+            [
+              240,
+              246
+            ],
+            [
+              248,
+              248
+            ],
+            [
+              415,
+              418
+            ],
+            [
+              429,
+              462
+            ],
+            [
+              465,
+              466
+            ],
+            [
+              468,
+              468
+            ],
+            [
+              469,
+              469
+            ],
+            [
+              470,
+              470
+            ],
+            [
+              472,
+              486
+            ],
+            [
+              519,
+              521
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 3406,
+      "title": "[bug]: Cannot set custom method",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I try to set custom request method , `[Vue warn]: Error in 1: \"TypeError: e.method is undefined\"` pop up in console. And I can't set custom request method.\n\n### Steps to reproduce\n\n\r\n1. Set custom method\r\n   ![image](https://github.com/hoppscotch/hoppscotch/assets/41114603/7cf0039d-30a7-4760-9823-c9f478e020e7)\r\n2. Click Send\r\n3. Custom method disappear & not working\r\n  ![image](https://github.com/hoppscotch/hoppscotch/assets/41114603/151712d0-4696-4e34-a329-1fcaa3d84cbe)\r\n  ![image](https://github.com/hoppscotch/hoppscotch/assets/41114603/4ef664f2-4cc1-4a3a-87a4-779067aa7b3d)\r\n\n\n### Environment\n\nProduction\n\n### Version\n\nLocal",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "17d6ae15a5e89550af3cc6ea8a29ca3bac8283ba",
+      "parent": "40f72278a99689734cc9a2c83bc13542d1c39beb",
+      "files": [
+        {
+          "path": "packages/hoppscotch-common/src/components/http/Request.vue",
+          "ranges": [
+            [
+              429,
+              429
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-common/src/helpers/keybindings.ts",
+          "ranges": [
+            [
+              134,
+              134
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2738,
+      "title": "[bug]: UI: Real-time Log Entries `<div>`'s height decreases as the # of logs logged increases",
+      "body": "### Is there an existing issue for this?\r\n\r\n- [X] I have searched the existing issues\r\n\r\n### Current behavior\r\n\r\nWhen the # of logs logged under realtime tab increases the height of the Log Entries container `div` **decreases**<sup>1</sup> in **Vertical Layout**, and becomes **Invisible** after sometime as the height becomes near 0.\r\nThough, one can see all of the logs just by changing the **Layout** to _Horizontal_...\r\n\r\nFind steps to repro. this bug, under below subheading.\r\nAlso if possible, please confirm and assign this bug to **me** with some hints to fix this UI bug. Would love to fix this bug as part of Hacktoberfest  :)\r\n\r\n### Steps to reproduce\r\n\r\n1. Go to [https://hoppscotch.io/realtime/websocket](https://hoppscotch.io/realtime/websocket)\r\n2. Make sure you're on **Realtime** Tab\r\n3. Click **Connect** btn. (You may change the URL or keep the default)\r\n4. Make sure you're _connected_\r\n5. Observe how height of the realtime log entries container `<div>` **decreases**<sup>1</sup> as the # of log entries increases.\r\n\r\n[1] Height decreases in the _**Viewport**_, tho practically increases :)\r\n\r\n### Environment\r\n\r\nProduction\r\n\r\n### Version\r\n\r\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "6e7d28db7b8f9ce3fe5735bcb59e2c32195111c0",
+      "parent": "a0ea00d0a3892b565971c87d450532c321b55c58",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/src/components/realtime/Log.vue",
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              6,
+              6
+            ],
+            [
+              9,
+              9
+            ],
+            [
+              43,
+              43
+            ],
+            [
+              46,
+              46
+            ],
+            [
+              89,
+              90
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/smart/Tabs.vue",
+          "ranges": [
+            [
+              61,
+              64
+            ],
+            [
+              113,
+              113
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/pages/realtime.vue",
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2771,
+      "title": "[bug]: Global environment is gone from UI",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nThe Global environment still exists (with its contained variables) but no longer appears in the UI.  This appears to happen on `main` but not `v3.0.1`.  I haven't bisected the commits between those though.\r\n## Main \r\n<img width=\"362\" alt=\"main\" src=\"https://user-images.githubusercontent.com/44644533/194951242-86baa197-a55e-42c5-8f66-4df250dbf775.png\">\r\n## v3.0.1\r\n<img width=\"409\" alt=\"v3 0 1\" src=\"https://user-images.githubusercontent.com/44644533/194951230-cd8f4c4b-5354-4a3c-be6e-376c0b2a4bb3.png\">\r\n\n\n### Steps to reproduce\n\n1. Run `docker run --rm --name hoppscotch -p 3000:3000 hoppscotch/hoppscotch:v3.0.1`\r\n2. Go to `http://localhost:3000` and click \"Rest -> Environments Icon\"\r\n3. See \"Global\" environment\r\n\r\n1.  Run `docker run --rm --name hoppscotch -p 3000:3000 hoppscotch/hoppscotch:latest`\r\n2. Go to `http://localhost:3000` and click \"Rest -> Environments Icon\"\r\n3. See no \"Global\" environment\n\n### Environment\n\nProduction\n\n### Version\n\nLocal",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "4046b916095ff6e7c3543111aa2eef3dc10f6e82",
+      "parent": "e6652109c58bcc4e42dc3bf9edfa60200c16e410",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/src/components/collections/ChooseType.vue",
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              13,
+              13
+            ],
+            [
+              15,
+              15
+            ],
+            [
+              101,
+              101
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/collections/index.vue",
+          "ranges": [
+            [
+              21,
+              21
+            ],
+            [
+              326,
+              331
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/environments/ChooseType.vue",
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              13,
+              13
+            ],
+            [
+              15,
+              15
+            ],
+            [
+              101,
+              101
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/environments/index.vue",
+          "ranges": [
+            [
+              154,
+              154
+            ],
+            [
+              205,
+              211
+            ],
+            [
+              234,
+              234
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/environments/my/index.vue",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/environments/teams/index.vue",
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/smart/Tab.vue",
+          "ranges": [
+            [
+              25,
+              25
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              43,
+              43
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/components/smart/Tabs.vue",
+          "ranges": [
+            [
+              27,
+              27
+            ],
+            [
+              29,
+              29
+            ],
+            [
+              82,
+              82
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2758,
+      "title": "[bug]: PWA starts to a 404 page",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen starting the PWA, a 404 page is presented by default. User has to manually click an option on the side menu to show a proper screen.\r\n\r\n<img width=\"1303\" alt=\"pwa\" src=\"https://user-images.githubusercontent.com/3378355/194785203-c3a8e74e-6c5b-4e1a-a29b-3f5089fb6a12.png\">\r\n\r\nThe same doesn't happen when https://hoppscoth.io is opened directly in the browser.\r\n\r\n<img width=\"1304\" alt=\"website\" src=\"https://user-images.githubusercontent.com/3378355/194785209-344d73c0-247d-4b56-af5b-fda319e2a844.png\">\n\n### Steps to reproduce\n\n- Install the PWA as described [here](https://docs.hoppscotch.io/features/pwa).\r\n- Start the PWA from the OS.\r\n- A 404 page is presented instead of one of the main screens.\r\n- Quit the app and start it again.\r\n- The same 404 page is presented.\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "e9cfc066a5ad5375eb8ac30dd1170828e82b4197",
+      "parent": "9ce078c1d33a84a6bcfffe5bcfa523be3b0695c3",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/vite.config.ts",
+          "ranges": [
+            [
+              119,
+              119
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2743,
+      "title": "[bug]: search functionality in REST and GraphQL history tab are broken",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I input characters such as `* ( ) ?` (there might be more such characters), the history tab contents disappears (in REST and GraphQL). This happens when history is NOT empty.\r\n![image](https://user-images.githubusercontent.com/55559527/194210346-ca892143-34dc-4601-bf3a-1d380c991008.png)\r\n\n\n### Steps to reproduce\n\n1. Go to https://hoppscotch.io/\r\n2. Make sure history is not empty.\r\n3. Input characters from `* ( ) ?`.\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "528d0b0429381c91d646d8b5ae3f589d0e78789f",
+      "parent": "f7590143153adb2a29a8183dad9376a7553f7b0e",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/src/components/history/index.vue",
+          "ranges": [
+            [
+              59,
+              59
+            ],
+            [
+              125,
+              125
+            ],
+            [
+              216,
+              216
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2740,
+      "title": "[bug]: UI: Cookie Notice Toast is rendered multiple times when toggling Zen Mode",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen you visit the webapp for the first time the **Cookie Notice Toast** is shown. Which is good :) but, at the same time if the user toggles the **Zen Mode** *at least twice*, the same toast is rendered multiple times. See the attached ss:\r\n\r\nObviously if the user dismisses the notice (toast), it's not rendered multiple times.\r\n\r\nPS: Find steps to repro. this bug, under repro. subheading.\r\nAlso if possible, please confirm and assign this bug to me with some hints to fix this UI bug. Would love to fix this bug as part of Hacktoberfest :)\r\n\r\n<details>\r\n<summary><h3>Screenshot</h3></summary>\r\n<img src=\"https://user-images.githubusercontent.com/55224033/194093792-898b928c-0bdd-45fe-9a4a-01bd7bbb8aa5.png\" alt=\"Screenshot of: [bug]: UI: Cookie Notice Toast is rendered multiple times when toggling Zen Mode\">\r\n</details>\r\n\n\n### Steps to reproduce\n\n1. Go to [https://hoppscotch.io](https://hoppscotch.io/) _preferably in incognito/private window/tab_\r\n2. Make sure the Cookie Notice toast is visible.  🤷\r\n3. Toggle the Zen Mode\r\n4. Again toggle the Zen Mode\r\n5. At this step you must see another Cookie Notice toast\r\n6. Repeat the steps 3-4 and it'll again render..\r\n7. [Optional] You can keep repeating steps 3-4 if you like cookies :)\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "604ef4d004365de7f8c565c35f189497a158d35b",
+      "parent": "dc80cc80e6e9c02c41a0754dfa7868f7f102964a",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/src/components/app/Header.vue",
+          "ranges": [
+            [
+              145,
+              145
+            ],
+            [
+              156,
+              156
+            ],
+            [
+              158,
+              158
+            ],
+            [
+              164,
+              165
+            ],
+            [
+              184,
+              209
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/src/layouts/default.vue",
+          "ranges": [
+            [
+              60,
+              60
+            ],
+            [
+              68,
+              68
+            ],
+            [
+              83,
+              83
+            ],
+            [
+              90,
+              90
+            ],
+            [
+              99,
+              106
+            ],
+            [
+              124,
+              124
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2665,
+      "title": "[bug]: Env variable with dash in its name doesn't work in JSON body",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I use an env variable with a **dash in its name** in a JSON body, the variable does not become substituted with the actual value. Even though the variable is correctly highlighted green. \r\n![2022-09-15_09-08](https://user-images.githubusercontent.com/104493365/190339042-d7c79a60-cca1-48e2-9a6b-d410f280d522.png)\r\n\r\nHowever when I use a env variable without dashes in its name in a JSON body, the variable becomes substituted with the actual value as expected.\r\n![2022-09-15_09-10](https://user-images.githubusercontent.com/104493365/190339294-9ddeb392-ad7f-41ed-9641-da256ea3660e.png)\r\n\r\n------\r\n\r\nhttps://github.com/hoppscotch/hoppscotch/issues/1834\r\nhttps://github.com/hoppscotch/hoppscotch/pull/1942\n\n### Steps to reproduce\n\n1. Create an env variable with dashes in its name\r\n2. Create a request with a json body which uses this env variable\r\n3. Send request – variable doesn't become substituted with the actual value\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "3c35bb6091676fe4f079cde642e0fbc2e899fb35",
+      "parent": "355e37a27d54d79939b96ada48e6b438f338a49a",
+      "files": [
+        {
+          "path": "packages/hoppscotch-data/src/environment.ts",
+          "ranges": [
+            [
+              33,
+              33
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2704,
+      "title": "[bug]: Docker Hoppscotch v3.0.0 do not start",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\n## Operation\r\n```\r\ndocker run --rm --name hoppscotch -p 3000:3000 hoppscotch/hoppscotch:latest\r\n```\r\n\r\n## Result ( https://labs.play-with-docker.com )\r\n```\r\n###############################################################\r\n#                          WARNING!!!!                        #\r\n# This is a sandbox environment. Using personal credentials   #\r\n# is HIGHLY! discouraged. Any consequences of doing so are    #\r\n# completely the user's responsibilites.                      #\r\n#                                                             #\r\n# The PWD team.                                               #\r\n###############################################################\r\n[node1] (local) root@192.168.0.28 ~\r\n$ docker run --rm --name hoppscotch -p 3000:3000 hoppscotch/hoppscotch:latest\r\nUnable to find image 'hoppscotch/hoppscotch:latest' locally\r\nlatest: Pulling from hoppscotch/hoppscotch\r\n213ec9aee27d: Pull complete \r\n5f1f78129e95: Pull complete \r\ndbe0afc499c9: Pull complete \r\ndb3b3dd80de9: Pull complete \r\n8fe2b759a691: Pull complete \r\n1bc87e0f6f72: Pull complete \r\nacddc8052956: Pull complete \r\n4f4fb700ef54: Pull complete \r\n67db4ee0270d: Pull complete \r\naffaf95f05f8: Pull complete \r\n3fc499c3533e: Pull complete \r\na984c104554c: Pull complete \r\nDigest: sha256:4576cc570e094dd63b0d456b6255d27348d3a8c342940c2c08a0b1ccb9da38b0\r\nStatus: Downloaded newer image for hoppscotch/hoppscotch:latest\r\n\r\n> hoppscotch-app@3.0.0 start /app\r\n> pnpm -r do-prod-start\r\n\r\nScope: 5 of 6 workspace projects\r\nNone of the selected packages has a \"do-prod-start\" script\r\n[node1] (local) root@192.168.0.28 ~\r\n```\n\n### Steps to reproduce\n\n1. https://labs.play-with-docker.com\r\n2. docker run --rm --name hoppscotch -p 3000:3000 hoppscotch/hoppscotch:latest\r\n3.  Result\r\n```\r\n docker run --rm --name hoppscotch -p 3000:3000 hoppscotch/hoppscotch:latest\r\nUnable to find image 'hoppscotch/hoppscotch:latest' locally\r\nlatest: Pulling from hoppscotch/hoppscotch\r\n213ec9aee27d: Pull complete \r\n5f1f78129e95: Pull complete \r\ndbe0afc499c9: Pull complete \r\ndb3b3dd80de9: Pull complete \r\n8fe2b759a691: Pull complete \r\n1bc87e0f6f72: Pull complete \r\nacddc8052956: Pull complete \r\n4f4fb700ef54: Pull complete \r\n67db4ee0270d: Pull complete \r\naffaf95f05f8: Pull complete \r\n3fc499c3533e: Pull complete \r\na984c104554c: Pull complete \r\nDigest: sha256:4576cc570e094dd63b0d456b6255d27348d3a8c342940c2c08a0b1ccb9da38b0\r\nStatus: Downloaded newer image for hoppscotch/hoppscotch:latest\r\n\r\n> hoppscotch-app@3.0.0 start /app\r\n> pnpm -r do-prod-start\r\n\r\nScope: 5 of 6 workspace projects\r\nNone of the selected packages has a \"do-prod-start\" script\r\n```\n\n### Environment\n\nRelease\n\n### Version\n\nLocal",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "045dc10a0d95ee7d0a7fbadbcc65dff12223d12e",
+      "parent": "389fedefb509a63c35b4fc9a83bd23d63427857d",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/vite.config.ts",
+          "ranges": [
+            [
+              29,
+              29
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2455,
+      "title": "[bug]: Multiple request created",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nwhen I'm trying to create a new request it will make multiple requests with the same name.  \n\n### Steps to reproduce\n\n1. Go to team collection.\r\n2. create a new collection.\r\n3. create a new request.\r\n\n\n### Environment\n\nRelease\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "77a561b58153b4a177df442a1bc7cebe7f5d2301",
+      "parent": "a75e755ebdeb52f43e1b4f866f8eead0615187b6",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/index.vue",
+          "ranges": [
+            [
+              378,
+              378
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/helpers/backend/GQLClient.ts",
+          "ranges": [
+            [
+              210,
+              210
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/helpers/teams/TeamCollectionAdapter.ts",
+          "ranges": [
+            [
+              183,
+              183
+            ],
+            [
+              189,
+              189
+            ],
+            [
+              207,
+              207
+            ],
+            [
+              227,
+              227
+            ],
+            [
+              285,
+              285
+            ],
+            [
+              337,
+              337
+            ],
+            [
+              365,
+              365
+            ],
+            [
+              374,
+              374
+            ],
+            [
+              386,
+              386
+            ],
+            [
+              423,
+              423
+            ],
+            [
+              646,
+              646
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2579,
+      "title": "[bug]:  'Save as' feature not working - No permissions to save a request to an existing one even as an owner",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nI cannot save or overwrite a request by using the \"save as\" feature even as an owner of the project.\r\nor\r\n\r\nhttps://user-images.githubusercontent.com/63902576/184311069-8fc7f4f8-2403-4775-bf17-a6ba3b4dad4d.mov\r\n\r\n \n\n### Steps to reproduce\n\n1. Create a request\r\n2. Click on the save button\r\n3. Choose your collection and request to save it to.\r\n\r\n\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "6b8ae637477a6dac080ffbffa7ae973b6683e5b0",
+      "parent": "c013aa52ac419ca3854f9eaa3aecc2589745106e",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/teams/Request.vue",
+          "ranges": [
+            [
+              264,
+              264
+            ],
+            [
+              315,
+              315
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2297,
+      "title": "[bug]: Wrong saving when Ctrl + S and Edit request's directly",
+      "body": "### Is there an existing issue for this?\r\n\r\n- [X] I have searched the existing issues\r\n\r\n### Current behavior\r\n\r\nWrong saving when Ctrl + S and Edit request's name directly.\r\n\r\n\r\n### Steps to reproduce\r\n\r\nStep 1: Duplicate a request in folder\r\nStep 2: Rename it in Collections view\r\nStep 3: Change URL in Main view\r\nStep 4: Ctrl + S\r\n\r\nNow: request's name is old name, not edited name.\r\nExpected: request's name is edited name.\r\n\r\n### Environment\r\n\r\nProduction\r\n\r\n### Version\r\n\r\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "df55807fa42c731be61560c9455328a94fa28aef",
+      "parent": "4ef2844a22d3e6e5872eb1a49d22cfc737f2fb46",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/index.vue",
+          "ranges": [
+            [
+              235,
+              235
+            ],
+            [
+              497,
+              497
+            ],
+            [
+              503,
+              503
+            ],
+            [
+              517,
+              517
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2279,
+      "title": "[bug]: New Environment is not closing and there is no ui feedback on creating an environment",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I clicked on save in New Environment modal after entering necessary details, the environment got created but there is no feedback in the ui saying it got created nor the modal is closed after successful creation. So I clicked again and it created duplicate environments.\r\nI expect some feedback when the action is successfully completed, preferably show a success message and close the modal. Also is it expected to have multiple environments with same name? It creates a lot of confusion.\r\n\r\n![Screenshot 2022-04-22 at 11 21 56 AM](https://user-images.githubusercontent.com/38835946/164612117-9235e50f-0e66-4a19-b4d9-6b1313bfff2e.png)\r\n\r\n\n\n### Steps to reproduce\n\n1. Goto New Environment creation\r\n2. Enter necessary details\r\n3. Click on save and see no ui feedback\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "bf97d8811c0b60d5b8a343e7c4ebee0c2eaed586",
+      "parent": "2452b1be4b14ae6dc272b038bf353254c60cd4e2",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/environments/Details.vue",
+          "ranges": [
+            [
+              258,
+              258
+            ],
+            [
+              262,
+              262
+            ],
+            [
+              264,
+              264
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2277,
+      "title": "pressing enter in the rest request input field adds a new line instead of sending the request [bug]: ",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nwhen I try inputting the request link in the textbox for rest request and press enter it adds a new line\r\n\r\nExpected: it should send a request \n\n### Steps to reproduce\n\n1. Go to hoppscoth.io\r\n2. Type the request link\r\n3. press enter\n\n### Environment\n\nProduction\n\n### Version\n\nLocal",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "7bf76a5812dfe1504c7b037d1b587a581dfde005",
+      "parent": "d1b339df5d652c399fab7960cf25f25e23ed998d",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/smart/EnvInput.vue",
+          "ranges": [
+            [
+              38,
+              38
+            ],
+            [
+              180,
+              180
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2217,
+      "title": "[bug]: Text color from variables in body/json does not change to white and becomes impossible to read",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nIt looks like highlighting of variables in the body takes the font lettering from the json formatting as opposed to changing it to white like everywhere else, making it difficult to read.\r\n\r\nVariables in any other place:\r\n![image](https://user-images.githubusercontent.com/63936366/161014200-98087a34-0954-4b86-884d-3afdb020af40.png)\r\nVariables in the json body:\r\n![image](https://user-images.githubusercontent.com/63936366/161014264-24bd944d-a7f8-4fd3-aafc-08713798b9be.png)\r\nI guess the style needs some tweaking.\n\n### Steps to reproduce\n\n1. Create a new REST request\r\n2. Navigate to the body of the request\r\n3. Select json\r\n4. Place a variable in the value of any json property\n\n### Environment\n\nProduction\n\n### Version\n\nLocal",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "c73c6f216a479b3995ebc5c2c03247c798233a4b",
+      "parent": "5a1e4bbcbc60eebad8c879e4e41a26131c89e2ac",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/helpers/editor/extensions/HoppEnvironment.ts",
+          "ranges": [
+            [
+              22,
+              22
+            ],
+            [
+              25,
+              25
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2196,
+      "title": "[bug]: settings do not show the name of chosen accent color",
+      "body": "### Is there an existing issue for this?\r\n\r\n- [X] I have searched the existing issues\r\n\r\n### Current behavior\r\n\r\nWhen you change accent color in settings it still appears as \"Blue\" under the title.\r\n\r\n![image](https://user-images.githubusercontent.com/50774419/159771002-0a12aef4-87a1-42bd-bc05-e70445e255ed.png)\r\n\r\n### Steps to reproduce\r\n\r\n1. Go to settings\r\n2. Set your accent color to anything but blue\r\n\r\n### Environment\r\n\r\nProduction\r\n\r\n### Version\r\n\r\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "5d54cf51b814c4a252a17d783c9eca61041a932d",
+      "parent": "755ee333d06391ffa011c6323f2695594836413e",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/pages/settings.vue",
+          "ranges": [
+            [
+              35,
+              35
+            ],
+            [
+              251,
+              251
+            ],
+            [
+              257,
+              257
+            ],
+            [
+              293,
+              294
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2143,
+      "title": "Error while creating folder with small length (A, v1, etc) inside a team collection",
+      "body": "### Is there an existing issue for this?\r\n\r\n- [X] I have searched the existing issues\r\n\r\n### Current behavior\r\n\r\nA proper message should be shown while creating a folder with small names. But its showing `something went wrong`\r\n\r\nhttps://github.com/hoppscotch/hoppscotch/blob/6e7fab8d4fac298478b2a9e72bd419ff68228886/packages/hoppscotch-app/components/collections/index.vue#L522-L524\r\n\r\n## Console logs (After formating code)\r\n```js\r\n932c6d0.modern.js:formatted:106606 \r\n\r\nUncaught (in promise) ReferenceError: e is not defined\r\n    at 932c6d0.modern.js:formatted:106606:35\r\n```\r\n**SS**\r\n![image](https://user-images.githubusercontent.com/59503233/156215607-10edcda7-18ea-4fb3-b2a3-48a6328a0864.png)\r\n\r\n\r\n\r\n### Steps to reproduce\r\n\r\n1. Create a team.\r\n2. Create a collection inside it.\r\n3. Now create a folder with a small name like `A` in it if no error occurs try creating one more nested folder inside it.\r\n\r\n### Environment\r\n\r\nRelease\r\n\r\n### Version\r\n\r\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "6e59ae6424d7a88bf41b4a4d96cda686a88c8211",
+      "parent": "a0a26afd90313a3aba167c82b8bcd96f64a082e5",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/index.vue",
+          "ranges": [
+            [
+              381,
+              382
+            ],
+            [
+              523,
+              524
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2120,
+      "title": "[bug]: Unable to import OpenAPI specification (Firefox)",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I attempt to \"Import from OpenAPI\" to create a collection, the collection is not persisted.\r\n\r\nOnly tested on Firefox 98.0b4, seems to work fine in Chrome.\n\n### Steps to reproduce\n\n1. Go to \"Collections\"\r\n2. Click the \"Import / Export\" button \r\n![image](https://user-images.githubusercontent.com/33623601/154071280-af175783-4755-4f93-9258-6e01b3d728d5.png)\r\n3. Select \"Import from OpenAPI\"\r\n4. Select the OpenAPI file (e.g. download/save https://petstore.swagger.io/v2/swagger.json)\r\n5. Dialog closes instantly, unable to finalize the \"Import\" action\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "cba3dcef9f872276ba185255188f929db6a354da",
+      "parent": "fc15891cb82cb280a8cac1b966efd8697fb08b7f",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/ImportExport.vue",
+          "ranges": [
+            [
+              5,
+              5
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/collections/graphql/ImportExport.vue",
+          "ranges": [
+            [
+              5,
+              5
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/environments/ImportExport.vue",
+          "ranges": [
+            [
+              5,
+              5
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2106,
+      "title": "[bug]: teams sections showing just 10 teams",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nTeam section is creating just 10 teams, more team can be added but only 10 teams are being viewed ? is there any limit on teams for now or is this some unexpected behaviour/bug\n\n### Steps to reproduce\n\nCreate Teams, from the 11the team onwards the new teams are hidden, once you delete a team from the displayed 10 teams, then the other created teams become visible\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "9918f42bf904eb0ad2184745079df6703f58133d",
+      "parent": "ebfbf44140f246a5b7263e91dd78f285a14c7d6e",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/ChooseType.vue",
+          "ranges": [
+            [
+              49,
+              53
+            ],
+            [
+              54,
+              54
+            ],
+            [
+              71,
+              82
+            ],
+            [
+              84,
+              91
+            ],
+            [
+              96,
+              96
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/teams/index.vue",
+          "ranges": [
+            [
+              9,
+              12
+            ],
+            [
+              17,
+              21
+            ],
+            [
+              40,
+              40
+            ],
+            [
+              47,
+              47
+            ],
+            [
+              56,
+              59
+            ],
+            [
+              67,
+              72
+            ],
+            [
+              80,
+              85
+            ],
+            [
+              95,
+              104
+            ],
+            [
+              118,
+              124
+            ],
+            [
+              128,
+              128
+            ],
+            [
+              132,
+              132
+            ],
+            [
+              136,
+              136
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/helpers/backend/GQLClient.ts",
+          "ranges": [
+            [
+              170,
+              170
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/helpers/backend/caching/updates.ts",
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              61,
+              125
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2096,
+      "title": "[bug]: Importing file into team collections is limited to 10 folders at any given level",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I import a collection from any source into my team collections, I noticed that if I have more than 10 folders at any given level, they are cutoff at 10, I included a simple collection to reproduce it, it has 11 folders, importing to my collections is correct, but to teams is missing folder 11.\r\n\r\n\n\n### Steps to reproduce\n\n1. go to team collections\r\n2. choose import from hoppscotch\r\n3. add attached file [3a604d1b-cc3a-4978-aea0-79206b6e57f5.zip](https://github.com/hoppscotch/hoppscotch/files/7962865/3a604d1b-cc3a-4978-aea0-79206b6e57f5.zip)\r\n4. Test collection is added with folders from 1 to 10\r\n5. Inspect attachment, has folders from 1 to 11\r\n\r\n\r\n\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug"
+      ],
+      "sha": "ebfbf44140f246a5b7263e91dd78f285a14c7d6e",
+      "parent": "2df1c1c6ed1ca7c747a4ecabff121e179ecb4a7a",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/helpers/teams/TeamCollectionAdapter.ts",
+          "ranges": [
+            [
+              504,
+              510
+            ],
+            [
+              512,
+              514
+            ],
+            [
+              517,
+              520
+            ],
+            [
+              521,
+              521
+            ],
+            [
+              523,
+              524
+            ],
+            [
+              526,
+              539
+            ],
+            [
+              542,
+              550
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2103,
+      "title": "[bug]: XSS TRIGGERED",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I add ```<img src=x onerror=prompt(9)>``` on the [profile page](https://hoppscotch.io/profile) as profile name, It will trigger XSS. \r\n\r\n![image](https://user-images.githubusercontent.com/66047990/151747496-ea698a74-0dd8-44ce-ad47-02007a3656c0.png)\r\n\r\n![image](https://user-images.githubusercontent.com/66047990/151747599-bdf0fb3c-0f6a-4b0a-8331-d5632562f45b.png)\r\n\r\nAnyway, it is not a security issue as it is happening inside the user profile and no other user will affect it.But still, it is a bug.\n\n### Steps to reproduce\n\n1. Login\r\n2. Go to [profile page](https://hoppscotch.io/profile)\r\n3. Enter name as  ```<img src=x onerror=prompt(9)>```\r\n4. Refresh the page\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "92d8cc7fee27a3006c947b72a67d4ea43254c5da",
+      "parent": "92f2b8eea07b28cfa22fbd262a3d33194a2a7062",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/app/Header.vue",
+          "ranges": [
+            [
+              4,
+              4
+            ],
+            [
+              6,
+              6
+            ],
+            [
+              14,
+              14
+            ],
+            [
+              24,
+              24
+            ],
+            [
+              31,
+              31
+            ],
+            [
+              50,
+              50
+            ],
+            [
+              90,
+              91
+            ],
+            [
+              94,
+              94
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/graphql/RequestOptions.vue",
+          "ranges": [
+            [
+              11,
+              11
+            ],
+            [
+              18,
+              18
+            ],
+            [
+              29,
+              29
+            ],
+            [
+              74,
+              74
+            ],
+            [
+              117,
+              117
+            ],
+            [
+              157,
+              157
+            ],
+            [
+              183,
+              183
+            ],
+            [
+              235,
+              235
+            ],
+            [
+              240,
+              240
+            ],
+            [
+              243,
+              243
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/smart/EnvInput.vue",
+          "ranges": [
+            [
+              253,
+              253
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/plugins/v-tippy.js",
+          "ranges": [
+            [
+              7,
+              7
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2094,
+      "title": "Request body with content type [x-www-form-urlencoded] doesn't read variables as values",
+      "body": "Scenario:\r\nDoing a POST request passing values on the request body and hoppscotch does not accept the variables.\r\n\r\n<img width=\"977\" alt=\"Screenshot 2022-01-28 at 11 01 59\" src=\"https://user-images.githubusercontent.com/25496954/151536077-6192c276-0189-4a20-b4bd-72e5b2531cfd.png\">\r\n\r\nIf I remove the variables and use the values directly the request is made.\r\nThank you.",
+      "labels": [
+        "bug"
+      ],
+      "sha": "9e0eeb5b56296c8935d5f4f7f262c29bb4faa866",
+      "parent": "248b6d6b64a0277f51f68a501d5a65aa5e4e42f3",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/helpers/utils/EffectiveURL.ts",
+          "ranges": [
+            [
+              62,
+              62
+            ],
+            [
+              76,
+              76
+            ],
+            [
+              101,
+              101
+            ],
+            [
+              106,
+              107
+            ],
+            [
+              113,
+              113
+            ],
+            [
+              197,
+              197
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2084,
+      "title": "[bug]: ensureMethodInEndpoint does not observe values in environment variables",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nThe newly added feature in 20bfd1658a67f42134f68934c04b81ad29e74963 breaks if you have environment variables with values like 'http://localhost' and 'https://staging.com'. It will still add https:// at the beginning of the URL.\r\n\n\n### Steps to reproduce\n\nCreate environment variables as base URLs with schemes (e.g. base_url: http://localhost and base_url: https://staging). \r\n\r\nTry to use that variable in the URL. Hoppscotch automatically prefixes the URL with https://.\r\n\r\n\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "ee6d173033b5d2fd31e865319bec0c4c89398664",
+      "parent": "78693964d8a9cabfd49bf1f3dd910ed006cac1be",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/http/Request.vue",
+          "ranges": [
+            [
+              351,
+              351
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2039,
+      "title": "[bug]: 参数无法填写中文 使用搜狗输入法会把拼音和中文都添加上",
+      "body": "### Is there an existing issue for this?\r\n\r\n- [x] I have searched the existing issues\r\n\r\n### Current behavior\r\n\r\n输入中文时会把拼音也输入上去\r\n![image](https://user-images.githubusercontent.com/48854556/147205733-46666505-919d-4c4d-ac09-00af18359cd2.png)\r\n![image](https://user-images.githubusercontent.com/48854556/147205775-9baaeba8-980f-46df-9511-77398bdb91c6.png)\r\n\r\n\r\n### Steps to reproduce\r\n\r\n1.打开hoppscotch\r\n2.填写参数\r\n3.使用输入法填写中文\r\n4.会出现拼音也输入上去\r\n\r\n### Environment\r\n\r\nRelease\r\n\r\n### Version\r\n\r\nv2.1.0 Latest",
+      "labels": [
+        "bug",
+        "help wanted"
+      ],
+      "sha": "720d54f91deac699bbc2b605b36a467b63403fba",
+      "parent": "ac979239e851ce30653e26004833231dde48756c",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/smart/EnvInput.vue",
+          "ranges": [
+            [
+              19,
+              19
+            ],
+            [
+              75,
+              75
+            ],
+            [
+              116,
+              116
+            ],
+            [
+              121,
+              121
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2044,
+      "title": "[bug]: Pasting URL doesn't work properly",
+      "body": "### Is there an existing issue for this?\r\n\r\n- [X] I have searched the existing issues\r\n\r\n### Current behavior\r\n\r\nWhen viewing the page on mobile, pasting the URL and then press the send button immediately doesn't actually change the URL being requested. I have to actually _edit_ the URL once, even if just moving the cursor a bit is enough (obviously, focusing the input does not qualify as pasting will result in focusing as well).\r\n\r\nI don't have access to a desktop but only mobile so I'm not sure this is a mobile-only thing. \r\n\r\n### Steps to reproduce\r\n\r\n1. Open Hopscotch\r\n2. Paste a URL into the input\r\n3. Do nothing else and hit the Send button\r\n4. Notice the request was sent to the previous URL\r\n\r\n### Environment\r\n\r\nProduction\r\n\r\n### Version\r\n\r\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "ce94fa54ee5b9ab4dd321487bf8f980a8636c95e",
+      "parent": "6fdeffe9d6d992d811d021f4a458220a54d3997c",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/smart/EnvInput.vue",
+          "ranges": [
+            [
+              117,
+              117
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 2033,
+      "title": "[bug]: Search and Command menu shortcut not working with zen mode",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nIf I turn on the zen mode the search and command menu shortcut `/` (slash button to open) not working.\n\n### Steps to reproduce\n\nWe should import the `<PowerSearch.vue>` component into the default layout component. And we can open that component only by simulating `/` (slash key). \r\n\r\nHere's how we can do this. \r\n\r\n```\r\ndocument.dispatchEvent(new KeyboardEvent('keydown',{'key':'/'}))\r\n```\r\n\r\n^this script should run when the search button gets clicked and the command menu will open. since it's already imported in the default layout.\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "2c2bc141e8b06037694d23cdfa0eebe87585da34",
+      "parent": "4de953fe57537bc7e54a52c1990cdfedeb8f9872",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/app/Footer.vue",
+          "ranges": [
+            [
+              170,
+              170
+            ],
+            [
+              183,
+              183
+            ],
+            [
+              192,
+              192
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/app/Header.vue",
+          "ranges": [
+            [
+              28,
+              28
+            ],
+            [
+              127,
+              127
+            ],
+            [
+              142,
+              142
+            ],
+            [
+              156,
+              156
+            ],
+            [
+              167,
+              169
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/graphql/RequestOptions.vue",
+          "ranges": [
+            [
+              17,
+              17
+            ],
+            [
+              24,
+              24
+            ],
+            [
+              298,
+              298
+            ],
+            [
+              578,
+              578
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/helpers/backend/types/TeamName.ts",
+          "ranges": [
+            [
+              9,
+              9
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1996,
+      "title": "[bug]: Tests don't run when request fails",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen I make a request and the returned status code is 4.x.x or 5.x.x, the tests are not executed\n\n### Steps to reproduce\n\n1.  Make a request to `https://swapi.dev/api/peoples`\r\n2. Go to the `Tests` tab and paste de following code:\r\n```\r\npw.test(\"Not Found\", () => {\r\n    pw.expect(pw.response.status).toBe(404)\r\n});\r\n```\r\n3. Send the request\r\n4. The returned status code is `404` but the tests are not executed\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug",
+        "need testing"
+      ],
+      "sha": "02be413effc6f13755b8948df2f677894b1595ea",
+      "parent": "42849e685330eb5ca1f262ff878204550aa8b21d",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/helpers/RequestRunner.ts",
+          "ranges": [
+            [
+              19,
+              19
+            ],
+            [
+              63,
+              63
+            ],
+            [
+              65,
+              65
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1992,
+      "title": "[bug]: body is being changed for multiple collections",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nI expect it to change only for the current collection(request) and not the rest (unselected ones)\n\n### Steps to reproduce\n\ncreate request and save it\r\nsave as new collection and switch to the new\r\nchanging the new will change the old.\n\n### Environment\n\nRelease\n\n### Version\n\nCloud",
+      "labels": [
+        "bug"
+      ],
+      "sha": "4d6d30c92b5d067042605289c4be5163706e89f6",
+      "parent": "38755bf3e3c9b075fd4ca023008d8ea5fd12ca7f",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/SaveRequest.vue",
+          "ranges": [
+            [
+              62,
+              62
+            ],
+            [
+              201,
+              201
+            ],
+            [
+              203,
+              203
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1968,
+      "title": "[bug]: Handling request to empty url",
+      "body": "### Is there an existing issue for this?\n\n- [X] I have searched the existing issues\n\n### Current behavior\n\nWhen, I send request to empty url I see below message in response area.\r\n![image](https://user-images.githubusercontent.com/55559527/142842414-d92f2cbf-d0a1-4464-9681-be86107e7ac5.png)\r\n\r\nWhat we should get is a warning message that request url can't be empty.\n\n### Steps to reproduce\n\n1. Go to https://hoppscotch.io\r\n2. Send request with empty url\n\n### Environment\n\nProduction\n\n### Version\n\nCloud",
+      "labels": [
+        "bug"
+      ],
+      "sha": "afa750e409e45c1e27fb223c1bbdb851715bb710",
+      "parent": "fdf12a24ed21a0f1e61b3a2fee50a0cde8cd76e3",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/http/Request.vue",
+          "ranges": [
+            [
+              290,
+              290
+            ],
+            [
+              390,
+              392
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1954,
+      "title": "Body content issue , it should support same api request used in different projects with different body content",
+      "body": "**Describe the bug**\r\nBody content in same api address issue , it should support same api request with different body content used in different projects / folders\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to 'folder A'\r\n2. Create a request and add some body content\r\n3. Save api request \"R1\" to folder A\r\n4. Created folder B\r\n5. duplicate \"R1\" to folder B , names \"B1\"\r\n6. update the body content in B1\r\n7.  Save B1\r\n8. View R1, and see the body was be changed to the same in B1.  Bug happened.  \r\n\r\n**Expected behavior**\r\nAs picture explained.\r\n\r\nThe body should not depended to the api address. \r\nIt should support same api used in different projects with different body content.\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/62131525/141932258-4be30a08-613c-40cc-b6cd-48ece1c7a42b.png)\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Mac\r\n - Browser Chrome\r\n - Version 95.0.4638.69\r\n\r\n**Smartphone (please complete the following information):**\r\n\r\n**Additional context**\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "8c050849945149a5b2dd9cf2af150a92d6483eee",
+      "parent": "6813be47f0a9c63e43be48722f32516373996350",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/collections/graphql/index.vue",
+          "ranges": [
+            [
+              293,
+              293
+            ]
+          ]
+        },
+        {
+          "path": "packages/hoppscotch-app/components/collections/index.vue",
+          "ranges": [
+            [
+              691,
+              691
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1927,
+      "title": "500 Error invalid URL issue shows while environment variable contained 'http://' used in REST API",
+      "body": "**Describe the bug**\r\nCan't just using like `<<baseUrl>>/api/login` while using environment in Rest API.\r\nIt will show `invalid URL` when refresh home page \r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to 'Rest' tab\r\n2. Click on url address bar and just type '<<baseUrl>>/api/login' \r\n3. Scroll down to 'create environment and create a demo group , create a  baseUrl variable with 'https://localhost'\r\n4. save it \r\n5. refresh page\r\n\r\n500 , invalid URL\r\n\r\n**Expected behavior**\r\nThe environment variable should able to set as \"http://xxx\" and run well as expected\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/62131525/139802020-ccc6ef0a-946e-4a3d-a58e-8abe2fbcfefc.png)\r\n\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Mac\r\n - Browser Chrome\r\n - Version 95.0.4638.54 (Official Build) (x86_64)\r\n\r\n\r\n**Additional context**\r\nAs the screenshot , add the `http://` in front of the 'endpoint' value will fix this issue.\r\n\r\n\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "6813be47f0a9c63e43be48722f32516373996350",
+      "parent": "30327e8d27d2a7d400d59621c19b76a038b313f8",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/helpers/codegen/codegen.ts",
+          "ranges": [
+            [
+              126,
+              126
+            ],
+            [
+              140,
+              140
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1908,
+      "title": "If I use pinyin, an input error will occur",
+      "body": "If I use pinyin, an input error will occur\r\n\r\n1.Enter some Chinese words\r\n![image](https://user-images.githubusercontent.com/36834305/139021356-9c9e902e-785d-459e-9949-7cda6bb08304.png)\r\n\r\n2.the result confuse me\r\n![image](https://user-images.githubusercontent.com/36834305/139021527-d9510429-f7c3-4864-943d-9a202bf750e6.png)\r\n\r\ni think it should support Chinese input method\r\n",
+      "labels": [
+        "invalid"
+      ],
+      "sha": "20bfc02a4ea102a925828a979053de253fc3fae6",
+      "parent": "2511724b73ce747aba318c8fdf007ce30e8d0a59",
+      "files": [
+        {
+          "path": "packages/hoppscotch-app/components/smart/EnvInput.vue",
+          "ranges": [
+            [
+              13,
+              13
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1735,
+      "title": "New environment not being saved",
+      "body": "**Describe the bug**\r\nEnvironments not saving when I try to create a new one, either logged in or not.\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to home page https://hoppscotch.io/\r\n2. Click on Environments tab\r\n3. Create a new environment and save it\r\n4. Refresh the page\r\n\r\n**Expected behavior**\r\nWhen I refresh the page I should still see the created environment.\r\n\r\n**Screenshots**\r\nCreated a new environment named `My new env`\r\n![hoppscotch1](https://user-images.githubusercontent.com/27820474/123567165-e8298200-d797-11eb-9f09-169ae3274219.png)\r\n\r\nRefreshed the page, and it is gone\r\n![hoppscotch2](https://user-images.githubusercontent.com/27820474/123567153-e3fd6480-d797-11eb-934a-fc5a60d0d277.png)\r\n\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Ubuntu 20.04\r\n - Browser Chrome\r\n - Version 91.0.4472.114\r\n\r\n**Additional context**\r\nTried logged in and without logging in.\r\nAlso tried on a MacOS 10.15\r\n\r\nI looked at the console and this error seems to be appearing, I dont know if maybe related:\r\n```\r\nUncaught TypeError: Cannot read property 'environment' of undefined\r\n```\r\n\r\n**Great project by the way! Thanks for the attention**",
+      "labels": [
+        "bug"
+      ],
+      "sha": "3992650fd64f92bcb5cd910dd165729e8bf6ca6e",
+      "parent": "a2354b5e9e501298727a2149955331d58cd4f29d",
+      "files": [
+        {
+          "path": "store/postwoman.js",
+          "ranges": [
+            [
+              45,
+              50
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1699,
+      "title": "Error when creating a note with long text",
+      "body": "**Describe the bug**\r\nWhen a note containing a long text string is created, the page layout is broken.\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to 'Notes.'\r\n2. Click on 'Create note and click on save.'\r\n3. See error\r\n\r\n**Expected behavior**\r\nThat the note is displayed correctly with its respective scrollbar.\r\n\r\n**Screenshots**\r\n![SKDi2TP1pQ](https://user-images.githubusercontent.com/56084970/120412923-a4686780-c314-11eb-8046-f60addde6409.gif)\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows 10\r\n - Browser: Microsoft Edge\r\n - Version 91.0.864.37\r\n",
+      "labels": [],
+      "sha": "c3f713c0bd7d447366c2c580248ea446ed5118b9",
+      "parent": "97979a6ab567ea3e623dd26dc35403fb41ed732b",
+      "files": [
+        {
+          "path": "components/firebase/Feeds.vue",
+          "ranges": [
+            [
+              9,
+              9
+            ],
+            [
+              19,
+              19
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1639,
+      "title": "The Build Not accepting the custom Environment Variables but building on defaults",
+      "body": "**Describe the bug**\r\nThe `fb.js` file in [Helpers Directory](https://github.com/hoppscotch/hoppscotch/blob/main/helpers/fb.js) can be seen importing variables from `.env` file. But the command `process.env.GENERAL_VARIABLE_NAME` seems to not be working and The app when cloned and custom environment variables(APP_ID, API_KEY etc) are inserted into the .env file. The file doesn't recognises the input variables and are set to `undefined` as a result due to the `||` operator the default variables are used for building the repo(which passes and app runs on a local environment)\r\n\r\n(for example `apiKey` is set to `\"AIzaSyCMsFreESs58-hRxTtiqQrIcimh4i1wbsM\"` in .env file)\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Fill the .env file with custom variables(After making a project on firebase and copying the configurations)\r\n2. Replace the config in fb.js in Helpers directory\r\n```javascript\r\n\r\n// Initialize Firebase, copied from cloud console\r\nconst firebaseConfig = {\r\n  apiKey: process.env.API_KEY || \"AIzaSyCMsFreESs58-hRxTtiqQrIcimh4i1wbsM\",\r\n  authDomain: process.env.AUTH_DOMAIN || \"postwoman-api.firebaseapp.com\",\r\n  databaseURL: process.env.DATABASE_URL || \"https://postwoman-api.firebaseio.com\",\r\n  projectId: process.env.PROJECT_ID || \"postwoman-api\",\r\n  storageBucket: process.env.STORAGE_BUCKET || \"postwoman-api.appspot.com\",\r\n  messagingSenderId: process.env.MESSAGING_SENDER_ID || \"421993993223\",\r\n  appId: process.env.APP_ID || \"1:421993993223:web:ec0baa8ee8c02ffa1fc6a2\",\r\n  measurementId: process.env.MEASUREMENT_ID || \"G-ERJ6025CEB\",\r\n}\r\n````\r\n\r\nwith this(i.e removing all the default variables)\r\n\r\n```javascript\r\n\r\n// Initialize Firebase, copied from cloud console\r\nconst firebaseConfig = {\r\n  apiKey: process.env.API_KEY,\r\n  authDomain: process.env.AUTH_DOMAIN ,\r\n  databaseURL: process.env.DATABASE_URL,\r\n  projectId: process.env.PROJECT_ID,\r\n  storageBucket: process.env.STORAGE_BUCKET,\r\n  messagingSenderId: process.env.MESSAGING_SENDER_ID,\r\n  appId: process.env.APP_ID,\r\n  measurementId: process.env.MEASUREMENT_ID,\r\n}\r\n````\r\n\r\n### \r\n**Expected behaviour**\r\nNow Assuming the .env file is filled correctly, The app should intake the variables from the `.env` file(despite of the removal of the defaults) and show the HomeScreen on localhost(like this)\r\n![Screenshot 2021-05-14 at 10 29 15 PM](https://user-images.githubusercontent.com/41142068/118304135-e8c9ca00-b503-11eb-9f37-d5b92516b481.png)\r\n\r\n\r\n**Seen behaviour** - \r\nThe app after successful compilation gets stuck on the loading  _**when the defaults are removed**_\r\n![Screenshot 2021-05-14 at 10 12 45 PM](https://user-images.githubusercontent.com/41142068/118302637-1746a580-b502-11eb-86cc-7ac96a6274b2.png)\r\n\r\n\r\n**Tested on**\r\n - OS: [MacOS High Sierra]\r\n - Browser [chrome]\r\n - Version [Chrome Version - 90]\r\n\r\n**Additional context**\r\nI actually found about this bug when I was also trying to import the environment variables for a Nuxt App and it kept showing  `undefined` for API_KEY(When Client Side rendered) and the actual value(When Server Side Rendered) through `console.log()`\r\n\r\n**Solution**\r\nI also found a solution to this bug and it lies in `@nuxt/dotenv` module, which requires a little bit of tweaking to the `nuxt.config.js`. Just wanted to discuss it first with the collaborators to make sure that this is a valid issue before a pull request is made for fixing this\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "02debdc28be5c12ee2783b83648c106e9c27bd26",
+      "parent": "e104fe3021175353c93682480400c3aa0cf9301b",
+      "files": [
+        {
+          "path": "helpers/fb.js",
+          "ranges": [
+            [
+              9,
+              16
+            ]
+          ]
+        },
+        {
+          "path": "nuxt.config.js",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              118,
+              118
+            ],
+            [
+              175,
+              175
+            ],
+            [
+              393,
+              411
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1582,
+      "title": "Importing curl doesn't add query parameters ",
+      "body": "**Describe the bug**\r\nImporting curl doesn't add query params to the URL\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. From any chromium browser network inspect select any api request and choose copy as curl\r\n2. Click on import curl\r\n3. After importing query params are not available either on url or on params list\r\n\r\n**Expected behavior**\r\nQuery params should get added to parameters list\r\n\r\n**Screenshots**\r\nN/A\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Mac\r\n - Browser Brave\r\n - Version N/A\r\n\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "db45f0890551f500b39e9c578013fea99e91f66a",
+      "parent": "516d53f9bf1d18f69ecb88c6c7b67731f34d46f1",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1683,
+              1683
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1110,
+      "title": "Collapsed Editor can be resized and dragging down doesn't increase code view",
+      "body": "**Describe the bug**\r\nWhen I pull the resize button of the code editor, it doesn't the resize the code in the editor.\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Click the resize button on the code editor and drag it down\r\n2. The code doesn't resize\r\n\r\n**Expected behavior**\r\nI expected the code to resize as I drag down the button.\r\n\r\n**Screenshots**\r\nIf applicable, add screenshots to help explain your problem.\r\n<img width=\"1354\" alt=\"Capture\" src=\"https://user-images.githubusercontent.com/70131076/91014653-67de4180-e607-11ea-948f-6c8605b774dc.PNG\">\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows 10\r\n - Browser: Firefox\r\n\r\n**Additional context**\r\nWhen I press the expand button, it works though.\r\n",
+      "labels": [
+        "bug",
+        "good first issue"
+      ],
+      "sha": "64f64b9e31ba6985e5b83bbc6bf231e09a67287b",
+      "parent": "b4ac527638ae14af7a86e58f6c3857b5592bfb00",
+      "files": [
+        {
+          "path": "components/history/rest/Card.vue",
+          "ranges": [
+            [
+              5,
+              5
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1530,
+      "title": "Paginate / lazy load History entries",
+      "body": "**Describe the bug**\r\nI has hundreds request histroy, in open the hoppscotch.io, I will wating 20 ~ 40s (i7-10510U + 16G RAM -- I think not slow in my coding time).\r\n\r\nWhen my clear all request history and reopen the page, only 1.5 sec consume...\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. request more and more\r\n2. press F5\r\n3. chrome tell me: the page is locking!\r\n4. wating....OK!\r\n5. clear history\r\n6. press F5\r\n7. very fast open and use the hoppscotch.io!\r\n\r\n**Desktop:**\r\n - OS: Windows 10 LTS\r\n - Browser Chrome 88.0.4324.190 (64x)\r\n",
+      "labels": [
+        "bug",
+        "major"
+      ],
+      "sha": "4d0008186b33b27b62914c81abd9f74b0ee4fdf4",
+      "parent": "df3df6697e1c1f8b047f8fa98a1158fe30981d68",
+      "files": [
+        {
+          "path": "helpers/fb.js",
+          "ranges": [
+            [
+              16,
+              16
+            ],
+            [
+              91,
+              91
+            ],
+            [
+              105,
+              105
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1455,
+      "title": "Deleting history UI bug",
+      "body": "**Describe the bug**\r\nHistory is deleted on clicking on clear all, but change appears only after refreshing the page ie doesn't happen asynchronously and the page has to be updated to see the cleared history. \r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to https://hoppscotch.io/\r\n2. Make a request\r\n3. Click on \"Clear All\" in the history tab\r\n4. Notification comes that \"History Deleted\", but the history tab is not cleared.\r\n\r\n**Expected behavior**\r\nA clear and concise description of what you expected to happen.\r\nThe history tab should be cleared as soon as \"Clear All\" is clicked (asynchronously).\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/40794215/106376523-2757d080-63bc-11eb-94b6-61d12a6dfce8.png)\r\n\r\n\r\n",
+      "labels": [
+        "minor",
+        "not reproducible"
+      ],
+      "sha": "17da230d729a24c024609832c78a2d42508c10a9",
+      "parent": "c8cdfc88856146adb586784f00bbd48166e44496",
+      "files": [
+        {
+          "path": "components/history/graphql/Card.vue",
+          "ranges": [
+            [
+              102,
+              102
+            ],
+            [
+              107,
+              107
+            ],
+            [
+              116,
+              116
+            ],
+            [
+              125,
+              125
+            ]
+          ]
+        },
+        {
+          "path": "components/history/index.vue",
+          "ranges": [
+            [
+              53,
+              103
+            ],
+            [
+              137,
+              144
+            ],
+            [
+              180,
+              184
+            ],
+            [
+              198,
+              203
+            ],
+            [
+              205,
+              205
+            ],
+            [
+              251,
+              311
+            ]
+          ]
+        },
+        {
+          "path": "components/history/rest/Card.vue",
+          "ranges": [
+            [
+              109,
+              109
+            ],
+            [
+              114,
+              114
+            ],
+            [
+              123,
+              123
+            ],
+            [
+              132,
+              132
+            ],
+            [
+              151,
+              151
+            ]
+          ]
+        },
+        {
+          "path": "pages/graphql.vue",
+          "ranges": [
+            [
+              746,
+              746
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1367,
+              1367
+            ],
+            [
+              1424,
+              1424
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1472,
+      "title": "Improve layouts for mobile",
+      "body": "**Describe the bug**\r\nThe  top and bottom menus are bigger than the view port width.\r\n\r\n![Screenshot_20210208-094048_Chrome](https://user-images.githubusercontent.com/55927613/107202212-d5cdc800-69f1-11eb-84f6-3cbc79e5fead.jpg)\r\n\r\n![Screenshot_20210208-094118_Chrome](https://user-images.githubusercontent.com/55927613/107202215-d9614f00-69f1-11eb-8244-d859d40b41e7.jpg)\r\n\r\n\r\n**To Reproduce**\r\nJust open the app on a phone\r\n\r\n\r\n**Expected behavior**\r\nTop and bottom menus should not be bigger than the phone width when oriented vertically\r\n\r\n**Smartphone (please complete the following information):**\r\n - Device: Galaxy Note 10+\r\n - OS: Android 11\r\n - Browser Chrome\r\n",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "ca0c858e0fae2a7e1fd5daff860e652868fc59af",
+      "parent": "2be9a0bdbaf3c16c9d2e950ec6623b49ddc24be8",
+      "files": [
+        {
+          "path": "components/layout/pw-header.vue",
+          "ranges": [
+            [
+              16,
+              16
+            ],
+            [
+              25,
+              25
+            ]
+          ]
+        },
+        {
+          "path": "components/layout/sidenav.vue",
+          "ranges": [
+            [
+              301,
+              301
+            ],
+            [
+              309,
+              309
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1449,
+      "title": "TypeError: Cannot read property 'timeData' of undefined when I try to send a request",
+      "body": "**Describe the bug**\r\nI can't send requests. I am getting \"TypeError: Cannot read property 'timeData' of undefined (press f12 for details)\" when I hit \"send\".\r\nI got this from the Console:\r\nTypeError: Cannot read property 'timeData' of undefined\r\n    at b0b09fe.modern.js:1\r\n    at Generator.next (<anonymous>)\r\n    at r (1322bd1.modern.js:2)\r\n    at l (1322bd1.modern.js:2)\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Try any address in the URL field\r\n2. Click \"Send\"\r\n3. See error toast popup\r\n\r\n**Expected behavior**\r\nIt should send request to address.\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: [e.g. Windows 10]\r\n - Browser [e.g. Microsoft Edge (Chromium)]\r\n - Version [e.g. 22]\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "2b2c968a97b816bc1eef03b698a53c479b9eac03",
+      "parent": "bffdb39c02b46f98b116f0e2448f84359be7fbfc",
+      "files": [
+        {
+          "path": "helpers/strategies/AxiosStrategy.js",
+          "ranges": [
+            [
+              4,
+              23
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1402,
+              1402
+            ],
+            [
+              1412,
+              1412
+            ],
+            [
+              1464,
+              1464
+            ],
+            [
+              1470,
+              1470
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1451,
+      "title": "\"<<\" and \">>\" surrounding a path parameter encoded on saving to collection",
+      "body": "\r\n**Describe the bug**\r\nOn saving a request to a collection, it gets encoded. \"<<\" and \">>\" around path_parameters also get encoded and hence a saved request is not usable directly if it contains path parameters.\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Create a request with URL \"https://url.com/<<parameter>>\" and create a path parameter. \r\n2. Save request to a collection.\r\n3. Now open the saved request\r\n4. See error: request URL is now \"https://url.com/%3C%3Cparameter%3E%3E\".\r\n\r\n**Expected behavior**\r\nURL should be \"https://url.com/<<parameter>>\".\r\n\r\n**Screenshots**\r\n![Screenshot 2021-01-30 at 2 04 24 AM](https://user-images.githubusercontent.com/45964755/106325057-321d4300-62a0-11eb-86c2-7a25bd44e6ff.png)\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "bffdb39c02b46f98b116f0e2448f84359be7fbfc",
+      "parent": "3dabd73e950920eb8967333acfe922909da957ec",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1857,
+              1858
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1356,
+      "title": "Keyboard shortcut for \"Reset request\" is not working in Chrome",
+      "body": "Current shortcut for \"Reset request\" is CTRL + L, however that is already an active shortcut in Chrome (on Windows only?) for selecting the address bar. The other shortcuts all seem to work as expected. \r\n\r\n![image](https://user-images.githubusercontent.com/20499950/100779212-54adef80-3408-11eb-9cc5-1cecc685356b.png)",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "8afead4e3920375ff469031d66a0388bc0c2142d",
+      "parent": "f279471858e648ec0b3e1aeeee78b89a6936c3eb",
+      "files": [
+        {
+          "path": "components/layout/pw-header.vue",
+          "ranges": [
+            [
+              212,
+              212
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              2502,
+              2502
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1352,
+      "title": "GraphQL doc search returns error",
+      "body": "TypeError: Cannot read property 'toLowerCase' of null\r\n    at VueComponent.isTextFoundInGraphqlFieldObject (graphql.vue?c4f8:496)\r\n    at eval (graphql.vue?c4f8:506)\r\n    at Array.filter (<anonymous>)\r\n    at VueComponent.getFilteredGraphqlFields (graphql.vue?c4f8:506)\r\n    at VueComponent.filteredQueryFields (graphql.vue?c4f8:376)\r\n    at Watcher.get (vue.runtime.esm.js?2b0e:4479)\r\n    at Watcher.evaluate (vue.runtime.esm.js?2b0e:4584)\r\n    at VueComponent.computedGetter [as filteredQueryFields] (vue.runtime.esm.js?2b0e:4836)\r\n    at Object.get (vue.runtime.esm.js?2b0e:2072)\r\n    at Proxy.render (graphql.vue?c0f1:683)",
+      "labels": [
+        "bug"
+      ],
+      "sha": "6098d55b5795fc4541c95f21511fb5cfa6d8e15b",
+      "parent": "9ba2f80e3a40d64ca589931f29373a41aaedff1e",
+      "files": [
+        {
+          "path": "pages/graphql.vue",
+          "ranges": [
+            [
+              300,
+              301
+            ],
+            [
+              319,
+              319
+            ],
+            [
+              356,
+              356
+            ],
+            [
+              393,
+              393
+            ],
+            [
+              396,
+              396
+            ],
+            [
+              497,
+              498
+            ],
+            [
+              694,
+              694
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1349,
+      "title": "Number of tests displayed is invalid",
+      "body": "**Describe the bug**\r\nThe number of tests for a request, which is displayed in the tab label (after receiving the response), is invalid.\r\n\r\n**To Reproduce**\r\nAdd following script as a test for a GET request:\r\n\r\n`pw.test(\"Response is ok\", () => {\r\n    pw.expect(pw.response.status).toBe(200)\r\n})`\r\n\r\n**Expected behavior**\r\nThe label for the tests tab displays \"Tests • 1\"\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/20499950/100554317-2c9d7f80-3294-11eb-9b92-0e6c8da23022.png)\r\n\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows\r\n- Browser: Chrome\r\n",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "60057eee6a9be6f31d1ad1bdb2649d436ef4946b",
+      "parent": "3cfd0ba1f8f45aa9295be4eda5c3999973c167ae",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              834,
+              840
+            ],
+            [
+              888,
+              888
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1323,
+      "title": "Other toggles are closing Request toggle",
+      "body": "**Describe the bug**\r\nIf you open the toggles in a certain way it starts bugging the Request container and clicking other toggles will automatically open/close (the opposite behavior) the Request container.\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Click on \"Request\" to close its toggle\r\n2. Click on '\"Request\" again to open it\r\n3. Click \"Response\" or \"Parameters\" toggle to bug it until \"Request\" starts closing itself\r\n4. The behavior happening once Step 3 is happening randomly\r\n\r\n**Expected behavior**\r\nNo interference between toggles\r\n\r\n**Screenshots**\r\n![hoppscotch-behavior](https://user-images.githubusercontent.com/5599803/98588574-cee4cb80-22c3-11eb-81fd-82beaff1867f.gif)\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: macOs 10.15.7\r\n - Browsers: Chrome 86, Firefox 82, Safari 14\r\n\r\n**Smartphone (please complete the following information):**\r\n - Device: Android\r\n - OS: 10\r\n - Browser: Brave\r\n - Version: 1.16.74\r\n\r\n**Additional context**\r\nIf you let me I want to take a look into this\r\n",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "9b6394627b0531e3bf4969a57d99b9c84200ddfa",
+      "parent": "3a34331cc2015f4c0294a70676cff7201bb661ee",
+      "files": [
+        {
+          "path": "components/layout/pw-section.vue",
+          "ranges": [
+            [
+              89,
+              91
+            ],
+            [
+              95,
+              98
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1304,
+      "title": "pwa is not working",
+      "body": "This is the browser on my personal computer. Chrome  86.0.4240.111\r\n![屏幕截图 2020-10-27 161819](https://user-images.githubusercontent.com/35626141/97277772-dba10280-1873-11eb-862a-0d0f79748467.png)\r\n\r\non my computer at work. Microsoft Edge 86.0.622.51\r\nThis computer used to have hoppscotch installed. I uninstalled the program, cleared the cache, and tried to reinstall, but had the same problem\r\n![屏幕截图 2020-10-27 161645](https://user-images.githubusercontent.com/35626141/97277760-d8a61200-1873-11eb-8aea-a5b6c57c44de.png)\r\n\r\n",
+      "labels": [],
+      "sha": "621888d6d48f3c6e352e975f1ab174b164551d0c",
+      "parent": "8fb44df59bb7887d7bc66db4c821e15018359c9e",
+      "files": [
+        {
+          "path": "nuxt.config.js",
+          "ranges": [
+            [
+              160,
+              160
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1222,
+      "title": "HTTP PAGE : Headers suggestions are overlapped by the response section title",
+      "body": "**Describe the bug**\r\nThe headers suggestion in the HTTP page are overlapped by the response section title\r\n\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to 'Home'\r\n2. Click on 'Headers'\r\n3. Click on 'Add new'\r\n4. Click on the header name field\r\n5. See error\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/7238941/94997421-3a43cb00-05ab-11eb-917d-43cbf4bd513c.png)\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: MacOS\r\n - Browser Chrome\r\n - Version 85\r\n",
+      "labels": [
+        "bug",
+        "minor",
+        "hacktoberfest"
+      ],
+      "sha": "a8d9a64f79b6d5961a9d1f6fe7bc2e1159566727",
+      "parent": "dfdcc05d3e2f18298f3e70e9df73ccca225b6d00",
+      "files": [
+        {
+          "path": "components/ui/tabs.vue",
+          "ranges": [
+            [
+              33,
+              33
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1003,
+      "title": "iOS Home Bar covers content",
+      "body": "**Describe the bug**\r\nCurrently on iOS the app content is partially obscured by the bar at the bottom of the screen used for gesture based navigation (known as the ‘Home Bar’).\r\n\r\n![77F12CE4-893C-44A3-A8AF-98C8918333E7](https://user-images.githubusercontent.com/43181178/87842513-df9cac00-c8a4-11ea-8ca8-3172ada2cd02.png)\r\n\r\n\r\n**To Reproduce**\r\nOpen the Postwoman PWA on a modern iOS device *without a physical home button.*\r\n\r\n**Expected behavior**\r\nPadding should be applied such that the home bar does not obscure the app.\r\n\r\n**Additional context**\r\n- Note(1): I have not included information about the specific browser or device as nearly all iOS devices run iOS 13 and **all browsers on iOS installed through the App Store** must use WebKit.\r\n- Note(2): Information on the iOS SafeArea (the area of the screen that is not obscured or the padding that needs to be applied such that content is not obscured) is provided by Apple via their WebKit blog: https://webkit.org/blog/7929/designing-websites-for-iphone-x/",
+      "labels": [
+        "bug",
+        "good first issue",
+        "minor",
+        "hacktoberfest"
+      ],
+      "sha": "a94d46e005fe5b58b542f2cd3586d110bcfadb4b",
+      "parent": "1ad23f4ed87498046e270aa9746b9b8e8d5b7fe5",
+      "files": [
+        {
+          "path": "components/layout/sidenav.vue",
+          "ranges": [
+            [
+              302,
+              302
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1195,
+      "title": "Exporting to cURL doesn't include JSON raw data",
+      "body": "**Describe the bug**\r\nWhen trying to generate cURL of a petition when the JSON has been specified without processing, the cURL-generated code doesn't include said JSON\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to https://hoppscotch.io/\r\n2. Change petition method to POST\r\n3. Enable the \"unprocessed data\" switch\r\n4. Write a minimum JSON object on the text area. Something like this may work.\r\n```JSON\r\n{\r\n    \"test\": 1\r\n}\r\n```\r\n5. Click the \"show code\" button\r\n6. Select \"cURL\" under petition type\r\n\r\n**Expected behavior**\r\nWhen generating the code, the argument to cURL's \"-d\" flag should be the JSON I typed, instead of an empty JSON*\r\n\r\n*It isn't actual an empty JSON, it's a JSON made using the parameters list if you disable the unprocessed data switch\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/20229636/94543049-dab38b80-0249-11eb-89c3-4989809210e1.png)\r\n\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows 10\r\n - Browser: MS Edge(chromium)\r\n - Version: 85.0.564.63\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "04bc8308acaba59086d351d1f253e5a464bd105d",
+      "parent": "68c67fbd3278742f1460315d80ab45f2eb8dd9e4",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1802,
+              1802
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1197,
+      "title": "Javascript's code generation not working with body",
+      "body": "**Describe the bug**\r\nWhen trying to generate JS code for an HTTP method which requires a body (PUT-POST-PATCH) the code generation won't work. It won't change the content of the output generated code text-area.\r\nIn case JS was the latest selected method the \"generate code\" window won't even open\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to https://hoppscotch.io/\r\n2. Change HTTP method to any of the described(like POST)\r\n3. Click on \"show the code\" to open the code generator\r\n4. Select any of the two JavaScript generators, you'll realize the textarea's content didn't change\r\n5. (Optional) Close the code generation tool and try opening it again, it won't work unless you change back to a body-less method(like GET)\r\n\r\n**Expected behavior**\r\nI'd expect it to show the generated code, and even in the case it fails try not to block the code generation window from appearing again\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/20229636/94545231-91187000-024c-11eb-9622-20f868f6fa59.png)\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows 10\r\n - Browser: MS Edge (chromium)\r\n - Version:  85.0.564.63\r\n\r\n**Additional context**\r\nI really like this tool, keep the good job!\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "50fd8926d67713428309f9f01b603ad1bb42e14c",
+      "parent": "7e1e61f8af1052d651e6179da74d9af45afe1372",
+      "files": [
+        {
+          "path": "helpers/codegen/generators/js-fetch.js",
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "path": "helpers/codegen/generators/js-xhr.js",
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1160,
+      "title": "Import cURL fails for single line commands",
+      "body": "## Description\r\nImport cURL fails for single line commands\r\n## To Reproduce\r\nSteps to reproduce the behavior:\r\n\r\n1. Go to hoppscotch.io\r\n2. Click on 'import cURL'\r\n3. Paste\r\n```\r\ncurl -X GET 'https://hoppscotch.io/'\r\n```\r\n4. Click 'Import'\r\n4. See error 'cURL is not formatted properly\r\n\r\n## Expected behavior\r\nImport of valid cURL should succeed\r\n\r\n\r\n\r\n## Desktop\r\n - OS: Ubuntu 18.04.5 LTS\r\n - Browser: Chrome\r\n - Version: 85.0.4183.102 ",
+      "labels": [],
+      "sha": "6dc906a604310bf79832951d6289b647d5ae47b5",
+      "parent": "005db4d0e898cf2d419ee209495cc59f4a171991",
+      "files": [
+        {
+          "path": "assets/js/curlparser.js",
+          "ranges": [
+            [
+              24,
+              24
+            ],
+            [
+              26,
+              27
+            ],
+            [
+              39,
+              39
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1159,
+      "title": "Import cURL always fails",
+      "body": "## Description\r\nImport cURL always fails (even for cURL produced from 'Generate code')\r\n\r\n## To Reproduce\r\nSteps to reproduce the behavior:\r\n\r\n1. Go to hoppscotch.io\r\n2. Click on 'import cURL'\r\n3. Paste\r\n```\r\ncurl -X GET \\\r\n  'https://hoppscotch.io/'\r\n```\r\n4. Click 'Import'\r\n4. See error 'cURL is not formatted properly\r\n\r\n## Expected behavior\r\nImport of valid cURL should succeed\r\n\r\n\r\n\r\n## Desktop\r\n - OS: Ubuntu 18.04.5 LTS\r\n - Browser: Chrome\r\n - Version: 85.0.4183.102 ",
+      "labels": [
+        "bug"
+      ],
+      "sha": "005db4d0e898cf2d419ee209495cc59f4a171991",
+      "parent": "41127da7d99bb08ff8762a62af793ba4d1447e57",
+      "files": [
+        {
+          "path": "assets/js/curlparser.js",
+          "ranges": [
+            [
+              3,
+              3
+            ],
+            [
+              23,
+              23
+            ],
+            [
+              26,
+              26
+            ],
+            [
+              35,
+              35
+            ],
+            [
+              38,
+              38
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              2415,
+              2415
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1124,
+      "title": "[documentation module]:The collections file won't be imported twice(click the clear button or delete all the content manually)",
+      "body": "**Describe the bug**\r\nThe collections file won't be imported twice(click the clear button or delete all the content manually).\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to 'documentation page'\r\n2. Click on 'import collections' and import a file  <---  OK.\r\n3. Click clear button and import the file.   <--- Not imported\r\n\r\n**Expected behavior**\r\nFile was imported successfully\r\n\r\n**Screenshots**\r\n![image](https://user-images.githubusercontent.com/13063673/91425965-6c685b80-e88e-11ea-9247-ef8fe9579319.png)\r\n![image](https://user-images.githubusercontent.com/13063673/91426078-96ba1900-e88e-11ea-9e76-bd17cb993f93.png)\r\n\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows 10\r\n - Browser edge or chrome\r\n",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "62028d127335e5473bf4167d81978a732fe5d116",
+      "parent": "240ae25a90dc7fd79621241faa5ee587dd509c59",
+      "files": [
+        {
+          "path": "components/collections/import-export-collections.vue",
+          "ranges": [
+            [
+              35,
+              35
+            ],
+            [
+              50,
+              50
+            ],
+            [
+              128,
+              128
+            ],
+            [
+              149,
+              149
+            ]
+          ]
+        },
+        {
+          "path": "components/environments/import-export-environment.vue",
+          "ranges": [
+            [
+              35,
+              35
+            ],
+            [
+              50,
+              50
+            ],
+            [
+              118,
+              118
+            ],
+            [
+              135,
+              135
+            ]
+          ]
+        },
+        {
+          "path": "pages/doc.vue",
+          "ranges": [
+            [
+              356,
+              356
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              487,
+              492
+            ],
+            [
+              2572,
+              2572
+            ],
+            [
+              2590,
+              2590
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1097,
+      "title": "Linter error is shown for response body if response is a JSON Array",
+      "body": "I hit an API that gives a response in a JSON array. \r\nhttps://restful-booker.herokuapp.com/booking\r\n\r\nResponse - \r\n[{\"bookingid\":7},{\"bookingid\":4},{\"bookingid\":5},{\"bookingid\":6},{\"bookingid\":10},{\"bookingid\":9},{\"bookingid\":1},{\"bookingid\":12},{\"bookingid\":2},{\"bookingid\":3},{\"bookingid\":8},{\"bookingid\":11}]\r\n\r\nBut postWoman gives an error:-\r\n![image](https://user-images.githubusercontent.com/20769876/90635834-5a136f80-e247-11ea-9a28-34226a30c3ad.png)\r\n\r\n",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "2bd242a1649fbca6f3c97f1495458673c4242afd",
+      "parent": "4b876846112851db83f1871caad21aa993f674bc",
+      "files": [
+        {
+          "path": "helpers/jsonParse.js",
+          "ranges": [
+            [
+              28,
+              30
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 1098,
+      "title": "Character '%' is not accepted on query parameter value",
+      "body": "**Describe the bug**\r\nAdding a query parameter with character '%' gives an error \"URIError: malformed URI sequence\"\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Go to Request URL and add any valid URL (e.g. http://localhost/people)\r\n2. Click on Parameters > Add new\r\n3. Add a parameter with 'name' as name and value as 'ELIAS%'\r\n4. Click send\r\n\r\n**Expected behavior**\r\nA request should be sent with the query param value encoded: e.g: http://localhost/people?name=ELIAS%25\r\n\r\n**Screenshots**\r\n--\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Windows10\r\n - Browser Firefox\r\n - Version 79\r\n\r\n**Smartphone (please complete the following information):**\r\n--\r\n\r\n**Additional context**\r\nAdd any other context about the problem here.\r\n",
+      "labels": [
+        "bug",
+        "minor"
+      ],
+      "sha": "6a55c0932880eb5a37d96a7ccf3d57e4de3b08bc",
+      "parent": "9734e4d859e46453fcd3ca3366c4f54a81354417",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              466,
+              466
+            ]
+          ]
+        },
+        {
+          "path": "store/mutations.js",
+          "ranges": [
+            [
+              61,
+              61
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 912,
+      "title": "typing into headers input fields",
+      "body": "**Describe the bug**\r\nA clear and concise description of what the bug is.\r\nwhen typing in a header e.g. `SomeHeaderName` it kicks you out of the input field after each character input\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\nHeader List and type in a header\r\n**Expected behavior**\r\nremaining focused in the input until clicking outside\r\n\r\n**Screenshots**\r\nIf applicable, add screenshots to help explain your problem.\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: [e.g. iOS]\r\n - Browser [e.g. chrome, safari]\r\n - Version [e.g. 22]\r\n\r\n**Smartphone (please complete the following information):**\r\n - Device: [e.g. iPhone6] Mac\r\n - OS: [e.g. iOS8.1] 10.15\r\n - Browser [e.g. stock browser, safari] Chrome\r\n - Version [e.g. 22] v83\r\n\r\n**Additional context**\r\nAdd any other context about the problem here.\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "0db291047b69e8ace2a0eaad939ff57642f27d01",
+      "parent": "17dcb1826c474acc3ace86987949bcce013d60d3",
+      "files": [
+        {
+          "path": "components/layout/header.vue",
+          "ranges": [
+            [
+              350,
+              350
+            ]
+          ]
+        },
+        {
+          "path": "pages/graphql.vue",
+          "ranges": [
+            [
+              50,
+              50
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              214,
+              216
+            ],
+            [
+              750,
+              750
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 896,
+      "title": "Environment variable template (<<foo>>) appears urlencoded (%3C%3Cfoo%3E%3E)",
+      "body": "**Describe the bug**\r\nWhen a request used from Collection has environment variable interpolated into its URL, that variable appears urlencoded (\"<\" char replaced with \"%3C\" and \">\" char replaced with \"%3E\"). No impact on functionality: interpolated variable still works, just looks ugly in URL field.\r\n\r\n**To Reproduce**\r\n1. Define pre-request environment variable: `pw.env.set('foo', 'bar');`\r\n2. Use it in your request URL: `example.com/<<foo>>`\r\n3. Save request to collection\r\n4. Click on same request in collection to populate it into the form\r\n5. You will see that instead of expected `example.com/<<foo>>` URL field contains `example.com/ %3C%3Cfoo%3E%3E`.\r\n\r\n**Expected behavior**\r\nWhen using request from Collection its interpolated variables should appear same as they were saved, without urlencoding template.\r\n\r\n**Screenshots**\r\n<img width=\"827\" alt=\"Screenshot 2020-05-24 at 14 19 40\" src=\"https://user-images.githubusercontent.com/48603/82753892-b93d2180-9dc9-11ea-9f46-286643dcd31c.png\">\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: MacOS\r\n - Browser: Safari 13.1 and FF 76",
+      "labels": [
+        "bug"
+      ],
+      "sha": "a6160be3ad7eb8eda09946e795723e3b2d191fea",
+      "parent": "0b40e1c3feae2ae9ac241c65b3120a7092a56375",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1576,
+              1576
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 883,
+      "title": "Nuxt fatal error",
+      "body": "**Describe the bug**\r\n`npm run build` fails\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Download the release \r\n```sh\r\nwget https://github.com/liyasthomas/postwoman/archive/v1.9.7.tar.gz\r\n```\r\n2. Unzip \r\n```sh\r\ntar -xvf v1.9.7.tar.gz\r\n```\r\n3. `cd` into the created directory and run:\r\n\r\n```sh\r\nnpm i\r\n```\r\n4. Run build:\r\n```sh\r\nnpm run build\r\n```\r\n\r\nAfter running these commands, the installation was supposed to complete successfully but it failed with the following error:\r\n\r\n![Screenshot 2020-05-19 13:10:32](https://user-images.githubusercontent.com/30529572/82330292-2cadf000-99d2-11ea-8903-9ff57ee7e37e.png)\r\n\r\nHere is the full error log:\r\n\r\n```\r\nWARNING in ./node_modules/yargs-parser/index.js 586:21-48\r\nCritical dependency: the request of a dependency is an expression\r\n @ ./assets/js/curlparser.js\r\n @ ./node_modules/babel-loader/lib??ref--2-0!./node_modules/vue-loader/lib??vue-loader-options!./pages/index.vue?vue&type=script&lang=js&\r\n @ ./pages/index.vue?vue&type=script&lang=js&\r\n @ ./pages/index.vue\r\n @ ./.nuxt/router.js\r\n @ ./.nuxt/index.js\r\n @ ./.nuxt/client.js\r\n @ multi ./.nuxt/client.js\r\n\r\nERROR in ./components/layout/footer.vue?vue&type=script&lang=js& (./node_modules/babel-loader/lib??ref--2-0!./node_modules/vue-loader/lib??vue-loader-options!./components/layout/footer.vue?vue&type=script&lang=js&)\r\nModule not found: Error: Can't resolve '../../.postwoman/version.json' in '/home/angad/Repos/postwoman-1.9.7/components/layout'\r\n @ ./components/layout/footer.vue?vue&type=script&lang=js& (./node_modules/babel-loader/lib??ref--2-0!./node_modules/vue-loader/lib??vue-loader-options!./components/layout/footer.vue?vue&type=script&lang=js&) 77:0-57 86:19-34\r\n @ ./components/layout/footer.vue?vue&type=script&lang=js&\r\n @ ./components/layout/footer.vue\r\n @ ./node_modules/babel-loader/lib??ref--2-0!./node_modules/vue-loader/lib??vue-loader-options!./layouts/default.vue?vue&type=script&lang=js&\r\n @ ./layouts/default.vue?vue&type=script&lang=js&\r\n @ ./layouts/default.vue\r\n @ ./.nuxt/App.js\r\n @ ./.nuxt/index.js\r\n @ ./.nuxt/client.js\r\n @ multi ./.nuxt/client.js\r\n\r\n FATAL  Nuxt build error\r\n\r\n  at WebpackBundler.webpackCompile (node_modules/@nuxt/webpack/dist/webpack.js:5351:21)\r\n  at processTicksAndRejections (internal/process/task_queues.js:97:5)\r\n  at async WebpackBundler.build (node_modules/@nuxt/webpack/dist/webpack.js:5300:5)\r\n  at async Builder.build (node_modules/@nuxt/builder/dist/builder.js:5602:5)\r\n  at async Generator.initiate (node_modules/@nuxt/generator/dist/generator.js:70:7)\r\n  at async Generator.generate (node_modules/@nuxt/generator/dist/generator.js:40:5)\r\n  at async Object.run (node_modules/@nuxt/cli/dist/cli-build.js:100:7)\r\n  at async NuxtCommand.run (node_modules/@nuxt/cli/dist/cli-index.js:2759:7)\r\n\r\n\r\n   ╭─────────────────────────────╮\r\n   │                             │\r\n   │   ✖ Nuxt Fatal Error        │\r\n   │                             │\r\n   │   Error: Nuxt build error   │\r\n   │                             │\r\n   ╰─────────────────────────────╯\r\n\r\nnpm ERR! code ELIFECYCLE\r\nnpm ERR! errno 1\r\nnpm ERR! postwoman@1.9.5 build: `nuxt build`\r\nnpm ERR! Exit status 1\r\nnpm ERR!\r\nnpm ERR! Failed at the postwoman@1.9.5 build script.\r\nnpm ERR! This is probably not a problem with npm. There is likely additional logging output above.\r\n\r\nnpm ERR! A complete log of this run can be found in:\r\nnpm ERR!     /home/angad/.npm/_logs/2020-05-19T13_06_37_649Z-debug.log\r\n```\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: Arch Linux (5.6.13-arch1-1 kernel)\r\n - Browser: qutebrowser\r\n - Postwoman version: 1.9.7\r\n - Npm version: 5.14.5\r\n - Nodejs version: 14.2.0\r\n",
+      "labels": [],
+      "sha": "67ad59b80eb0167d5827a160eb32a14d301d62da",
+      "parent": "9c0c80033f638a5aaddaf6c27a8d881d02141dfb",
+      "files": [
+        {
+          "path": "build.js",
+          "ranges": [
+            [
+              4,
+              7
+            ],
+            [
+              31,
+              31
+            ],
+            [
+              42,
+              42
+            ],
+            [
+              44,
+              51
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 731,
+      "title": "Getting cannot read value of undefined",
+      "body": "**Describe the bug**\r\nAll my request imported from cURL are getting this error \r\n![image](https://user-images.githubusercontent.com/21199234/78327482-9dbc5400-759a-11ea-912f-484d2fbcd12f.png)\r\n\r\n\r\n**To Reproduce**\r\nSteps to reproduce the behavior:\r\n1. Click on import from cURL\r\n2. import a get curl\r\n3. send request\r\n4. See error\r\n\r\n**Expected behavior**\r\nThe request should be sent as the curl is valid.\r\n\r\n**Screenshots**\r\nAdded above\r\n\r\n**Desktop (please complete the following information):**\r\n - OS: MacOS Catalina\r\n - Browser: Chrome\r\n - Version: 80.0.3987.149",
+      "labels": [
+        "bug"
+      ],
+      "sha": "80d0925ed7b601dc4fe07f65591e66a69f7ba422",
+      "parent": "77471a5f56bc7ec9b0e7d5df6625ebceecf61a0d",
+      "files": [
+        {
+          "path": "functions/fb.js",
+          "ranges": [
+            [
+              24,
+              24
+            ],
+            [
+              43,
+              43
+            ],
+            [
+              45,
+              45
+            ],
+            [
+              51,
+              51
+            ],
+            [
+              67,
+              67
+            ],
+            [
+              69,
+              69
+            ],
+            [
+              75,
+              75
+            ],
+            [
+              77,
+              77
+            ],
+            [
+              83,
+              83
+            ],
+            [
+              91,
+              91
+            ],
+            [
+              100,
+              100
+            ],
+            [
+              102,
+              102
+            ],
+            [
+              115,
+              115
+            ],
+            [
+              117,
+              117
+            ],
+            [
+              130,
+              130
+            ],
+            [
+              135,
+              135
+            ],
+            [
+              138,
+              138
+            ],
+            [
+              150,
+              150
+            ],
+            [
+              157,
+              157
+            ],
+            [
+              159,
+              159
+            ],
+            [
+              170,
+              170
+            ],
+            [
+              172,
+              172
+            ],
+            [
+              183,
+              183
+            ],
+            [
+              185,
+              185
+            ],
+            [
+              196,
+              196
+            ],
+            [
+              198,
+              198
+            ],
+            [
+              209,
+              209
+            ],
+            [
+              211,
+              211
+            ]
+          ]
+        },
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              266,
+              272
+            ],
+            [
+              861,
+              862
+            ],
+            [
+              870,
+              871
+            ],
+            [
+              1332,
+              1332
+            ],
+            [
+              2196,
+              2196
+            ],
+            [
+              2360,
+              2360
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 765,
+      "title": "Empty header in headers list results in SyntaxError: Failed to execute 'setRequestHeader' ",
+      "body": "**Describe the bug**\r\nWhen the empty header is present in headers list in graphql tab any call results in syntaxt error.\r\n\r\n```\r\n// response field\r\nSyntaxError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': '' is not a valid HTTP header field name.. Check console for details.\r\n```\r\n\r\n```\r\n// console\r\nError DOMException: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': '' is not a valid HTTP header field name.\r\n    at https://postwoman.io/_nuxt/be6fd6eac58c44d1d090.js:2:162095\r\n    at Object.h [as forEach] (https://postwoman.io/_nuxt/be6fd6eac58c44d1d090.js:2:73192)\r\n    at https://postwoman.io/_nuxt/be6fd6eac58c44d1d090.js:2:162011\r\n    at new Promise (<anonymous>)\r\n    at t.exports (https://postwoman.io/_nuxt/be6fd6eac58c44d1d090.js:2:160865)\r\n    at t.exports (https://postwoman.io/_nuxt/be6fd6eac58c44d1d090.js:2:184050)\r\n```\r\n\r\n**To Reproduce**\r\n1. Go to https://postwoman.io/graphql\r\n2. Add some valid query + header (eg. Authorization)\r\n3. Click \"Add new\" to add empty header\r\n4. Smash green execute button\r\n5. See error\r\n\r\n**Expected behavior**\r\nI would expect empty headers to be ignored. \r\n\r\nI think it's quite common to e.g. add header an forgot about it later, or click \"Add header\" too many times -  when testing something on the run - which I believe what postwoman is for.\r\n\r\nIn case empty header field is no-go, then I would expect this error to be handled.\r\n\r\nI've searched for a bit, but I do not believe there's issue about it - so I thought I would let you know\r\n\r\nCheers!",
+      "labels": [
+        "bug"
+      ],
+      "sha": "1d7b3523ae66e784ebec1e3a893afd73d13ddef0",
+      "parent": "3924077b978327e91f699a8e013f32ecc558885e",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              1477,
+              1477
+            ],
+            [
+              1907,
+              1907
+            ],
+            [
+              1942,
+              1942
+            ],
+            [
+              1972,
+              1972
+            ],
+            [
+              2085,
+              2085
+            ],
+            [
+              2121,
+              2121
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "issue": 644,
+      "title": "Test script is not run after failing request",
+      "body": "I run an unauthenticated request against an endpoint requiring authentication, so I get a 401 response. In the test script, I want to test for that response:\r\n```\r\npw.expect(pw.response.status).toBe(401);\r\n```\r\nBut the test script is not executed, as it seems.\r\n\r\nEdit:\r\n\r\nSteps to reproduce:\r\n1. Put `https://api-staging.fashiontale.de/protected/address` as URL\r\n2. Click 'Add test script' and uncomment the example code\r\n3. Click 'Send'.\r\n4. 401 response is shown, but nothing happens in regards of the test.\r\n\r\nExpected behaviour: Show that the test failed. (As 'variable' !== 'value')\r\n\r\nSystem: Chome 80 installed PWA with browser extension.\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "0533f3a0709cc625b84a7ea8379520cce93fbd50",
+      "parent": "1a93ce1d436172e89fc5cc48a6e3669ad2bfcda6",
+      "files": [
+        {
+          "path": "pages/index.vue",
+          "ranges": [
+            [
+              2135,
+              2144
+            ],
+            [
+              2189,
+              2189
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    6480,
+    6749,
+    6767,
+    5654,
+    3810,
+    5223,
+    5233,
+    5284,
+    5129,
+    5102,
+    5017,
+    2878,
+    2736,
+    2707,
+    2630,
+    2437,
+    2301,
+    2264,
+    2215,
+    2208,
+    2195,
+    2185,
+    2046,
+    2005,
+    2006,
+    1974,
+    1960,
+    1959,
+    1951,
+    1772,
+    1933,
+    1913,
+    1859,
+    1749,
+    1732,
+    1620,
+    1716,
+    1704,
+    1671,
+    1662,
+    1603,
+    1561,
+    1559,
+    1437,
+    1409,
+    1377,
+    1231,
+    1161,
+    1146,
+    1116,
+    1108,
+    1028,
+    967,
+    907,
+    897,
+    891,
+    826,
+    825,
+    760,
+    709,
+    643,
+    696,
+    539
+  ]
+}

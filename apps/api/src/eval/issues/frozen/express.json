@@ -1,0 +1,2276 @@
+{
+  "cases": [
+    {
+      "repo": "expressjs/express",
+      "issue": 5554,
+      "title": "4.19.0 breaks passing new URL() into res.redirect(...)",
+      "body": "Understandably, res.redirect(...) should take a string.  But for years we have been successfully passing a new URL().  We can certainly fix this on our side, but wanted to give a heads-up that this change might cause others to run into the same thing.\r\n\r\nError ultimately is thrown here:\r\n\r\nreponse.js:915\r\n  var lowerLoc = loc.toLowerCase();\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "a003cfab034fbadb1c78ae337ee8ab389adda217",
+      "parent": "a1fa90fcea7d8e844e1c9938ad095d62669c3abd",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              908,
+              908
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 4913,
+      "title": "Combinations of middleware series with \"app.all\" is broken since 4.18.0",
+      "body": "Like all `app.METHOD()`, `app.all()` takes callback functions that, according to http://expressjs.com/en/4x/api.html#app.all can be\r\n\r\n- A middleware function.\r\n- A series of middleware functions (separated by commas).\r\n- An array of middleware functions.\r\n- A combination of all of the above.\r\n\r\nWhich should make this example perfectly valid:\r\n\r\n```js\r\nconst express = require('express');\r\nconst app = express();\r\n\r\nfunction mw1 (req, res, next) { next() };\r\nfunction mw2 (req, res, next) { next() };\r\nfunction mw3 (req, res, next) { next() };\r\nfunction mw4 (req, res, next) { next() };\r\nfunction mw5 (req, res, next) { next() };\r\n\r\napp.all('/path',\r\n    mw1, // x\r\n    [\r\n        mw2, // x\r\n        [\r\n            mw3, // x\r\n            mw4 // x\r\n        ],\r\n    ],\r\n    [\r\n        mw5, // x\r\n    ],\r\n    (req, res, next) => res.send('OK')\r\n);\r\n\r\napp.use((req, res) => res.status(404).send('Not Found'));\r\napp.listen(3000);\r\n```\r\n\r\n**However with express@4.18.0 (and also 4.18.1):**\r\n\r\n```sh\r\ncurl -X GET http://localhost:3000/path  # Works (\"OK\")\r\ncurl -X POST http://localhost:3000/path  # Does not work (404)\r\n```\r\n\r\nTo make it work with POST, you can either\r\n\r\n- Comment out any line with `// x`\r\n- Change `app.all` to `app.post`\r\n- Downgrade to express@4.17.3\r\n\r\nThis is a major bug for us since it changes the behaviour of `app.all` in a semver-minor version. I will try to figure out what causes this (must be between express 4.17.3 and 4.18.0).\r\n\r\nI see that this is a quite extreme example of nested middleware invocations, but in our case these middlewares (and their combinations) come from different locations such as submodules, and thus cannot be written in a more linear way.",
+      "labels": [
+        "module:router"
+      ],
+      "sha": "7ec5dd2b3c5e7379f68086dae72859f5573c8b9b",
+      "parent": "ab2c70b954ac2ceb3aaf466b0f59089999952dd0",
+      "files": [
+        {
+          "path": "lib/router/route.js",
+          "ranges": [
+            [
+              127,
+              131
+            ],
+            [
+              137,
+              138
+            ],
+            [
+              141,
+              141
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 4899,
+      "title": "The `max sync stack` is breaking routing",
+      "body": "We recently updated to v4.18.0 and find some routes are not working anymore due to https://github.com/expressjs/express/commit/708ac4cdf5cd0a658d62490a9f4d78d3e1ec6612.\r\n\r\n1. This `100` limitation is not in the change log http://expressjs.com/en/changelog/4x.html#4.18.0. Can you help update it?\r\n2. Can this value be configurable?\r\n\r\nThanks",
+      "labels": [
+        "bug",
+        "module:router"
+      ],
+      "sha": "631ada0c645dc84c6df8788f5a7eb2b8100acea5",
+      "parent": "75e0c7a2c91665f44d053d83be15f8ecd0177f41",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              282,
+              282
+            ],
+            [
+              285,
+              289
+            ],
+            [
+              330,
+              331
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3935,
+      "title": "A Cookie `maxAge` of `undefined` causes incorrect behavior.",
+      "body": "In `lib/response.js` in `res.cookie()` some assumptions are made that the incoming `maxAge` option will always be a number. However, if `maxAge` is set to `undefined` through some process, `opts.maxAge /= 1000` returns `NaN`. `maxAge` should be verified and/or coerced to be numeric.",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "5855339455a7f60774bef4166829e742a5056fa8",
+      "parent": "1cc816993832eba829a2f556f7c08e27e6371301",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              871,
+              873
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 4834,
+      "title": "res.download building a wrong path when root options is set",
+      "body": "Hello everyone!\r\n\r\nI just ran into a bug in `res.download` which is also an inconsistency between `res.download` and `res.sendFile`. \r\n\r\n## The bug\r\n\r\n`res.download` breaks for relative paths when specifying a root in the options argument. Express tries to access the following path: `{options.root}/{process.cwd()}/{path}`. Expected is `{options.root}/{path}`\r\n\r\n\r\n## Example\r\n\r\nIn the example below I try to access the file `/dev/null`. The following Error is raised when navigating to `/download` \r\n\r\n```\r\nError: ENOENT: no such file or directory, stat '/dev/home/user/my-project/null'\r\n```\r\n\r\n\r\n```js\r\nconst express = require('express')                                                                            \r\n                                                                                                              \r\nconst app = express()                                                                                         \r\n  .get('/', (req, res) => {                                                                                   \r\n    res.send(`                                                                                                \r\n<ul>                                                                                                          \r\n  <li><a href=\"/sendFile\">res.sendFile</a></li>                                                               \r\n  <li><a href=\"/download\">res.download</a></li>                                                               \r\n</ul>                                                                                                         \r\n`)                                                                                                            \r\n  })                                                                                                          \r\n  .get('/sendFile', (req, res) => {                                                                           \r\n    res.sendFile('null', { root: '/dev' })                                                                    \r\n  })                                                                                                          \r\n  .get('/download', (req, res) => {                                                                           \r\n    res.download('null', 'null', { root: '/dev' })                                                            \r\n  })                                                                                                          \r\n  .listen(() => {                                                                                             \r\n    console.log(`Listening on http://localhost:${app.address().port}`)                                        \r\n  })   \r\n```\r\n\r\n`res.sendFile` works as expected.\r\n\r\n## Expectation\r\n\r\nMy assumption that `res.download` should behave like `res.sendFile` is based on the following line of the [documentation]()\r\n> The optional options argument passes through to the underlying [res.sendFile()](https://expressjs.com/en/4x/api.html#res.sendFile) call, and takes the exact same parameters.\r\n\r\n## Cause\r\n\r\nProblematic is the following line in res.download: [/lib/response.js:575](https://github.com/expressjs/express/blob/master/lib/response.js#L575):\r\n\r\n```js\r\n  // Resolve the full path for sendFile\r\n  var fullPath = resolve(path);\r\n```\r\n\r\nThe resolve method is imported from the 'path' module: https://nodejs.org/api/path.html#pathresolvepaths This is where the current working directory gets added. Anyway `res.sendFile` won't allow relative paths at all without a root specified. So I suggest to leave out the `path.resolve` call at all for a breaking release. For a non breaking fix one could only call `path.resolve` if root is not set in options.\r\n\r\n## Research\r\n\r\nI have only looked briefly but have not found this fixed in the 5.x branch.\r\n\r\n",
+      "labels": [
+        "bug",
+        "enhancement"
+      ],
+      "sha": "0def9bb659557df1bd659411a1a6f2c5b8b9d893",
+      "parent": "4847d0efa123fae8f12a2c1b88f7e1a87a5f145a",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              585,
+              585
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 4204,
+      "title": "Router with a regexp doesn't handle request in the correct layer",
+      "body": "In case we define a layer that matches path with a regexp not from the beginning of the path, the router doesn't handle it in the correct way.\r\nHere is a minimum reproducible example: \r\n```javascript\r\nvar app = express();\r\n\r\napp.use(/\\/api.*/, function(req, res){\r\n  res.end('api')\r\n});\r\n\r\napp.use(function(req, res){\r\n  res.end('error')\r\n});\r\n\r\nrequest(app)\r\n.get('/test/api/123')\r\n.expect('api', done);\r\n```\r\nThis test is gonna fail becuase instead of `api` response, we will get `error`\r\n\r\nThis is happening because in the `trim_prefix` function, the router has a small bug: https://github.com/expressjs/express/blob/e1b45ebd050b6f06aa38cda5aaf0c21708b0c71e/lib/router/index.js#L291\r\nIt always tests for the `/` or `.` character from the beginning of the path, even though in this example, the `layerPath` variable is set to `/api/123`. \r\n\r\nThe funny thing, this will work correctly if you have the same amount of characters after the last `/` symbol as in the prefix (everything before the matched layerPath). So if you try `/test/api/1234` it will work correctly. \r\n\r\nI am preparing a pull request to fix this behavior.\r\n",
+      "labels": [
+        "bug",
+        "module:router"
+      ],
+      "sha": "99a369f3d51bafcf0c09657250067249f19d04f5",
+      "parent": "a1dbb113779c45a10f56a910de1bc5f7e750eaea",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              289,
+              289
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3968,
+      "title": "4.17.0 breaks contract of `response.status`",
+      "body": "From the release notes of 4.17.0:\r\n\r\n> Improve error message for `null`/`undefined` to `res.status`\r\n\r\nThis implies that it's a matter of how the error is communicated, but the 4.17.0 release actually _makes it an error_, which it wasn't before.\r\n\r\nIf any application calls `response.status(null)` or `response.status(undefined)`, this will now break their app, where before it would work just fine.\r\n\r\nParticularly, some apps I've worked on set `response.status(undefined)` early in the middleware chain so they're able to decide, late in the middleware chain, whether any decision was made by middlewares about which status code to respond.\r\n\r\nAll these apps are broken with 4.17.0",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "0a48e18056865364b2461b2ece7ccb2d1075d3c9",
+      "parent": "eed05a1464485edc5154ce989a679ba602f11ed8",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              67,
+              70
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3698,
+      "title": "wrong JSDoc for .Router()",
+      "body": "According to the documentation [Router Doc](https://expressjs.com/en/api.html#express.router) the **options** of the **Router()** is optional. \r\nHowever, the [JSDoc](https://expressjs.com/en/api.html#express.router) does not apply that and the IDEs are highlighting it - `Invalid number of argumnets, expected 1`",
+      "labels": [],
+      "sha": "f3fa758af9664526ee18c58764590e48f559e6ae",
+      "parent": "ede24da9645ed771ddeb9cf327d042d35a31d42d",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              38,
+              38
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3403,
+      "title": "TypeError: this.engine is not a function",
+      "body": "Content in localhost:\r\n```\r\nTypeError: this.engine is not a function\r\n    at View.render (/home/vitalkanev/node_modules/express/lib/view.js:127:8)\r\n    at tryRender (/home/vitalkanev/node_modules/express/lib/application.js:640:10)\r\n    at Function.render (/home/vitalkanev/node_modules/express/lib/application.js:592:3)\r\n    at ServerResponse.render (/home/vitalkanev/node_modules/express/lib/response.js:971:7)\r\n    at /home/vitalkanev/siteData/expressors/data.js:5:13\r\n    at Layer.handle [as handle_request] (/home/vitalkanev/node_modules/express/lib/router/layer.js:95:5)\r\n    at next (/home/vitalkanev/node_modules/express/lib/router/route.js:137:13)\r\n    at Route.dispatch (/home/vitalkanev/node_modules/express/lib/router/route.js:112:3)\r\n    at Layer.handle [as handle_request] (/home/vitalkanev/node_modules/express/lib/router/layer.js:95:5)\r\n    at /home/vitalkanev/node_modules/express/lib/router/index.js:281:22\r\n```\r\n\r\nContent of the file:\r\n```js\r\nlet express = require(\"express\");\r\nlet app = express();\r\n\r\napp.get(\"/\", function(req, res) {\r\n        res.render(\"./index.html\");\r\n});\r\n\r\napp.get(\"/somepage\", function(req, res) {\r\n        res.render(\"./somePage.html\");\r\n});\r\n\r\napp.listen(3000);\r\n```\r\nListing of the directory:\r\n```\r\nvitalkanev@vitalkanev-HP:~/siteData/expressors$ ls\r\ndata.js  views\r\n```\r\n\r\nOperating System: Lubuntu Zesty\r\nNode version: `8.4.0`\r\nNPM version: `5.3.0`, as comes with the Node version above",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "80f1ea9bec3c5aedb08a6917ecc24fb8d22b707d",
+      "parent": "c3fb7e5adc1fd40e301ed1e25f0d5b5a393d0295",
+      "files": [
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              79,
+              79
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3382,
+      "title": "Error 404 for public directory in examples/ejs",
+      "body": "Path to the public directory is wrong caused by a mistake from code: \r\npath.join(__dirname + 'public') should be path.join(__dirname, 'public') instead",
+      "labels": [
+        "examples"
+      ],
+      "sha": "daf66beda49ebac6086b81dd1896a34395306a71",
+      "parent": "b2af1018215540964390aab0c739c1e688865122",
+      "files": [
+        {
+          "path": "examples/ejs/index.js",
+          "ranges": [
+            [
+              29,
+              29
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3303,
+      "title": "res.set() throws unexpected error when content-type is an array",
+      "body": "When I run this code:\r\n\r\n```\r\nres.set('content-type', ['application/json'])`\r\n```\r\nThe following error is thrown:\r\n```\r\nTypeError: value.split is not a function\r\n```\r\n\r\nIt seems to stem from the following line which assumes that the value of `content-type` will always be a string:\r\nhttps://github.com/expressjs/express/blob/master/lib/response.js#L721\r\n\r\nIs this a bug or a feature?\r\n\r\nEDIT: Please let me know what the expected behavior is and I will be happy to submit a PR. I'm assuming we should either handle this error, or accept an array for 'content-type'.",
+      "labels": [
+        "bug",
+        "4.x",
+        "good first contribution"
+      ],
+      "sha": "ae0b630ac7e8f34e4ea37285f30db4b52adf8436",
+      "parent": "5ea2a8ff8e78349484d2887db2f10a94ec79b8d7",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              720,
+              722
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 3037,
+      "title": "TypeError: res.set is not a function",
+      "body": "My server is scanned by the security team of my company to detect secutity flaws, and I've got a strange error in my  console:\n\nHere is the logged stack:\n\n> GET /mainui/ 404 2.194 ms - 9\n> TypeError: res.set is not a function\n>     at sendOptionsResponse (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:626:9)\n>     at c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:168:7\n>     at proxy (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:643:8)\n>     at next (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:256:14)\n>     at trim_prefix (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:286:45)\n>     at c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:280:7\n>     at Function.process_params (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:330:12)\n>     at next (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:271:10)\n>     at trim_prefix (c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:286:45)\n>     at c:\\git\\WebSite\\node_modules\\express\\lib\\router\\index.js:280:7\n> GET / 200 2.574 ms - 21440\n\nI'm using express 4.14.0\n\nIs it normal that such a function is not defined?\n\nCode around line 626 is:\n\n```\n// send an OPTIONS response\nfunction sendOptionsResponse(res, options, next) {\n  try {\n    var body = options.join(',');\n    res.set('Allow', body);\n    res.send(body);\n  } catch (err) {\n    next(err);\n  }\n}\n```\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "51f52901eb1f00571e18d404e10b27310215234c",
+      "parent": "8b6dc6ceec1b36e74ee9c6d362aa04e46237c227",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              283,
+              287
+            ],
+            [
+              288,
+              288
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2668,
+      "title": "app.render callbacks twice",
+      "body": "`app.render` method with callback sometimes callbacks twice, if callback throws exception.\n\n``` js\nvar app = express();\napp.set('view engine', 'ejs');\n\nvar called = 0;\napp.render(__dirname + '/template.ejs', function (err, body) {\n  console.log('called: ', ++called);\n  throw new Error('some error');\n});\n```\n\nExpress.js: 4.12.4\nejs: 2.3.1\nNode.js: 0.12.2\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "6343288bef29ab2b0a6f2c6d9888f30e49203a9d",
+      "parent": "694869d2aa7b5ff5886faf1642011858fc779c36",
+      "files": [
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              124,
+              124
+            ],
+            [
+              126,
+              126
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2491,
+      "title": "if optional term in the route, params are shifted in req.params (ROR)",
+      "body": "I am using express (4.10.6) with a route that has a optional term.\n\n```\napp.get(\"/truc(muche)?/bidule/:machin/:chose\",my_function);\n```\n\nThe route work great as `/truc/bidule/head/foot` and `/trucmuche/bidule/head/foot` is well routed to `my_function`.\n\nBut there's a problem because when entering the function,the req.params is :\n\n```\nfor /truc :      { '0': 'foot', machin: undefined, chose: 'head' }\nfor /trucmuche : { '0': 'foot', machin: 'muche', chose: 'head' }\n```\n\ninstead of what seems to be expected :\n\n```\nfor /truc :      { '0': undefined, machin: 'head', chose: 'foot' }\nfor /trucmuche : { '0': 'muche', machin: 'head', chose: 'foot' }\n```\n\nStrange !\n\nThanks for your help.\n\nDoom.\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "60e2008dee01a90551623371da939de41c05422e",
+      "parent": "e66bb4f328c80540ba1b66ec4b8275d1a43941b5",
+      "files": [
+        {
+          "path": "lib/router/layer.js",
+          "ranges": [
+            [
+              136,
+              146
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2617,
+      "title": "req.params not in correct order when use a * before",
+      "body": "Hello \n\ni have a problem with the params in the url (express v 4.12.3):\n\n``` javascript\nvar express = require('express');\nvar app = express();\n\napp.get('*/test/:id/status', function (req, res) {\n    res.send(req.params);\n});\napp.listen(3000);\n```\n\nWhen requesting with the url: \nhttp://localhost:3000/a/b/d/test/theId/status\n\nthe output will be:\n\n``` javascript\n { '0': 'theId', id: '/a/b/d' }\n```\n\nThe wildcard will be assign to the param id.\n\nKind regards,\nDennis\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "60e2008dee01a90551623371da939de41c05422e",
+      "parent": "e66bb4f328c80540ba1b66ec4b8275d1a43941b5",
+      "files": [
+        {
+          "path": "lib/router/layer.js",
+          "ranges": [
+            [
+              136,
+              146
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2571,
+      "title": "sendFile \"Error: read ECONNRESET\", express >= 4.9",
+      "body": "Hi guys,\nI have an issue (no crash) similar to #2433 , but with different output\nwhen I send a \"big\" file ~12.6 MB with `sendFile`\nand browser splits the request in 3 chunks (1 HTTP code 200 + 2 HTTP code 206)\n\ntested with:\n- express ~4.9, ~4.10, ~4.11, ~4.12, \n- node ~0.12, iojs ~1.1\n- chrome 41.0\n- with express ~4.8, I haven't this error\n\nerror:\n\n``` sh\nError: read ECONNRESET\n    at exports._errnoException (util.js:734:11)\n    at TCP.onread (net.js:538:26)\n```\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "7e0afa826816bea6fe048691fdb66bacdc517351",
+      "parent": "1e6d2654a284f00c4bb92e201d87982e3dfb9a7c",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              407,
+              407
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2561,
+      "title": "`Cannot redefine property: name` in createApplication since v4.10",
+      "body": "Issue happens in v4.10 and v4.12 but not in v4.9.8\n\nit can be reproduced easily using a coffee repl:\n\n```\ncoffee> (require 'events').EventEmitter.prototype.name = \"letscrashthis\"\ncoffee> (require 'express')()\n```\n\nIn my case, I ran into this issue because `require('events').EventEmitter.prototype.name`'s value at runtime before executing `require('express')()` is \"EventEmitter\" as a read-only property.\n\n In `createApplication()`, the line `mixin(app, EventEmitter.prototype);` causes the following error: \n\n```\nTypeError: Cannot redefine property: name\n  at Function.defineProperty (native)\n  at ./node_modules/express/node_modules/merge-descriptors/index.js:4:12\n  at Array.forEach (native)\n  at module.exports (./node_modules/express/node_modules/merge-descriptors/index.js:2:35)\n  at createApplication (./node_modules/express/lib/express.js:35:3)\n```\n\nI am still investigating what is defining EventEmitter.prototype.name and will send more info when I find something\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "31cb541b881d40cb0a16de2aab3799785a138357",
+      "parent": "7ee56bbe9cadd25a64e900c52d2cc6287d73ba9b",
+      "files": [
+        {
+          "path": "lib/express.js",
+          "ranges": [
+            [
+              31,
+              32
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2569,
+      "title": ".set('trust proxy', 3) doesn't work as documented. Will never trust proxies even if `hops` is specified. ",
+      "body": "I'm pretty certain that the `.set('trust proxy', 2)` style will not work as documented. `trust(address, hops)` is expected by https://github.com/strongloop/express/blob/master/lib/utils.js#L249\n\nMost likely this should be something like `if (!trust(this.connection.remoteAddress, proxyaddr.all(this, trust).length))`\n\nhttps://github.com/strongloop/express/commit/566720be15838f3fe9b30263a7058a8b497c28f5#diff-96d9811cb2296e877edf463c6cfc57bdR353\n",
+      "labels": [
+        "bug",
+        "3.x",
+        "4.x"
+      ],
+      "sha": "20aa12616abac9466d590c9fb333fd8a0408eedc",
+      "parent": "bb4703e199cbbf62203730be275c81a0f7d68d47",
+      "files": [
+        {
+          "path": "lib/request.js",
+          "ranges": [
+            [
+              361,
+              361
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2550,
+      "title": "Regression: \"trust proxy\" setting not inherited by mounted app",
+      "body": "Bisect says this broke in 566720be15 (between 3.6.0 and 3.7.0) when some new capabilitites were added to `trust proxy`.\n\n``` js\nvar express = require('express');\nvar app = express();\n\napp.set('trust proxy', true);\napp.set('foobarquux', true);\n\nvar subApp = express()\n    .get('/', function (req, res) {\n        res.send({ip: req.ip, foobarquux: subApp.get('foobarquux'), trust: subApp.get('trust proxy')});\n    });\n\napp.use('/', subApp);\n\napp.listen(1337);\n```\n\nBefore that commit, the above server returned:\n\n``` json\n{\n  \"ip\": \"127.0.0.1\",\n  \"foobarquux\": true,\n  \"trust\": true\n}\n```\n\nAnd after:\n\n``` json\n{\n  \"ip\": \"127.0.0.1\",\n  \"foobarquux\": true,\n  \"trust\": false\n}\n```\n\nAs the `foobarquux` setting demonstrates, settings are clearly supposed to be inherited.\n",
+      "labels": [
+        "bug",
+        "3.x",
+        "4.x"
+      ],
+      "sha": "b40e74d6b6a3c32b9ce1b28ce533e5e322eb502d",
+      "parent": "eaf3318dd39a83ecfa014cbb073883c63f4ef608",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              23,
+              23
+            ],
+            [
+              55,
+              55
+            ],
+            [
+              62,
+              63
+            ],
+            [
+              273,
+              273
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2459,
+      "title": "Add HEAD to Allow header in response to OPTIONS when a GET is supported",
+      "body": "Currently it will only contain a `GET` in the `Allow` header. Express synthesizes a `HEAD` anyhow though.\n",
+      "labels": [
+        "bug",
+        "3.x",
+        "4.x"
+      ],
+      "sha": "935f05bc8431a0700f737c679aa97d270794c7a5",
+      "parent": "fc4eb6dae01c32fba0af8b67663511583cb3ba5a",
+      "files": [
+        {
+          "path": "lib/router/route.js",
+          "ranges": [
+            [
+              55,
+              58
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2494,
+      "title": "default OPTIONS handler crashes",
+      "body": "``` javascript\n// for options requests, respond with a default if nothing else responds\n  if (req.method === 'OPTIONS') {\n    done = wrap(done, function(old, err) {\n      if (err || options.length === 0) return old(err);\n\n      var body = options.join(',');\n      return res.set('Allow', body).send(body);\n    });\n  }\n```\n\nthis is due to `http.ServerResponse` not having a set method.  i believe the intent here is to call `http.ServerResponse.setHeader()`\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "dab9222942cb9f7c3ff17abad4e0f6137c9e2cfc",
+      "parent": "4070dabe532ecb799445920cf9756eb6625a0254",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              155,
+              157
+            ],
+            [
+              573,
+              573
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2458,
+      "title": "Allow header in response to OPTIONS contains duplicate methods",
+      "body": "Should you have duplicate handlers for a single method, the `Allow` header in response to `OPTIONS` will contain the same method twice. E.g. `GET, GET, POST`.\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "12626aed35a6d1ef4466fa0d67613a53db8b1149",
+      "parent": "3387916efcac19302188151a24927a0405a373e8",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              210,
+              210
+            ],
+            [
+              494,
+              494
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2481,
+      "title": "Callback of res.download always throws \"Request aborted\" error  on Chrome ",
+      "body": "```\nres.download(filePath, fileName, function(err) {....})\n```\n\n... always throws an \"Request aborted\" error \n\nexpress: v4.10.6\nnode: v0.10.35\nChrome: Version 39.0.2171.95\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "3387916efcac19302188151a24927a0405a373e8",
+      "parent": "f76403b717dc59d0fea41e5da68bd50d95b42fdf",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              909,
+              909
+            ],
+            [
+              922,
+              922
+            ],
+            [
+              934,
+              934
+            ],
+            [
+              943,
+              943
+            ],
+            [
+              950,
+              950
+            ],
+            [
+              953,
+              954
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2467,
+      "title": "res.send calls res.end twice for HEAD requests",
+      "body": "This is the cause of https://github.com/expressjs/compression/issues/23\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "c24463d8298d9dc2d924d346adc8d4db8f4e1928",
+      "parent": "656e214937889536b0faa73097422061315496f2",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              185,
+              185
+            ],
+            [
+              186,
+              186
+            ],
+            [
+              187,
+              187
+            ],
+            [
+              190,
+              192
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2433,
+      "title": "sendFile \"Error: write EPIPE\", express >= 4.9",
+      "body": "Hi guys,\nI have an issue (no crash) with express 4.9.0 or 4.10.0, node 0.10.33\nwhen I send a \"big\" file ~12.6 MB with `sendFile`\nand browser splits the request in 3 chunks (1 HTTP code 200 + 2 HTTP code 206)\n\nerror:\n\n``` shell\nError: write EPIPE\n    at errnoException (net.js:904:11)\n    at Object.afterWrite (net.js:720:19)\n```\n\ntesting code\n\n``` js\nvar app = require('express')();\napp.get('/', function(req, res) {\n\n    res.sendFile(__dirname + '/a.pdf');\n});\napp.listen(3000);\n```\n\non express 4.8.0, node 0.10.33\nI haven't error with same code\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "b326ae89df48faac64f22be0eca0a86c87b203ee",
+      "parent": "869ddd775c07045f0a6ad1278aaa3447e50667d6",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              401,
+              402
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2399,
+      "title": "Unhandled exception in express routing",
+      "body": "On a system I deployed today (against npm package version 4.9.7), I've been getting this stacktrace on approximately an hour cadence. I'm trying to get the actual request being made. It is almost certainly from some internet scammer's http request as this is a test system that isn't indexed by google, but is open to the internet. The path is undefined.\n\n```\n/home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:243\n    var c = path[layerPath.length];\n                ^\nTypeError: Cannot read property '0' of null\n    at trim_prefix (/home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:243:17)\n    at /home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:237:9\n    at Function.proto.process_params (/home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:312:12)\n    at /home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:228:12\n    at Function.match_layer (/home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:295:3)\n    at next (/home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:189:10)\n    at Function.proto.handle (/home/nodeuser/UkWebsite/node_modules/express/lib/router/index.js:165:3)\n    at Function.app.handle (/home/nodeuser/UkWebsite/node_modules/express/lib/application.js:141:10)\n    at Server.app (/home/nodeuser/UkWebsite/node_modules/express/lib/express.js:28:9)\n```\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "68290ee87af9d6366e9d153882463f23f4f6bdb5",
+      "parent": "661435256384165bb656cb7b6046b4138ca24c9e",
+      "files": [
+        {
+          "path": "lib/router/layer.js",
+          "ranges": [
+            [
+              97,
+              97
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2389,
+      "title": "Router parameter is not extracted if array of paths provided on route",
+      "body": "I am using express.Router to build routes using Router.param() to preprocess a parameter and Router.get() to set the route path.\n\nWhen an array of paths is provided to the Router.get() call, all route paths exist and are executed, but only the last provided path in the array has the parameter appearing as expected.  For any other paths in the array, the parameter does not exist and Router.param() is not called.\n\nPer [API doc for app.use()](http://expressjs.com/api.html#app.use), an array of paths is acceptable, and the routes clearly exist and get called at every path provided - however the parameter is never extracted except in the last provided path.\n\nTo recreate, I created a base app using command line \"express\" tool. In the newly created routes/user.js, I added:\n\n```\nrouter.param('user', function(req, res, next, user_id) {\n    res.write(\"PARAM CHECK look up user \" + user_id + \"\\n\");\n    req.query.user_id = user_id;\n    next();\n});\n\nrouter.get('/:user', function(req, res, next) {\n    res.end(\"GET USER \" + req.query.user_id + \"\\n\");\n});\n\nrouter.get('/:user/happy', function(req, res, next) {\n    res.end(\"HAPPY USER \" + req.query.user_id + \"\\n\");\n});\n\nrouter.get(['/:user/sad', '/:user/glum', '/:user/morose'], function(req, res, next) {\n    res.end(\"SAD USER \" + req.query.user_id + \"\\n\");\n});\n```\n\nResults from the routes:\n\n```\ncurl http://localhost:3000/users/me/happy\nPARAM CHECK look up user me\nHAPPY USER me\n\ncurl http://localhost:3000/users/me/morose\nPARAM CHECK look up user me\nSAD USER me\n\ncurl http://localhost:3000/users/me/glum\nSAD USER undefined\n\ncurl http://localhost:3000/users/me/sad\nSAD USER undefined\n```\n\nDumping req.params to the console on the failed calls returning \"undefined\", I see:\n`{ user: undefined }`.   The parameter was recognized as existing in the route path, but was never properly extracted within the routing mechanism.\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "94f10c26cb6f84960bf2d61cecaf0d64fa5c03da",
+      "parent": "efd2dfb8c82e42b43f3d7f03181381d390d9174d",
+      "files": [
+        {
+          "path": "lib/router/layer.js",
+          "ranges": [
+            [
+              7,
+              7
+            ],
+            [
+              112,
+              112
+            ],
+            [
+              118,
+              118
+            ],
+            [
+              121,
+              124
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2362,
+      "title": "Empty string no longer a valid path for app.use in 4.9.1",
+      "body": "This might be a known issue, it might be that it should never have worked in the first place, it might be that I'm losing the plot, but I spotted this and thought it worth raising just in case.\n\nUp to and including express 4.9.0 the following works such that if `someVarThatMightBeEmptyOrAValidPath` is an empty string, the middleware is mounted at the fallback of \"/\".\n\n```\napp.use(someVarThatMightBeEmptyOrAValidPath, function (res, req, next) {\n    next();\n});\n```\n\nHowever, after an upgrade to 4.9.1 the code causes the following error:\n\n`ERROR: Router.use() requires callback function but got a [object String]`\n\nI've changed the code in question to use an if statement to check for an empty string, bit messy but no big deal. However, as this does represent an admittedly obscure breaking change between patch versions I'm guessing this might not have been intended?\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "3c1a96436237e4dc920786030b05b4903b9dcfff",
+      "parent": "947fb8b27425851f3316ae9d39df5035085dde4a",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              168,
+              168
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2356,
+      "title": "app.use() array argument fails on default mount path",
+      "body": "When the mount path is not specified, app.use() fails if the first argument is an array.\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "cf41a8f25434bde16ee8606ce12bb699ef9de39e",
+      "parent": "1716e3b067af5acaeeee4165a865e0b670300aee",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              159,
+              159
+            ],
+            [
+              161,
+              162
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2340,
+      "title": "Using .end() causes Firefox No Element Found error",
+      "body": "In the event where you want to just send back an error code the proper way seems to be as follows:\n\n```\nres.status(500).end();\n```\n\nHowever this results in an error in Firebug that says \"no element found\" and gives \"Server path name\":1 and this links to an empty file referring to the path that it tried on the server. Firefox expects the response to be valid XML with a single root element. If it is not, Firefox issues the \"no element found\" error.\n\nI was able to avoid this by instead doing:\n\n```\nres.set({ 'Content-Type': 'text/plain'});\nres.status(500).end();\n```\n\nOR\n\n```\nres.status(500).send({});\n```\n\nWhat is the preferred way to handle this? Could .end() be changed to set the content type to \"text/plain\"?\n",
+      "labels": [],
+      "sha": "12f92a50dc59887c30f4c6f23fdfbfc616dcbef5",
+      "parent": "51d33edb7973cb9ecec404d03e62d1ef9dff4a92",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              305,
+              305
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2284,
+      "title": "4.8 res.download produces deprecated warning about res.sendfile",
+      "body": "Apparently res.download internally calls res.sendfile (lowercase f) so it triggers the deprecation warning, even though I never actually wrote res.sendfile anywhere in my code.\n\nI guess it should be changed to res.sendFile internally in res.download though I see there is some discussion on whether that's going to stick or not so.....\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "1150ca7264fe868a7685302987edb5bb564b0faf",
+      "parent": "4aea02310ad7738fb1b3bac08de5424d82bfe4c6",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              21,
+              21
+            ],
+            [
+              547,
+              547
+            ],
+            [
+              549,
+              549
+            ],
+            [
+              561,
+              561
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2233,
+      "title": "app.mountpath incorrectly set when path not specified",
+      "body": "It seems that commit https://github.com/visionmedia/express/commit/997a558a73eb49d7f3b99ceec82c4c88bd3424a0 modified checking for arguments to `app.use`, setting `mount_path` and `mount_app` respectively. The code reads as if these resolved values should be used once they're set, however [line 171](https://github.com/visionmedia/express/blob/8ba3f39b33042f59d50ef5b5fb87109d3f3a2a26/lib/application.js#L171) sets the mounted app's `mountpath` to the original `path` argument, which in some cases is the mounted app itself, creating a circular reference. The line appears to have been intended to be:\n\n``` javascript\nmount_app.mountpath = mount_path;\n```\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "3e32721e24bb0169cbb348ae4654caa90fdfb1c0",
+      "parent": "8ba3f39b33042f59d50ef5b5fb87109d3f3a2a26",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              171,
+              171
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2163,
+      "title": "router will voids req.params in following handle",
+      "body": "![screen shot 2014-06-06 at 5 08 03 pm](https://cloud.githubusercontent.com/assets/2306358/3198488/5b11174a-ed5a-11e3-9f98-af3207d51d72.png)\n\nHere I couldn't get req.params[0] in the handle which is placed after the router.\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "b89a597029c8e0c7fe5e97d326853f7acacf0f77",
+      "parent": "746044b6c2886c6bc6d60c38ef423b5a7e9e8f54",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              135,
+              135
+            ],
+            [
+              137,
+              141
+            ],
+            [
+              263,
+              269
+            ],
+            [
+              452,
+              452
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2170,
+      "title": "app.param doesn't work for POST requests",
+      "body": "Using express 4.x, app.param does not seem to even execute for POST requests.\n### Sample code:\n\n``` javascript\nvar express = require('express');\nvar app = express();\napp.param('test', function(req, res, next, val) {\n    req.params.test = 'b';\n    next();\n});\n\napp.get('/:test', function(req, res) { res.send(req.params.test + '\\n'); });\napp.post('/:test', function(req, res) { res.send(req.params.test + '\\n'); });\n\napp.listen(4000);\n```\n### Expected result:\n\n```\n$ curl http://localhost:4000/a\nb\n$ curl -X POST http://localhost:4000/a\nb\n```\n### Actual result:\n\n```\n$ curl http://localhost:4000/a\nb\n$ curl -X POST http://localhost:4000/a\na\n```\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "6775658ed5cbac13f2d24c89e23ed967ad6a66ba",
+      "parent": "7df7f7a575df4cf26c1d43535a6a1a6b8778933c",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              323,
+              324
+            ],
+            [
+              327,
+              327
+            ],
+            [
+              338,
+              338
+            ],
+            [
+              340,
+              340
+            ],
+            [
+              343,
+              344
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2149,
+      "title": "bad .param(name, fn) behaviour when a parameter and route is matched more than once",
+      "body": "I'm a very new Node.js and Express user (started using them this month) but I think if a parameter is rejected, like for example if `id` is not a number, all routes expecting that parameter should be avoided, but that doesn't happen in 4.3.1. If you have a `.param()` callback rejecting/skipping a value and there are more than one route expecting the variable related and matching the route pattern, the second route will be called instead of also being skipped like the first.\n\nThe test code below stopped working at 4.3.1 version. Instead of getting `get.new` we now get `get.id`. I tried to find the root cause of this issue but unfortunately I started using Express and Node.js last month and I do not know its internals enough to fix the problem. Anyway, it seems that it is somehow related to the commits 31b2e2d7b4774eed16a93f9a8a20a9967e91e524 and its reversion 7f049164b7f253166b43b789475971d6dd8ec2c0.\n\nShould I make a pull request to ask for this test to be merged even known that it still fails? Could someone please take a look at it?\n\n```\ndiff --git a/test/app.param.js b/test/app.param.js\nindex 923cbc3..15abaee 100644\n--- a/test/app.param.js\n+++ b/test/app.param.js\n@@ -194,5 +194,30 @@ describe('app', function(){\n       .get('/user/123')\n       .expect('name', done);\n     })\n+\n+    it('should defer all the param routes', function(done){\n+      var app = express();\n+\n+      app.param('id', function(req, res, next, val){\n+        if (val == 'new') return next('route');\n+        return next();\n+      });\n+\n+      app.all('/user/:id', function(req, res){\n+        res.send('all.id');\n+      });\n+\n+      app.get('/user/:id', function(req, res){\n+        res.send('get.id');\n+      });\n+\n+      app.get('/user/new', function(req, res){\n+        res.send('get.new');\n+      });\n+\n+      request(app)\n+      .get('/user/new')\n+      .expect('get.new', done);\n+    })\n   })\n })\n```\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "fb2d9180569ae5bae5ba68aa79c95ed825af3899",
+      "parent": "dfefea5e9db42c90d8f2c5ff591316ed642c17f4",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              292,
+              292
+            ],
+            [
+              314,
+              314
+            ],
+            [
+              316,
+              316
+            ],
+            [
+              320,
+              320
+            ],
+            [
+              330,
+              330
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2133,
+      "title": "Routes execution order not honored",
+      "body": "Hi!\n\nI have an app where routes look like this (simplified)\n\n``` javascript\napp.get('/stuff', doStuff)\n# ... (more routes)\napp.get('*', catchAll)\n```\n\nAfter upgrading from 4.2.0 to 4.3.0 route '/stuff' stopped getting executed, though it is assigned first, it calls render and it should stop there. If you change the catch all route to '/*' it works again.\n\nI was wondering if it is an expected change (didn't notice in the History.md) and if it is going to change again. Currently it looks like defining a catch all basically kills your routing.\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "7f049164b7f253166b43b789475971d6dd8ec2c0",
+      "parent": "4e12a728736735400c72035cd800b7f1a57ed2f5",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              34,
+              34
+            ],
+            [
+              411,
+              413
+            ],
+            [
+              415,
+              415
+            ],
+            [
+              432,
+              432
+            ],
+            [
+              541,
+              569
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2121,
+      "title": "Repeated call parameters and context changes id",
+      "body": "test.js\n\n``` JavaScript\nvar express = require('express')\n  , Router = express.Router\n  , assert = require('assert')\n  , pending = require('./support/pending')\n\ndescribe('Router', function () {\n  it('should not call a repeat', function (done) {\n    done = pending(3, done);\n\n    var users = Router()\n      , messages = Router()\n      , comments = Router();\n\n    comments.get('/comments', function (req, res, next) {\n      res.end(req.user);\n    });\n\n    users.param('_user', function (req, res, next, _user) {\n      setTimeout(function () {\n        req.user = _user;\n        next();\n      }, 0);\n    });\n\n    users\n      .use('/users/:_user/', messages)\n      .use('/users/:_user/', comments);\n\n    users.handle({ url: '/users/1/comments', method: 'GET' }, {\n      end: function (user) {\n        return assert.equal(user, 1);\n      }\n    }, done);\n    users.handle({ url: '/users/2/comments', method: 'GET' }, {\n      end: function (user) {\n        return assert.equal(user, 2);\n      }  \n    }, done);\n    users.handle({ url: '/users/3/comments', method: 'GET' }, {\n      end: function (user) {\n        return assert.equal(user, 3);\n      }  \n    }, done);\n  })\n})\n```\n\npending.js\n\n``` JavaScript\nmodule.exports = function(n, fn){\n  return function(err){\n    if (err) return fn(err);\n    --n || fn();\n  }\n};\n```\n1. When you use nested routers params is called as many times as the same routers and embedded.\n2. When done several synchronous requests and parameters used in the output of the flow is lost context parameter and all parameters in requests are the last parameter.\n\nThe main role is played here `setTimeout` in param and multi use nested routers.\n",
+      "labels": [
+        "bug",
+        "enhancement",
+        "4.x"
+      ],
+      "sha": "98d17e2293fe1a1bc55402d7aabbf766d4d2257f",
+      "parent": "ababa6ae5b5e2aafa183817f292adcb19fa1c917",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              124,
+              124
+            ],
+            [
+              203,
+              203
+            ],
+            [
+              260,
+              260
+            ],
+            [
+              265,
+              265
+            ],
+            [
+              268,
+              269
+            ],
+            [
+              276,
+              276
+            ],
+            [
+              295,
+              296
+            ],
+            [
+              299,
+              303
+            ],
+            [
+              307,
+              308
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2116,
+      "title": "wrong method calling on HEAD request",
+      "body": "Hi! \ni'm trying to send the HEAD request, but express calls app.get() method instead app.head(). The issue appeared after upgraded from veriosn 3 to version 4.2. Before the upgrade it worked fine.\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "31b2e2d7b4774eed16a93f9a8a20a9967e91e524",
+      "parent": "8fe8d740565bdedd3cb12bcb6d8f8648e455eccf",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              32,
+              32
+            ],
+            [
+              402,
+              404
+            ],
+            [
+              406,
+              406
+            ],
+            [
+              423,
+              425
+            ],
+            [
+              533,
+              533
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2016,
+      "title": "res.format error is not catchable by Router error middleware",
+      "body": "Hi, \nIs it an expected behavior to not be able to catch `res.format` error when used inside a Router route handler?\n\nExample code\n\n``` javascript\nvar app = express()\n  , router = express.Router()\n\nrouter.get('/', function(req, res){\n  res.format({\n     json : function() { res.send(200) }\n  })\n})\nrouter.use(function(err, req, res, next) {\n  // We should get a Not Acceptable error here if requesting with a wrong accept header\n  next()\n})\napp.use(router).listen(3000)\n```\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "bc9bcb0317400ffa70d89e558305305fd0bcac18",
+      "parent": "e4302b21208c90ae86949933063ccfc1c9fd5c54",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              9,
+              9
+            ],
+            [
+              131,
+              131
+            ],
+            [
+              134,
+              135
+            ],
+            [
+              140,
+              140
+            ],
+            [
+              143,
+              143
+            ],
+            [
+              234,
+              234
+            ],
+            [
+              236,
+              236
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2104,
+      "title": "res.jsonp throws when callback is object",
+      "body": "The following will cause an error:\n\n``` javascript\n// curl http://localhost:3000/ping?callback[a]=something\napp.get('/ping',function(req,res){\n  res.jsonp('pong');\n});\n```\n\nThank you, query parsing with fancy object interpretation :)\n",
+      "labels": [
+        "bug",
+        "3.x",
+        "4.x"
+      ],
+      "sha": "d58ca520c8d30f65bb506dbd84009c405bd444e4",
+      "parent": "c99fa6a19268e87b300c1775f90814a23095f199",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              239,
+              239
+            ],
+            [
+              241,
+              242
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2102,
+      "title": "req.host does not work with IPv6 literal addresses",
+      "body": "When access a web site using an IPv6 literal address (like `http://[::1]:3000/`) the value of `req.host` will be garbled (specifically, `[`).\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "c99fa6a19268e87b300c1775f90814a23095f199",
+      "parent": "d5815922caca984435cbd4d75aeaf12afe73b8cb",
+      "files": [
+        {
+          "path": "lib/request.js",
+          "ranges": [
+            [
+              479,
+              479
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 2029,
+      "title": "thrown error in Route not handled by error handler in route",
+      "body": "An error passed into `next` would be handled by error handler in route, but not a thrown error, because `Route#dispatch` doesn't invoke the handlers in a try/catch block:\n\n``` js\napp.get(\"/bar\",function(req,res,next) {\n  next(new Error(\"bar error\")) ;\n},function(err,req,res,next) {\n  // will handle errors generated within this route\n  res.end(\"handled bar\");\n});\n\napp.get(\"/baz\",function(req,res,next) {\n  throw new Error(\"baz error\");\n},function(err,req,res,next) {\n  // won't capture thrown error in route. kinda surprising?\n  res.end(\"handled baz\");\n});\n```\n\nIt's a little surprising. Is it intentional behaviour?\n",
+      "labels": [],
+      "sha": "d72f27909fd869908998a7650172782e13c6dca4",
+      "parent": "1ee5329b1c93d2a4d9aac8c8a234d63473c6b9ca",
+      "files": [
+        {
+          "path": "lib/router/route.js",
+          "ranges": [
+            [
+              90,
+              90
+            ],
+            [
+              97,
+              97
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1995,
+      "title": "Route gets called twice when using params and throwing error",
+      "body": "I really thought I was going crazy, but after lots of debugging I was finally able to write a simple reproducible test case. This is for express `4.0.0-rc3`.\n\nWhen having routes that uses params (`app.get('/test/:id', ...)`) and throws an error, the route will be called twice. It also ignores when my custom error handler writes to the socket and uses the default 500 to output a page to the client.\n\n``` js\n\nvar express = require('express');\n\nvar incomingRequests = 0;\nvar routeCalled = 0;\n\napp = express();\n\napp.use(function (req, res, next) {\n  incomingRequests += 1;\n  next();\n});\n\napp.get('/test/:id', function (req, res) {\n  routeCalled += 1;\n\n  console.log(' --- ');\n  console.log('incomingRequests', incomingRequests);\n  console.log('routeCalled', routeCalled);\n  console.log(' --- ');\n\n  throw new Error('Error in get');\n});\n\napp.listen(1337);\n```\n\nStart the app and hit the route:\n- `node twice.js`\n- `curl localhost:1337/test/2`\n",
+      "labels": [],
+      "sha": "cb1fbce46b078dff2da0aab4dcf1d3c2ce840e24",
+      "parent": "cc38cccae1f7a4fb860039cbca6112f2fcb0bf4a",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              283,
+              283
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1804,
+      "title": "incorrect relative paths with res.location",
+      "body": "per https://github.com/visionmedia/express/pull/1802#discussion_r7386223, `res.location('./relative')` currently sends an incorrect URL. \n- `/posts` -> `./new` should resolve to `/new`, not `/posts/new`\n- `/posts/` -> `./new` should resolve to `/posts/new` (which it does correctly)\n\nbut this would break backwards compatibility, so i would change this in 4.x unless people care.\n\nEDIT: meh, we'll probably just remove this in the future. browsers handle them correctly, anyways\n",
+      "labels": [
+        "bug",
+        "4.x"
+      ],
+      "sha": "aac1d52c4fa1ce19e17bb2b4e06669e8756f6816",
+      "parent": "f41d09a3cf0592b65a1359495b65d3d7cf949c50",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              616,
+              629
+            ],
+            [
+              636,
+              638
+            ],
+            [
+              643,
+              656
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1826,
+      "title": "res.redirect('toString') fails with 500",
+      "body": "As well as all other `Object.prototype` members due to this implementation bug: https://github.com/visionmedia/express/blob/1e638663de5049aea04c3d76bb14e4512e79f324/lib/response.js#L641-L644\n\nA proper implementation would simply be\n\n``` js\nif(url === 'back')\n  url = req.get('Referrer') || '/';\n```\n\nI'll send a PR later if someone doesn't beat me to it.\n\n**edit:** Here's a test case to reproduce the error:\n\n``` js\nvar express = require('express');\nvar app = express();\n\napp.get('/toString', function(req, res){\n  var body = 'Hello World';\n  res.setHeader('Content-Type', 'text/plain');\n  res.setHeader('Content-Length', body.length);\n  res.end(body);\n});\n\napp.get('/redirect', function(req, res){\n  res.redirect('toString');\n});\n\napp.listen(3000);\nconsole.log('Listening on port 3000');\n```\n",
+      "labels": [],
+      "sha": "de54af40615d154978cfd8ef6af4f4b84855f58b",
+      "parent": "1e638663de5049aea04c3d76bb14e4512e79f324",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              608,
+              609
+            ],
+            [
+              640,
+              644
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1744,
+      "title": ".format() doesn't set charset.",
+      "body": "shouldn't `utf-8` be the default ?\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "69290cad6fc66154181650d4eedd10d487488ad5",
+      "parent": "b66c7da05f8f7e1f58f69ddbcb2a6bb7b1fd4587",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              471,
+              471
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1370,
+      "title": "In view-locals, is `/locals` supposed to fail?",
+      "body": "In the example [view-locals](https://github.com/visionmedia/express/blob/master/examples/view-locals/index.js), an error is generated when visiting the url `localhost:3000/locals` since [users.jade](https://github.com/visionmedia/express/blob/master/examples/view-locals/user.jade) can't find variable `users`.\n\n```\napp.get('/locals', function(req, res){\n  res.render('user', { title: 'Users' });\n});\n```\n\nIs this expected behavior or a bug? \n",
+      "labels": [],
+      "sha": "44d0625e919ff6f600ec91dffd0e8b7d9333b9ad",
+      "parent": "c492cde0488a327c8a163f30121db4ce8caa7c65",
+      "files": [
+        {
+          "path": "examples/view-locals/index.js",
+          "ranges": [
+            [
+              104,
+              108
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1226,
+      "title": "More specific error objects",
+      "body": "Does anyone else think it would be a good idea to have error objects specific to the various error that can possibly arise from the Express framework?\n\nWe could have a ViewNotFound type that could be sent when a view is not found instead of just a regular Error object. In which case we could just do an 'instanceof' on the error object to identify and handle common errors.\n\nAnother way to do it would be to assign to the 'number' property of the Error object and provide constants that represent common errors.\n",
+      "labels": [],
+      "sha": "26eeb64640ca15a494edd1c54d0b0c4c677f52bd",
+      "parent": "5426eb0b62b8307c00939e51357f03510a5eacff",
+      "files": [
+        {
+          "path": "lib/application.js",
+          "ranges": [
+            [
+              493,
+              493
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 1128,
+      "title": "Easy bug fix for JSONP callback when callback contains \"[]\" ex.: callback=callbacks[123]",
+      "body": "https://groups.google.com/forum/?fromgroups#!topic/express-js/WhhfcQIZgPc\n\nWhen my callback looks like callbacks[123] it's converted to \ncallbacks123 and this leads to an error. I cannot change the code for \nthe client because it uses a framework (qooxdoo) which manages by \nitself the jsonp stuff. So this is the problem: \n\nlib/response.js, Line 139: body = callback.replace(/[^\\w$.]/g, '') + \n'(' + body + ');'; \n\nIt's removing the  \"[\" and \"]\" when it shouldn't remove them.. \n\nA fix it's here\nryandesign:\nSo if this is to be corrected as Totty suggests, and \"[\" and \"]\" are to be allowed, then the corrected line would be: \nbody = callback.replace(/[^\\w$.[]]/g, '') + '(' + body + ');'; \n",
+      "labels": [],
+      "sha": "df2584cc3bca2829eeb2799df910ce27e317f67e",
+      "parent": "4de95c0e7b4250b0517f49a3ac11b787e94439d5",
+      "files": [
+        {
+          "path": "lib/response.js",
+          "ranges": [
+            [
+              162,
+              162
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 809,
+      "title": "Consider error-handling middleware for route-specifics etc",
+      "body": "could open up some nice granular error handling, though I think we need to come up with some use-cases but it will normalize the api anyway\n",
+      "labels": [
+        "3.x"
+      ],
+      "sha": "f9772727329628a7afeb06eb719e9fcb3ca8178b",
+      "parent": "d10b7b43ea230170f4a00ee0829e933d2e8909b9",
+      "files": [
+        {
+          "path": "lib/router/index.js",
+          "ranges": [
+            [
+              195,
+              195
+            ],
+            [
+              219,
+              219
+            ],
+            [
+              276,
+              279
+            ]
+          ]
+        },
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              182,
+              183
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 733,
+      "title": "remove app.error() in 3.x",
+      "body": "added confusing with little gain, and helps give people a reason to ignore learning how connect handles errors. the only benefit of app.error is that you can place these _anywhere_ in any order, and they will remain at the bottom of the middleware stack, however this could easily be done in config:\n\n```\napp.use(...);\napp.use(app.router);\napp.use(myErrorHandler);\n```\n\nwhere myErrorHandler is a function with an arity of 4, aka `(err, req, res, next)`\n",
+      "labels": [
+        "3.x"
+      ],
+      "sha": "456a98566635b040b18b2511b2740ee3b66f8bff",
+      "parent": "261203d6c18ca27b261e672cae5ba751fd0b4d58",
+      "files": [
+        {
+          "path": "lib/http.js",
+          "ranges": [
+            [
+              67,
+              67
+            ],
+            [
+              114,
+              117
+            ],
+            [
+              176,
+              199
+            ],
+            [
+              359,
+              372
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 720,
+      "title": "Error: failed to locate view \"layout\"",
+      "body": "Just updated express and keep getting this error when directory layout is like:\n- views\n  - frontend\n    - room\n      - index.jade\n      - layout-room.jade\n\nand my view function is:\n\n`res.render('frontend/room/index', {\n  layout: 'layout-room'\n});`\n\nThis was working fine until I updated, if that helps.\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "0db7f26ad3fec2d21ce05893ba91e25ace186ab0",
+      "parent": "35370da45864ac5d982ed41aef7b488d558ff593",
+      "files": [
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              96,
+              96
+            ],
+            [
+              98,
+              98
+            ],
+            [
+              105,
+              105
+            ],
+            [
+              109,
+              109
+            ],
+            [
+              165,
+              165
+            ],
+            [
+              363,
+              363
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 637,
+      "title": "View cache breaks with vhosts (somewhere between 2.2.0 and 2.2.1)",
+      "body": "I have an app which is using connect.vhost to redirect to a few express servers and after updating express I noticed an issue with view being read from the wrong server.\n\nMy setup is something like this:\n\nvhosts.js \na/server.js\na/views/index.js\na/views/athing.js\nb/server.js\nb/views/index.js\nb/views/bthing.js\n\nWhere vhosts.js is a simple connect server, running through cluster with these vhosts:\n- a.example.com -> a/server.js\n- b.example.com -> b/server.js\n\nI guess the problem is that both servers have a view like \"./views/index.js\". It seems it attempts to render the view of the server that was visited first, no matter which one of the servers you visit, which causes a crash because both servers don't use the same locals and well, it's just the wrong view being rendered.\n\nCould it be that the cache is not using an absolute path for the views? And it used to before 2.2.1?\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "3d242a607e3da4250d9fe3c6f2b65b6e9294a08e",
+      "parent": "bc68e5e7a30b1948e80e9a3d7671d8cd9437eac8",
+      "files": [
+        {
+          "path": "lib/http.js",
+          "ranges": [
+            [
+              46,
+              46
+            ]
+          ]
+        },
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              24,
+              29
+            ],
+            [
+              332,
+              333
+            ],
+            [
+              369,
+              369
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 631,
+      "title": "Partial lookup should check _ first",
+      "body": "for example if you have `./edit` and `./_edit` the latter should take precedence\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "ccc39e5aa2db38b246f4d3149c3ce0305d34dff4",
+      "parent": "53d4da2a9c47a9c838cf50f2ba4269b40a01dc25",
+      "files": [
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              342,
+              342
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 610,
+      "title": "app.put() doesn't get the \"data\" from curl",
+      "body": "# Works on node.js:\n\nNode code:\n\n```\nrequire('http').createServer(function(req,res) {\n    req.on('data', function(data) {\n        console.log(data); // Is run\n    });\n    req.on('end', function() {\n        console.log('Request ended'); // Is run\n    });\n    res.end();\n}).listen(3000);\n```\n\nConsole code:\n\n```\ncurl -X PUT http://localhost:3000/way/items/sell_items/add_items -d \"this data is catched by node.js\"\n=> \"ok\": true\n```\n\n// on node terminal:\n    => this data is catched by node.js\n    => Request ended\n# Doesn't work on express:\n\nExpress code:\n\n```\napp.put(':paths(*)', function(req, res) {\n    req.on('data', function(data) {\n        console.log(data) // Isn't run\n    });\n\n    req.on('end', function() {\n        console.log(\"request ended\") // Isn't run\n    });\n\n    res.send({\n        \"ok\": true // Is sent\n    })\n});\n```\n\nConsole code:\n\n```\ncurl -X PUT http://localhost:3000/way/items/sell_items/add_items -d \"this data isn't catched by express\"\n=> \"ok\": true\n```\n",
+      "labels": [],
+      "sha": "371d66ba2a549bf24d35c785773998debcab6db3",
+      "parent": "25bddf3fb5e4a9c809e7aa22c3340970fc3b378f",
+      "files": [
+        {
+          "path": "lib/view.js",
+          "ranges": [
+            [
+              348,
+              348
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 459,
+      "title": "Rename \"pages\" example to \"error-pages\"",
+      "body": "something more descriptive \n",
+      "labels": [],
+      "sha": "0526a24cf3fe135c8579e554818989a70f6f1c32",
+      "parent": "c4ba1b025ab3318f32200eaffe09ca31a3d71aa2",
+      "files": [
+        {
+          "path": "examples/pages/app.js",
+          "ranges": [
+            [
+              1,
+              103
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 402,
+      "title": "Multiple Set-Cookie headers",
+      "body": "will be an issue with connect as well\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "2e8e705bab4f2f66d5f0555d863540b41f85ab09",
+      "parent": "ab3812432b53b1d8db369f33f599d381771f1111",
+      "files": [
+        {
+          "path": "lib/express/response.js",
+          "ranges": [
+            [
+              18,
+              18
+            ],
+            [
+              172,
+              172
+            ],
+            [
+              180,
+              182
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 387,
+      "title": "Allow error() handlers to be defined anywhere",
+      "body": "in config blocks etc, currently they must be below routes which is annoying\n",
+      "labels": [],
+      "sha": "ae5b0dbc292039d5ff0150905f859b012b4af376",
+      "parent": "95aa957c804480a9b5c3e9a0cceadd74c2219a47",
+      "files": [
+        {
+          "path": "lib/express/server.js",
+          "ranges": [
+            [
+              33,
+              33
+            ],
+            [
+              73,
+              73
+            ],
+            [
+              160,
+              160
+            ],
+            [
+              168,
+              170
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 345,
+      "title": "Defer routing middleware",
+      "body": "Usage of middleware after the createServer() constructor is causing ordering\nissues such as bodyDecoder having not decoded urlencoded request bodies \nbefore reaching the route\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "0550755c7d27f755153ef93cac2e4c26e21dd77f",
+      "parent": "47602f267a29b28dbdfff35d8bceafbe93c03663",
+      "files": [
+        {
+          "path": "lib/express/server.js",
+          "ranges": [
+            [
+              51,
+              53
+            ],
+            [
+              191,
+              191
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 292,
+      "title": "session.length not working properly with Opera",
+      "body": "Refreshing the chat example app in Opera results in the number of users online increasing by one each time. This is Opera 10.10 on OSX Leopard\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "eef1ff9e8702f67a3c891032257460b43a70b5d0",
+      "parent": "9202c7504bf6fd1dea0183ab6239ba609929e448",
+      "files": [
+        {
+          "path": "examples/chat/app.js",
+          "ranges": [
+            [
+              11,
+              11
+            ]
+          ]
+        },
+        {
+          "path": "lib/express/plugins/session.js",
+          "ranges": [
+            [
+              212,
+              212
+            ]
+          ]
+        },
+        {
+          "path": "spec/spec.plugins.session.js",
+          "ranges": [
+            [
+              16,
+              16
+            ],
+            [
+              18,
+              18
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/express",
+      "issue": 286,
+      "title": "problem with param",
+      "body": "with: \n<code>/message?last=0</code>\n\n<code>this.param('last') == undefined</code>\n\nThis is because: <code>0 || undefined === undefined</code> rather than <code>0</code>\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "b994509b9d1c41dba59b0e37665b78ddb2040f17",
+      "parent": "6571e19e8fe4b03675640dac54da51696c23c47a",
+      "files": [
+        {
+          "path": "lib/express/request.js",
+          "ranges": [
+            [
+              81,
+              81
+            ],
+            [
+              83,
+              84
+            ],
+            [
+              85,
+              85
+            ],
+            [
+              93,
+              95
+            ]
+          ]
+        },
+        {
+          "path": "spec/spec.request.js",
+          "ranges": [
+            [
+              206,
+              206
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    2729,
+    6121,
+    6120,
+    6119,
+    6117,
+    6115,
+    6114,
+    6112,
+    2237,
+    4835,
+    5404,
+    5430,
+    5429,
+    5414,
+    5490,
+    5312,
+    5193,
+    5195,
+    5233,
+    4210,
+    5484,
+    5483,
+    5162,
+    5137,
+    5131,
+    5130,
+    5113,
+    5117,
+    5124,
+    5027,
+    5032,
+    5013,
+    5014,
+    4926,
+    4914,
+    4898,
+    4880,
+    4887,
+    4891,
+    4884,
+    4890,
+    4872,
+    4882,
+    4336,
+    3936,
+    4174,
+    3587,
+    4855,
+    4223,
+    4802,
+    4803,
+    4592,
+    4596,
+    4868,
+    4867,
+    4866,
+    4860,
+    3710,
+    4843,
+    4120,
+    4814,
+    4805,
+    4797,
+    3361,
+    3621,
+    4321,
+    4471,
+    4011,
+    4765,
+    4744,
+    4337,
+    4205,
+    4155,
+    4192,
+    4714,
+    4340,
+    4574,
+    4673,
+    4667,
+    4572,
+    4573,
+    4643,
+    4564,
+    4554,
+    4635,
+    4587,
+    4628,
+    4376,
+    4370,
+    4343,
+    4354,
+    4351,
+    4286,
+    4327,
+    4315,
+    4055,
+    4211,
+    4144,
+    4143,
+    4102,
+    3992,
+    4119,
+    3860,
+    3579,
+    3958,
+    3946,
+    3455,
+    3708,
+    3486,
+    3846,
+    3878,
+    3867,
+    3868,
+    3875,
+    3859,
+    3873,
+    3812,
+    3810,
+    3827,
+    3494,
+    3495,
+    2795,
+    2797,
+    3111,
+    3582,
+    3617,
+    3655,
+    3706,
+    3558,
+    3677,
+    3678,
+    3598,
+    3599,
+    3718,
+    3540,
+    3519,
+    3561,
+    3524,
+    3448,
+    3465,
+    3445,
+    3439,
+    3436,
+    2211,
+    3197,
+    3431,
+    3435,
+    3268,
+    3269,
+    3327,
+    3370,
+    3434,
+    3426,
+    3430,
+    3313,
+    3314,
+    3432,
+    3251,
+    2941,
+    2942,
+    3387,
+    3383,
+    3385,
+    3312,
+    3353,
+    3286,
+    3337,
+    3310,
+    3305,
+    3307,
+    3304,
+    3292,
+    3293,
+    3266,
+    3256,
+    3181,
+    3185,
+    3243,
+    3245,
+    3249,
+    3252,
+    3221,
+    3241,
+    3240,
+    3239,
+    3223,
+    3236,
+    3233,
+    3228,
+    3222,
+    3217,
+    3224,
+    2241,
+    2371,
+    1967,
+    2613,
+    3103,
+    3164,
+    3215,
+    3174,
+    2723,
+    3158,
+    2857,
+    2890,
+    3209,
+    3207,
+    3194,
+    3199,
+    3195,
+    3191,
+    2940,
+    2939,
+    2943,
+    3182,
+    3061,
+    3179,
+    3178,
+    3129,
+    3130,
+    3046,
+    2897,
+    3003,
+    2993,
+    3017,
+    2900,
+    2722,
+    2995,
+    2983,
+    2992,
+    2986,
+    2918,
+    2903,
+    2908,
+    2881,
+    2882,
+    2861,
+    2867,
+    2829,
+    2799,
+    2800,
+    2801,
+    2751,
+    2754,
+    2757,
+    2820,
+    2733,
+    2804,
+    2778,
+    2783,
+    2741,
+    2690,
+    2717,
+    2620,
+    2411,
+    2675,
+    2652,
+    2637,
+    2683,
+    2665,
+    2602,
+    2624,
+    2655,
+    2663,
+    2600,
+    2667,
+    2676,
+    2677,
+    2678,
+    2631,
+    2393,
+    2599,
+    2598,
+    2539,
+    2589,
+    2592,
+    2584,
+    2570,
+    2557,
+    2534,
+    2527,
+    2551,
+    2546,
+    2538,
+    2514,
+    2522,
+    2521,
+    2455,
+    2429,
+    2440,
+    2412,
+    2489,
+    2430,
+    2493,
+    2471,
+    2468,
+    2451,
+    2434,
+    2424,
+    2421,
+    2320,
+    2408,
+    2347,
+    2394,
+    2402,
+    2404,
+    2398,
+    2395,
+    2361,
+    2359,
+    2342,
+    2358,
+    2269,
+    2297,
+    2189,
+    2300,
+    2303,
+    2305,
+    2316,
+    2308,
+    2345,
+    2341,
+    2344,
+    2268,
+    2270,
+    2299,
+    2298,
+    2277,
+    1906,
+    2266,
+    2262,
+    2252,
+    2017,
+    2227,
+    2242,
+    2244,
+    2243,
+    2215,
+    2224,
+    2207,
+    2228,
+    2226,
+    2222,
+    2210,
+    2179,
+    2206,
+    2153,
+    2203,
+    2195,
+    2162,
+    2159,
+    2188,
+    2177,
+    2165,
+    2164,
+    2161,
+    2156,
+    1435,
+    2129,
+    2150,
+    2143,
+    1631,
+    2092,
+    2078,
+    2099,
+    2106,
+    2107,
+    2095,
+    2094,
+    2091,
+    2083,
+    2080,
+    2063,
+    2061,
+    2024,
+    2071,
+    2072,
+    2054,
+    2036,
+    1974,
+    1952,
+    1947,
+    1945,
+    1862,
+    1853,
+    1580,
+    1780,
+    1783,
+    1693,
+    1427,
+    1600,
+    1683,
+    1682,
+    1699,
+    1646,
+    1623,
+    1619,
+    1419,
+    1132,
+    1398,
+    1397,
+    1382,
+    1374,
+    1359,
+    1336,
+    1349,
+    1317,
+    1307,
+    1310,
+    1304,
+    1245,
+    1154,
+    1152,
+    1120,
+    887,
+    1105,
+    1078,
+    1072,
+    1065,
+    1053,
+    1032,
+    1024,
+    998,
+    1014,
+    996,
+    941,
+    927,
+    920,
+    904,
+    723,
+    903,
+    885,
+    878,
+    875,
+    880,
+    879,
+    811,
+    842,
+    866,
+    788,
+    834,
+    832,
+    795,
+    829,
+    824,
+    774,
+    813,
+    803,
+    808,
+    801,
+    756,
+    757,
+    748,
+    739,
+    737,
+    730,
+    731,
+    735,
+    701,
+    11,
+    682,
+    639,
+    670,
+    650,
+    644,
+    638,
+    632,
+    628,
+    606,
+    600,
+    447,
+    584,
+    552,
+    539,
+    528,
+    514,
+    507,
+    481,
+    454,
+    102,
+    450,
+    434,
+    439,
+    443,
+    415,
+    419,
+    425,
+    391,
+    411,
+    404,
+    405,
+    390,
+    392,
+    384,
+    376,
+    365,
+    369,
+    366,
+    368,
+    364,
+    358,
+    363,
+    362,
+    352,
+    351,
+    349,
+    348,
+    344,
+    338,
+    342,
+    341,
+    289,
+    299,
+    297,
+    298
+  ]
+}
