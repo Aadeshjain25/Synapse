@@ -43,3 +43,6 @@ mcp-publisher.exe
 .idea/
 
 .env.bench
+
+# Local Claude Code worktrees and settings
+.claude/
