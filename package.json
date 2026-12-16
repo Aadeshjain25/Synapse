@@ -33,6 +33,9 @@
   "pnpm": {
     "overrides": {
       "typescript": "5.9.3"
-    }
+    },
+    "neverBuiltDependencies": [
+      "onnxruntime-node"
+    ]
   }
 }
