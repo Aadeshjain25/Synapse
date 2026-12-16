@@ -8,8 +8,8 @@
  * GitHub allows 60 unauthenticated requests an hour (one per issue here);
  * set GITHUB_TOKEN for more.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 import { repoArgs } from '../args';
 import {
@@ -115,6 +115,7 @@ async function main(): Promise<void> {
       `#${n} ${issue.title.slice(0, 80)} → ${files.map((f) => f.path).join(', ')}`,
     );
   }
+  mkdirSync(dirname(resolve(out)), { recursive: true });
   writeFileSync(out, JSON.stringify(known, null, 2));
   console.log(`${known.cases.length} cases in ${out}`);
 }

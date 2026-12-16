@@ -1,0 +1,682 @@
+{
+  "cases": [
+    {
+      "repo": "fastify/fastify",
+      "issue": 6652,
+      "title": "[Bug] Schema controller checks buildValidator instead of buildSerializer for isCustomSerializerCompiler",
+      "body": "## Summary\nIn `lib/schema-controller.js:34`, the `isCustomSerializerCompiler` flag checks `buildValidator` instead of `buildSerializer`:\n\n```javascript\nisCustomSerializerCompiler: typeof opts?.compilersFactory?.buildValidator === 'function'\n//                                                         ^^^^^^^^^^^^^^ should be buildSerializer\n```\n\n## Impact\n`isCustomSerializerCompiler` is incorrect whenever a user provides only a custom serializer compiler (without a custom validator). This affects downstream code that relies on this flag.\n\n## Fix\n```diff\n- isCustomSerializerCompiler: typeof opts?.compilersFactory?.buildValidator === 'function'\n+ isCustomSerializerCompiler: typeof opts?.compilersFactory?.buildSerializer === 'function'\n```\n",
+      "labels": [],
+      "sha": "d76dbcd58bf6d82bba167cdc74a79d2f74dbcb97",
+      "parent": "d9659819fbbc391d054f1aa4b49ce969a13610dd",
+      "files": [
+        {
+          "path": "lib/schema-controller.js",
+          "ranges": [
+            [
+              34,
+              34
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 6214,
+      "title": "async preValidation with custom validator does not trigger error handler",
+      "body": "### Prerequisites\n\n- [x] I have written a descriptive issue title\n- [x] I have searched existing issues to ensure the bug has not already been reported\n\n\n### Fastify version\n\n5.4.0\n\n### Plugin version\n\n_No response_\n\n### Node.js version\n\n22.11.0\n\n### Operating system\n\nmacOS\n\n### Operating system version (i.e. 20.04, 11.3, 10)\n\n15.5\n\n### Description\n\nErrors thrown from a custom validator while using an async `preValidation` hook are not caught by the error handler. Instead the error is unhandled and propagated to the Node runtime which kills the app. Removing the hook all together or using a synchronous approach (with `done()`) resolves the issue.\n\nThis issue seems similar to https://github.com/fastify/fastify/issues/2707\n\n### Link to code that reproduces the bug\n\nhttps://github.com/jakedipity/scratchspace/tree/main/fastify-bug\n\n### Expected Behavior\n\nError handler should be called (we should see a `setErrorHandler <Error>` logged), the client is given a response, and the instance continues running. Instead the handler is not called, the connection socket hangs up, and the instance crashes.",
+      "labels": [
+        "bug"
+      ],
+      "sha": "d338dca5ab24a4ce0175b4333efe46859ceaffab",
+      "parent": "e1aee4b872aaeabbd4f7074794c1015a518f8d9a",
+      "files": [
+        {
+          "path": "lib/validation.js",
+          "ranges": [
+            [
+              120,
+              120
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 4626,
+      "title": "Error handler for aborted request not called reliably",
+      "body": "### Prerequisites\r\n\r\n- [X] I have written a descriptive issue title\r\n- [X] I have searched existing issues to ensure the bug has not already been reported\r\n\r\n\r\n### Fastify version\r\n\r\n4.14.1\r\n\r\n### Plugin version\r\n\r\n_No response_\r\n\r\n### Node.js version\r\n\r\n18.15.0\r\n\r\n### Operating system\r\n\r\nWindows\r\n\r\n### Operating system version (i.e. 20.04, 11.3, 10)\r\n\r\n11\r\n\r\n### Description\r\n\r\nIn #4611, logic was added to call the error handler when an aborted request is responded to. This broke one of our tests, since in v4.14.0, aborted requests only caused `onRequestAbort` to be called, but not also the error handler, which is behavior that we depended on.\r\n\r\nAfter some investigation, I found out that the error handler isn't even called reliably:\r\n\r\n* When `onRequestAbort` hook is registered, the error handler is called\r\n* When `onRequestAbort` hook isn't registered, the error handler is never called\r\n\r\nAdditionally, the error passed to the error handler is not `instanceof Error` and doesn't have a `statusCode` property, unlike indicated by TypeScript types for `FastifyError`, which the parameter is. In fact, the error given is the response object returned from the route handler. This poses a problem for us because we're logging errors, but the response objects can contain sensitive data, which we don't want to log.\r\n\r\n### Steps to Reproduce\r\n\r\nCode sample for reproduction:\r\n\r\n```js\r\nimport { fastify } from 'fastify'\r\nimport net from 'node:net'\r\nimport { setTimeout } from 'node:timers/promises'\r\n\r\nconst app = fastify()\r\napp.setErrorHandler(async (error, request, reply) => {\r\n  console.log(error, error instanceof Error, error.statusCode)\r\n})\r\napp.get('/', async (req) => {\r\n  console.log('receive start', req.id, req.raw.destroyed)\r\n  await setTimeout(500)\r\n  console.log('receive end', req.id, req.raw.destroyed)\r\n  return { hello: 'world' }\r\n})\r\n\r\n// Comment out the following line, the error handler will not be invoked\r\napp.addHook('onRequestAbort', async (req) => console.log('abort', req.id))\r\n\r\nawait app.listen({ port: 0 })\r\n\r\nconst socket = net.connect(app.server.address().port)\r\nsocket.write('GET / HTTP/1.1\\r\\nHost: example.com\\r\\n\\r\\n')\r\nawait setTimeout(200)\r\nsocket.destroy()\r\n\r\nawait setTimeout(1000)\r\nawait app.close()\r\n```\r\n\r\nWhen invoked as stated above, the output is:\r\n\r\n```\r\n> node index.js\r\nreceive start req-1 false\r\nabort req-1\r\nreceive end req-1 true\r\n{ hello: 'world' } false undefined\r\n```\r\n\r\nWith the line commented out:\r\n\r\n```\r\n> node index.js\r\nreceive start req-1 false\r\nreceive end req-1 true\r\n```\r\n\r\n### Expected Behavior\r\n\r\nPreferrably, I wouldn't want aborted requests be considered errors, even when a response is sent (i.e. revert #4611). But I do understand the intent of that PR, so if it's not an option, I'd expect the following:\r\n\r\n* Call the error handler no matter if `onRequestAbort` hook is registered\r\n* Pass an instance of `FastifyError` to the error handler, with a generic error message, instead of the response body",
+      "labels": [
+        "bug"
+      ],
+      "sha": "da9ace5ef2f5828bc71a2e54af9fdc4107e1258d",
+      "parent": "ca9785a3fadd9050ec163c6a0841a06f387a71c6",
+      "files": [
+        {
+          "path": "lib/route.js",
+          "ranges": [
+            [
+              516,
+              516
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 2788,
+      "title": "Creates incorrect HEAD route when using exposeHeadRoute",
+      "body": "<!--\r\nBefore you submit an issue we recommend you visit [Fastify Help](https://github.com/fastify/help) and ask any questions you have or mention any problems you've had getting started with Fastify.\r\n\r\n**Please read this entire template before posting any issue. If you ignore these instructions\r\nand post an issue here that does not follow the instructions, your issue might be closed,\r\nlocked, and assigned the `missing discussion` label.**\r\n-->\r\n\r\n## 🐛 Bug Report\r\n\r\nAs discovered in https://github.com/fastify/fastify/pull/2782#discussion_r554836505, when a route is set up with `exposeHeadRoute: true` with `prefix` and `prefixTrailingSlash`, a mysterious `HEAD` route is created.\r\n\r\nNeeds more investigation.\r\n\r\n## To Reproduce\r\n\r\nSteps to reproduce the behavior:\r\n\r\n```js\r\n  fastify.register(function routes (f, opts, next) {\r\n    f.route({\r\n      method: 'GET',\r\n      url: '/',\r\n      exposeHeadRoute: true,\r\n      prefixTrailingSlash: 'no-slash',\r\n      handler: (req, reply) => {\r\n        reply.send({ hello: 'world' })\r\n      }\r\n    })\r\n\r\n    next()\r\n  }, { prefix: '/prefix' })\r\n```\r\n\r\nCreates following routes\r\n\r\n- `GET /prefix`\r\n- `HEAD /prefix/prefix` (incorrect)\r\n\r\nWhen `prefixTrailingSlash` is set to `\"both\"`, it creates an **extra** route.\r\n\r\n- `GET /prefix`\r\n- `HEAD /prefix/prefix`\r\n- `GET /prefix/`\r\n- `HEAD /prefix`\r\n- `HEAD /prefix/`\r\n\r\n## Expected behavior\r\n\r\nShould not create extra or incorrect routes.\r\n",
+      "labels": [
+        "bug",
+        "good first issue"
+      ],
+      "sha": "f3d5742f5398e37401d9ea0766d9a37d6f38f08a",
+      "parent": "3634c6e01e4049e946da68647a6aaf5847dbccbd",
+      "files": [
+        {
+          "path": "lib/route.js",
+          "ranges": [
+            [
+              125,
+              125
+            ],
+            [
+              166,
+              166
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 2214,
+      "title": "Error with `content-lenght` header",
+      "body": "## 🐛 Bug Report\r\n\r\nIf in a async handler, an error is thrown and `headers` property contains `content-length` key, the response header `content-length` doesn't match the real response body length\r\n\r\n## To Reproduce\r\n\r\n```js\r\n'use strict'\r\nconst assert = require('assert')\r\nconst fastify = require('./fastify')({ log: { level: 'trace' } })\r\n\r\nfastify.get('/', async () => {\r\n  const error = new Error('MY_ERROR_MESSAGE')\r\n  error.headers = {\r\n    'content-length': 2\r\n  }\r\n  throw error\r\n})\r\n\r\nfastify.inject({\r\n  method: 'GET',\r\n  path: '/'\r\n})\r\n  .then(response => {\r\n    assert.strictEqual(response.headers['content-length'], response.rawPayload.length)\r\n  })\r\n\r\n```\r\n\r\n## Expected behavior\r\n\r\nThe response `content-length` should not be propagated to \r\n\r\n## Your Environment\r\n\r\n- *node version*: v12.16.1\r\n- *fastify version*: = 2.13.1\r\n- *os*: Mac\r\n\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "6e8035201b07b5a7a7fe2c7722652d50c37e07bb",
+      "parent": "121f32a46b9f3d4df2be4e81ea9427386c37eb14",
+      "files": [
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              514,
+              514
+            ],
+            [
+              521,
+              521
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 2078,
+      "title": "Truncated error response when using reply.code(undefined)",
+      "body": "## 🐛 Bug Report\r\n\r\nWhen setting the response status code to `undefined` inside error handler, response returned is truncated.\r\n\r\nThis bug was unveiled while working on an issue with `fastifh-gql` [default error handler](https://github.com/mcollina/fastify-gql/blob/174ebb5185e0377acefcac0b0c638b3a575e61e3/lib/routes.js#L58), which set the response code to `err.statusCode`, that could be undefined.\r\n\r\n## To Reproduce\r\n\r\n[Codesandbox](https://codesandbox.io/s/upbeat-napier-broov?expanddevtools=1&fontsize=14&hidenavigation=1&moduleview=1&theme=dark)\r\n\r\nPaste your code here:\r\n```js\r\nconst fastify = require(\"fastify\");\r\nconst axios = require(\"axios\");\r\n\r\nasync function start() {\r\n  const app = fastify({ logger: true });\r\n\r\n  app.setErrorHandler(async (err, request, reply) => {\r\n    reply.code(undefined);\r\n    return { errors: [err.message] };\r\n  });\r\n\r\n  app.get(\"/\", async (request, reply) => {\r\n    throw new Error(\"This message will be truncated\");\r\n  });\r\n\r\n  const port = 8080;\r\n  try {\r\n    await app.listen(port);\r\n  } catch (err) {\r\n    app.log.error(err);\r\n    process.exit(1);\r\n  }\r\n\r\n  await axios(`http://localhost:${port}`);\r\n}\r\n\r\nif (require.main === module) {\r\n  start();\r\n}\r\n```\r\n\r\nYou'll get in return:\r\n```js\r\n(node:1727) UnhandledPromiseRejectionWarning: Error: Parse Error\r\n    at Socket.socketOnData (_http_client.js:442:20)\r\n    at Socket.emit (events.js:198:13)\r\n    at addChunk (_stream_readable.js:287:12)\r\n    at readableAddChunk (_stream_readable.js:268:11)\r\n    at Socket.Readable.push (_stream_readable.js:223:10)\r\n    at TCP.onStreamRead (internal/stream_base_commons.js:94:17)\r\n```\r\n\r\nOn a browser such as Firefox or Chrome, the response is truncated.\r\n\r\n## Expected behavior\r\n\r\nThe response should not be truncated.\r\n\r\n## Your Environment\r\n\r\n- *node version*: 13.3\r\n- *fastify version*: >=2.11.0\r\n- *os*: Linux\r\n",
+      "labels": [
+        "good first issue"
+      ],
+      "sha": "41cd02fe81f8895ee7fe9de6579ac39438465776",
+      "parent": "14b4e02d3648355987568eccf328a7111558c1b2",
+      "files": [
+        {
+          "path": "lib/errors.js",
+          "ranges": [
+            [
+              49,
+              49
+            ]
+          ]
+        },
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              49,
+              49
+            ],
+            [
+              199,
+              199
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 1970,
+      "title": "new scope for fastify plugin",
+      "body": "## 💬 Questions and Help\r\n\r\nI try to encapsule the rate-limit plugin to its own fastify instance.\r\n\r\n```js\r\nconst fastify = require(\"fastify\");\r\nconst fastifyRateLimit = require(\"fastify-rate-limit\");\r\nconst ioredis_1 = require(\"ioredis\");\r\nconst server = fastify();\r\nconst start = async () => {\r\n    server.get('/', async (request, response) => {\r\n        return { hello: 'world' };\r\n    });\r\n    server.register(async (instance, opts) => {\r\n        instance.register(fastifyRateLimit, {\r\n            max: 1,\r\n            timeWindow: 10 * 1000,\r\n            redis: new ioredis_1.default()\r\n        });\r\n        instance.get('/limit1', async (request, response) => {\r\n            return { limit: 1 };\r\n        });\r\n        instance.get('/limit2', async (request, response) => {\r\n            return { limit: 2 };\r\n        });\r\n    });\r\n    server.get('/broken', async (request, response) => {\r\n        return { broken: true };\r\n    });\r\n    await server.listen(3000);\r\n};\r\nstart()\r\n    .catch((e) => {\r\n    throw e;\r\n});\r\n```\r\n\r\n## Expected behavior\r\n\r\nOnly the routes `/limit1` and `/limit2` should have the rate-limit plugin \"attached\".\r\nBut currently the route `/broken` is also limited by the rate-limiter, while the `/` is without any rate-limit.\r\n\r\nAs far as I understood the `.register` function it shall gave you a new scope of fastify that you can modify without effecting the \"outer\" fastify instance.\r\n\r\n## Your Environment\r\n\r\n- *node version*: 13.3.0\r\n- *fastify version*: 2.11.0\r\n- *fastify-rate-limit version*: 3.0.1\r\n- *os*: Linux",
+      "labels": [
+        "bug",
+        "v2.x"
+      ],
+      "sha": "80d87c959fcbb2ae00295bebbd1d912c97f64184",
+      "parent": "747311e820b2c964b2d01dadbcba425617787065",
+      "files": [
+        {
+          "path": "fastify.js",
+          "ranges": [
+            [
+              26,
+              26
+            ],
+            [
+              149,
+              152
+            ],
+            [
+              370,
+              375
+            ],
+            [
+              497,
+              497
+            ]
+          ]
+        },
+        {
+          "path": "lib/hooks.js",
+          "ranges": [
+            [
+              34,
+              34
+            ],
+            [
+              59,
+              59
+            ]
+          ]
+        },
+        {
+          "path": "lib/route.js",
+          "ranges": [
+            [
+              34,
+              34
+            ],
+            [
+              187,
+              187
+            ]
+          ]
+        },
+        {
+          "path": "lib/symbols.js",
+          "ranges": [
+            [
+              34,
+              34
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 1358,
+      "title": "Response cookies are not being parsed correctly on browser.",
+      "body": "## 🐛 Bug Report\r\n\r\nIn my case, the browser is not able to parse response cookies correctly.  When I set multiple cookies, following line of 'Reply.header' function is combining the cookies into one header ('set-cookie') with comma separated cookies. \r\n\r\n```\r\nthis._headers[_key] = [this._headers[_key]].concat(value)\r\n````\r\nChrome browser is not able to parse all cookies except the first one. \r\n\r\n## To Reproduce\r\n\r\nI am using fastify-http-proxy and in beforeHandler, trying to set multiple cookies on reply like \r\n\r\n```\r\nreply.setCookie(\"cookie1\", \"\", {httpOnly: true})\r\nreply.setCookie(\"cookie2\", \"\", {httpOnly: true})\r\nreply.setCookie(\"cookie3\", \"\", {httpOnly: true})\r\nreply.setCookie(\"cookie4\", \"\", {httpOnly: true})\r\n\r\n```\r\n\r\n## Expected behavior\r\n\r\nNot sure if it's a bug but it seems we should have multiple header entries for each cookie if we are calling Reply.header multiple times for setting the cookies.\r\n\r\nMore details are given in this link.\r\nhttps://stackoverflow.com/questions/11533867/set-cookie-header-with-multiple-cookies\r\n\r\nThis may fix the issue.\r\n\r\n```\r\nthis._headers[_key] = this._headers[_key].concat(value)\r\n````\r\n\r\n## Your Environment\r\n\r\n- *node version*: 8.9.1\r\n- *fastify version*: >=1.13.0\r\n- *os*: Mac\r\n- *browser*: Chrome: 71.0.3578.98\r\n\r\ncc @jsumners  as he submitted the PR and made changes to this area.\r\nhttps://github.com/fastify/fastify/issues/834\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "7e963aa1a2a545e312de1006c510c655a38134ea",
+      "parent": "81a5551763d14f7424b234747909bf6dcc1340a7",
+      "files": [
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              162,
+              162
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 1353,
+      "title": "JSON Schema Error: missing id schema when set $schema",
+      "body": "\r\n## 🐛 Bug Report\r\n\r\nI'm working on [issue 1329](https://github.com/fastify/fastify/issues/1329) and so I'm trying the docs I'm writing, but I got this error when using the following schema:\r\n\r\n```\r\n{\r\n  \"$schema\": \"http://json-schema.org/draft-07/schema#\",\r\n  \"type\": \"object\",\r\n  \"properties\": {\r\n    \"someKey\": {\r\n      \"type\": \"string\"\r\n    }\r\n  }\r\n}\r\n\r\nError:\r\nFastifyError [FST_ERR_SCH_NOT_PRESENT]: FST_ERR_SCH_NOT_PRESENT: Schema with id 'http://json-schema.org/draft-07/schema' does not exist!\r\n    at Schemas.resolve (C:\\Users\\behem\\workspace\\fastify\\lib\\schemas.js:30:11)\r\n    at Schemas.traverse (C:\\Users\\behem\\workspace\\fastify\\lib\\schemas.js:76:26)\r\n    at Schemas.traverse (C:\\Users\\behem\\workspace\\fastify\\lib\\schemas.js:80:12)\r\n    at Schemas.resolveRefs (C:\\Users\\behem\\workspace\\fastify\\lib\\schemas.js:49:10)\r\n    at build (C:\\Users\\behem\\workspace\\fastify\\lib\\validation.js:29:28)\r\n    at afterRouteAdded (C:\\Users\\behem\\workspace\\fastify\\fastify.js:636:9)\r\n    at C:\\Users\\behem\\workspace\\fastify\\fastify.js:596:7\r\n```\r\n\r\n## To Reproduce\r\n\r\n```js\r\nconst fastify = require('fastify')({ logger: true })\r\nconst { FluentSchema } = require('fluent-schema')\r\n\r\nconst bodySchema = FluentSchema()\r\n  .prop(\r\n    'someKey',\r\n    FluentSchema()\r\n      .asString()\r\n  )\r\n\r\nconst schema = { body: bodySchema.valueOf() }\r\n\r\nfastify.post('/the/url', { schema }, (request, reply) => {\r\n  reply.send({ hello: 'world' })\r\n})\r\n\r\nfastify.listen(3000, (err, address) => {\r\n  if (err) throw err\r\n  fastify.log.info(`server listening on ${address}`)\r\n})\r\n```\r\n\r\n## Expected behavior\r\n\r\nI don't expect the thrown's error. The `$schema` is raccomended by the [standard](https://json-schema.org/understanding-json-schema/reference/schema.html) so, maybe I'm missing something or this field should be ignored?\r\n\r\nIf I remove the `$schema` field, all is working:\r\n\r\n```js\r\ndelete schema.body.$schema\r\n```\r\n\r\n## Your Environment\r\n\r\n- *node version*: 8.14.0\r\n- *fastify version*: 2.0.0-rc.3\r\n- *os*: Windows 10\r\n- *fluent-schema*: 0.4.0\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "9f9c88fed17c99675074ef095bd324515bd6c9b9",
+      "parent": "a584210d9a3d6d60c00232290aeeda749f58d3b1",
+      "files": [
+        {
+          "path": "lib/schemas.js",
+          "ranges": [
+            [
+              75,
+              75
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 1334,
+      "title": "Missing two error codes",
+      "body": "* [ ] https://github.com/fastify/fastify/blob/1ad553df56f6833048a7e105fb500ac6db60ce2f/lib/reply.js#L65\r\n* [ ] https://github.com/fastify/fastify/blob/1ad553df56f6833048a7e105fb500ac6db60ce2f/lib/wrapThenable.js#L19\r\n\r\nI propose we fix those before 2.0.0 is out.",
+      "labels": [
+        "good first issue"
+      ],
+      "sha": "a584210d9a3d6d60c00232290aeeda749f58d3b1",
+      "parent": "8987e618cecd69cfdc629c2f9d20e8933fab89a8",
+      "files": [
+        {
+          "path": "lib/errors.js",
+          "ranges": [
+            [
+              47,
+              47
+            ],
+            [
+              55,
+              55
+            ]
+          ]
+        },
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              46,
+              46
+            ],
+            [
+              88,
+              88
+            ]
+          ]
+        },
+        {
+          "path": "lib/wrapThenable.js",
+          "ranges": [
+            [
+              8,
+              8
+            ],
+            [
+              28,
+              28
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 1043,
+      "title": " Schema with key or id already exists",
+      "body": "Related issue #922. @delvedor.\r\n\r\nI don't know if it's a bug. Or may be it's just a limitation of schemas.\r\nSeems the root cause is quiet similar. If there are 2 or more schemas that depend on each other are defined using `allOf`, e.g.:\r\n```js\r\napp.addSchema({\r\n  $id: 'first',\r\n  type: 'object',\r\n  properties: {\r\n    first: {\r\n      type: 'number',\r\n    },\r\n  },\r\n});\r\napp.addSchema({\r\n  $id: 'second',\r\n  type: 'object',\r\n  allOf: [\r\n    {\r\n      type: 'object',\r\n      properties: {\r\n        second: {\r\n          type: 'number',\r\n        },\r\n      },\r\n    },\r\n    'first#',\r\n  ],\r\n});\r\n```\r\n\r\nthen if `first` schema will be used after `second` fastify will throw exception:\r\n```\r\nError: schema with key or id \"first\" already exists\r\n```\r\nIf schema \"usages\" will go in sequential order, then app will start without any exceptions. See full example below:\r\n\r\n#### What are you trying to achieve or the steps to reproduce?\r\n\r\n```js\r\nconst fastify = require('fastify');\r\nconst app = fastify({\r\n  logger: {\r\n    level: 'info',\r\n    prettyPrint: true,\r\n  },\r\n  ignoreTrailingSlash: true,\r\n});\r\napp.addSchema({\r\n  $id: 'first',\r\n  type: 'object',\r\n  properties: {\r\n    first: {\r\n      type: 'number',\r\n    },\r\n  },\r\n});\r\n\r\napp.addSchema({\r\n  $id: 'second',\r\n  type: 'object',\r\n  allOf: [\r\n    {\r\n      type: 'object',\r\n      properties: {\r\n        second: {\r\n          type: 'number',\r\n        },\r\n      },\r\n    },\r\n    'first#',\r\n  ],\r\n});\r\n\r\napp.get(\r\n  '/',\r\n  {\r\n    schema: {\r\n      description: `get`,\r\n      body: 'second#',\r\n      response: {\r\n        200: 'second#',\r\n      },\r\n    },\r\n  },\r\n  async function(request, reply) {\r\n    return {ok: 'ok'};\r\n  }\r\n);\r\n\r\napp.patch(\r\n  '/',\r\n  {\r\n    schema: {\r\n      description: `patch`,\r\n      body: 'first#',\r\n      response: {\r\n        200: 'first#',\r\n      },\r\n    },\r\n  },\r\n  async function(request, reply) {\r\n    return {ok: 'ok'};\r\n  }\r\n);\r\n\r\n(async () => {\r\n  try {\r\n    await Promise.all([\r\n      app.listen(3333),\r\n      app.ready(),\r\n    ]);\r\n  } catch (ex) {\r\n    console.log(ex);\r\n    process.exit(1);\r\n  }\r\n})();\r\n\r\n```\r\n\r\n#### What was the result you received?\r\n\r\nApp schema validation fails. App doesn't start.\r\n```\r\nError: schema with key or id \"first\" already exists\r\n```\r\n\r\nSwapping `get` and `patch` methods \"solves\" issue.\r\n\r\n#### What did you expect?\r\n\r\nOrder of using schemas that depend on each other should not affect app.\r\n\r\n#### Context\r\n\r\n* *node version*: 9\r\n* *fastify version*: 1.8.0\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "5ffb131e40b97fe1d391fe55bba6dd9842faffdb",
+      "parent": "ef873bf04ba8fbc0ed151008b694ccc1d057a4df",
+      "files": [
+        {
+          "path": "lib/schemas.js",
+          "ranges": [
+            [
+              36,
+              36
+            ],
+            [
+              70,
+              70
+            ],
+            [
+              71,
+              71
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 928,
+      "title": "When I set header to 'application/json; charset=utf-8', I got TypeError with payload.",
+      "body": "I added a custom header in the reference document, and then set the Content-Type to application/json; charset=utf-8.\r\n\r\n```js\r\nfastify.get('/', function (request, reply) {\r\n  // Your code\r\n  reply\r\n    .code(200)\r\n    .header('Content-Type', 'application/json; charset=utf-8')\r\n    .send({ hello: 'world' })\r\n})\r\n```\r\nBut I got the following error message.\r\n\r\n>    throw new TypeError(`Attempted to send payload of invalid type '${typeof payload}'. Expected a string or Buffer.`)\r\n    ^\r\n> TypeError: Attempted to send payload of invalid type 'object'. Expected a string or Buffer.\r\n    at onSendEnd (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/reply.js:196:11)\r\n    at onSendHook (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/reply.js:158:5)\r\n    at _Reply.Reply.send (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/reply.js:80:3)\r\n    at Object.<anonymous> (/Users/jweboy/GitRepo/node-server/app.js:83:6)\r\n    at preHandlerCallback (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/handleRequest.js:85:30)\r\n    at next (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/hookRunner.js:8:7)\r\n    at Object.<anonymous> (/Users/jweboy/GitRepo/node-server/app.js:27:3)\r\n    at hookIterator (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/handleRequest.js:75:10)\r\n    at next (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/hookRunner.js:12:20)\r\n    at hookRunner (/Users/jweboy/GitRepo/node-server/node_modules/fastify/lib/hookRunner.js:26:3)\r\n\r\nThen I find relevant instructions in the documentation.\r\n> As noted above, if you are sending JSON objects, send will serialize the object with fast-json-stringify if you set an output schema, otherwise JSON.stringify() will be used.\r\n\r\nAccording to the understanding of the document, if it is a JSON object, the send function will automatically output the serialization, but why do you expect the value to be a string or a Buffer?\r\n\r\nThis is my project configuration：\r\n* *node version*: 8.6.0\r\n* *fastify version*: >=1.4.0\r\n* *os*: Mac\r\n",
+      "labels": [
+        "bug"
+      ],
+      "sha": "2f4a8431788563f12876c167454785fd7ae0c35a",
+      "parent": "747ce5c5f7b82ea1d855dac7b53c504c245cd565",
+      "files": [
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              74,
+              75
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 834,
+      "title": "Cannot set multiple headers of the same name",
+      "body": "After this change: https://github.com/fastify/fastify/blame/5c29591ed64618b7428e0ccf8158d84c539e84b1/lib/reply.js#L83-L86\r\n\r\nIt is impossible to set multiple instances of the same header name. In turn, this makes impossible to send multiple cookies in one request (a totally valid thing to do). Additionally, it also makes the following check always return false -- https://github.com/fastify/fastify-cookie/blob/53378e8d3d7617c8b2ed4d8a16b2b4c0dde7606d/plugin.js#L13-L17\r\n\r\nSo we need two things:\r\n\r\n1. We need to be able to define the same header multiple times\r\n2. We need `getHeader` and `hasHeader` methods on `Reply`\r\n\r\n#### Context\r\n\r\n* *node version*: 8\r\n* *fastify version*: 1.0.0\r\n* *os*: Mac",
+      "labels": [
+        "bug"
+      ],
+      "sha": "31c5f7e259d1f4bc2deb766a0b2c95912b8ee668",
+      "parent": "5c29591ed64618b7428e0ccf8158d84c539e84b1",
+      "files": [
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              82,
+              82
+            ],
+            [
+              84,
+              84
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 677,
+      "title": "End request in async preHandler",
+      "body": "Let's assume you have a plugin that supplies a `preHandler` hook. This plugin does some validation of incoming requests and returns an error response (401) if the request fails validation and terminates the request chain. With the traditional interface this looks like:\r\n\r\n```js\r\nfastify.addHook('preHandler', function (req, reply, next) {\r\n  if (req.headers['foo'] === foo) return next()\r\n  req.code(401).send({error: 'nope'})\r\n  return\r\n})\r\n```\r\n\r\nBut what do we do if the hook is an `async` function?\r\n\r\n```js\r\nfastify.addHook('preHandler', async function (req, reply) {\r\n  if (req.headers['foo'] === foo) return\r\n  req.code(401).send({error: 'nope'})\r\n  return\r\n})\r\n```\r\n\r\nIn this case we will get an error informing us that the reply has already been sent because 1. it has and 2. the request continues as if the hook didn't encounter an error *despite* `undefined` being returned. So let's modify it to satisfy the error check:\r\n\r\n```js\r\nfastify.addHook('preHandler', async function (req, reply) {\r\n  if (req.headers['foo'] === foo) return\r\n  req.code(401).send({error: 'nope'})\r\n  return Error('make fastify realize an error occurred')\r\n})\r\n```\r\n\r\nOops, we have a new problem. In this case we are creating an unhandled rejection. \r\n\r\nIt seems to me that there is no way to properly terminate a request at the `preHandler` step when using an `async` hook. I think there needs to be a way to do it to be consistent with the traditional interface.\r\n\r\nMaybe `async` hooks can look for specific return values to determine what to do? For example, maybe this would terminate the request correctly?:\r\n\r\n```js\r\nfastify.addHook('preHandler', async function (req, reply) {\r\n  if (req.headers['foo'] === foo) return\r\n  req.code(401).send({error: 'nope'})\r\n  return fastify.TERM_REQ\r\n})\r\n```\r\n\r\n#### Context\r\n\r\n* *node version*: 8\r\n* *fastify version*: 0.39.1\r\n* *os*: Mac",
+      "labels": [
+        "bug"
+      ],
+      "sha": "869cf0e5ba59cb09cca0fd0fc67d52c75fbef14b",
+      "parent": "befc4cf806f10874d73a36e0ab2b2b52c8ee8f8f",
+      "files": [
+        {
+          "path": "fastify.js",
+          "ranges": [
+            [
+              275,
+              275
+            ]
+          ]
+        },
+        {
+          "path": "lib/handleRequest.js",
+          "ranges": [
+            [
+              151,
+              151
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 501,
+      "title": "fastify.listen handles null cb inconsistently.",
+      "body": "fastify.listen has two ways to call cb, directly from fastify.ready or through the `wrap` function called by server.listen.  We should just always use the `wrap` so we consistently support fastify.listen(0) - without an address or callback.\r\n\r\nThe wrap function removes itself from the `error` event listener, this is harmless in the path where the callback to fastify.ready has not yet added the `error` event listener.",
+      "labels": [
+        "bug"
+      ],
+      "sha": "a285fe15b0b20564c710bcadb29421640bb9699a",
+      "parent": "7ea405de387e1102914fa5ad76f14b6157bea5d8",
+      "files": [
+        {
+          "path": "fastify.js",
+          "ranges": [
+            [
+              188,
+              189
+            ],
+            [
+              191,
+              191
+            ],
+            [
+              193,
+              193
+            ],
+            [
+              207,
+              213
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 505,
+      "title": "PROPFIND and PROPPATCH requests log 'likely a fastify bug' and crash",
+      "body": "Saw this in logs on a test deployment that's open to external traffic. Nice testing ground for random requests.\r\n\r\nSimple repro:\r\n```\r\nrequire('fastify')({ logger: console }).inject({ method: 'PROPFIND', url: '/' });\r\nrequire('fastify')({ logger: console }).inject({ method: 'PROPPATCH', url: '/' });\r\n```\r\n\r\nExpected: don't crash\r\n\r\nActual: logs the following and crashes\r\n```\r\n{\"level\":30,\"time\":1512149021147,\"msg\":\"incoming request\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"req\":{\"id\":1,\"method\":\"PROPFIND\",\"url\":\"/\",\"remoteAddress\":\"127.0.0.1\"},\"v\":1}\r\n{\"level\":40,\"time\":1512149021148,\"msg\":\"the default handler for 404 did not catch this, this is likely a fastify bug, please report it\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"v\":1}\r\n{\"level\":40,\"time\":1512149021148,\"msg\":\"└── / (DELETE|GET|HEAD|PATCH|POST|PUT|OPTIONS|TRACE|CONNECT)\\n    └── * (DELETE|GET|HEAD|PATCH|POST|PUT|OPTIONS|TRACE|CONNECT)\\n\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"v\":1}\r\n{\"level\":30,\"time\":1512149021148,\"msg\":\"Not found\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"res\":{\"statusCode\":404},\"err\":{\"type\":\"Error\",\"message\":\"Not found\",\"stack\":\"Error: Not found\\n    at Router.fourOhFourFallBack [as defaultRoute] (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:573:26)\\n    at Router._defaultRoute (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:365:10)\\n    at Router.lookup (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:228:28)\\n    at Router.defaultRoute (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:558:16)\\n    at Router._defaultRoute (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:365:10)\\n    at Router.lookup (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:228:28)\\n    at Object.fastify (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:165:12)\\n    at req.prepare (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/index.js:77:38)\\n    at Request.prepare (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/lib/request.js:72:12)\\n    at Promise (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/index.js:77:11)\"},\"v\":1}\r\n{\"level\":30,\"time\":1512149021149,\"msg\":\"incoming request\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"req\":{\"id\":1,\"method\":\"PROPPATCH\",\"url\":\"/\",\"remoteAddress\":\"127.0.0.1\"},\"v\":1}\r\n{\"level\":40,\"time\":1512149021149,\"msg\":\"the default handler for 404 did not catch this, this is likely a fastify bug, please report it\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"v\":1}\r\n{\"level\":40,\"time\":1512149021149,\"msg\":\"└── / (DELETE|GET|HEAD|PATCH|POST|PUT|OPTIONS|TRACE|CONNECT)\\n    └── * (DELETE|GET|HEAD|PATCH|POST|PUT|OPTIONS|TRACE|CONNECT)\\n\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"v\":1}\r\n{\"level\":30,\"time\":1512149021149,\"msg\":\"Not found\",\"pid\":26800,\"hostname\":\"badger\",\"reqId\":1,\"res\":{\"statusCode\":404},\"err\":{\"type\":\"Error\",\"message\":\"Not found\",\"stack\":\"Error: Not found\\n    at Router.fourOhFourFallBack [as defaultRoute] (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:573:26)\\n    at Router._defaultRoute (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:365:10)\\n    at Router.lookup (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:228:28)\\n    at Router.defaultRoute (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:558:16)\\n    at Router._defaultRoute (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:365:10)\\n    at Router.lookup (/home/ramon/src/AgaDevs/dundee/node_modules/find-my-way/index.js:228:28)\\n    at Object.fastify (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:165:12)\\n    at req.prepare (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/index.js:77:38)\\n    at Request.prepare (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/lib/request.js:72:12)\\n    at Promise (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/index.js:77:11)\"},\"v\":1}\r\n/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:174\r\n    if (ctx.onResponse !== null) {\r\n            ^\r\n\r\nTypeError: Cannot read property 'onResponse' of null\r\n    at Response.onResFinished (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/fastify.js:174:13)\r\n    at emitNone (events.js:111:20)\r\n    at Response.emit (events.js:208:7)\r\n    at Response.end (/home/ramon/src/AgaDevs/dundee/node_modules/light-my-request/lib/response.js:58:8)\r\n    at onSendEnd (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/lib/reply.js:185:13)\r\n    at Reply.wrapOnSendEnd (/home/ramon/src/AgaDevs/dundee/node_modules/fastify/lib/reply.js:161:3)\r\n    at Holder._next (/home/ramon/src/AgaDevs/dundee/node_modules/fast-iterator/index.js:34:19)\r\n    at Immediate._fast [as _onImmediate] (/home/ramon/src/AgaDevs/dundee/node_modules/fast-iterator/index.js:17:14)\r\n    at runCallback (timers.js:795:20)\r\n    at tryOnImmediate (timers.js:751:5)\r\n```",
+      "labels": [
+        "bug"
+      ],
+      "sha": "3ed835ea6fdee3023a4659c3d84f8c659c45ded4",
+      "parent": "61e35c83ab78384b38ee95b0467f229a5f7175ec",
+      "files": [
+        {
+          "path": "fastify.js",
+          "ranges": [
+            [
+              174,
+              174
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 451,
+      "title": "setNotFoundHandler is suppressing duplicated routes checking",
+      "body": "When enabling setNotFoundHandler handler, Fastify is not performing a check for duplicated routes. This is an example:\r\n\r\n```javascript\r\nconst fastify = require('fastify')();\r\n\r\n// Declare a route\r\nfastify.get(\"/\", function (request, reply) {\r\n\tconsole.log(\"1\");\r\n\treply.send({});\r\n});\r\nfastify.get(\"/\", function (request, reply) {\r\n\tconsole.log(\"2\");\r\n\treply.send({});\r\n});\r\n\r\nfastify.setNotFoundHandler((req, res) => {\r\n\tconsole.log(\"setNotFoundHandler\");\r\n\tres.code(404).send({\r\n\t\terror: \"Not Found\",\r\n\t\tmessage: `Resource '${req.params[\"*\"]}' was not found`,\r\n\t\tstatusCode: 404\r\n\t});\r\n});\r\n\r\n// Run the server!\r\nfastify.listen(3000, function (error) {\r\n\tif (error) {\r\n\t\tconsole.log(error.message);\r\n\t\treturn;\r\n\t}\r\n\tconsole.log('Fastify app listening on port 3000!');\r\n});\r\n```\r\n\r\nWith setNotFoundHandler enabled I get \"Fastify app listening on port 3000!\", and I get \"1\" in the console.\r\nIt setNotFoundHandler is removed, I get \"GET already set for /\"\r\n\r\nThanks!",
+      "labels": [
+        "bug"
+      ],
+      "sha": "7f38fc0858c0b36a159aea711a49dd82359cf538",
+      "parent": "ff40e9a3a95b956ee9a4fbc468cf81f97d9c7e41",
+      "files": [
+        {
+          "path": "fastify.js",
+          "ranges": [
+            [
+              576,
+              576
+            ],
+            [
+              577,
+              577
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 263,
+      "title": "Reply `send` Method Does Not Set 204 Status",
+      "body": "Documentation for `Reply` states that not sending any content results in `204` status response.\r\n\r\nhttps://github.com/fastify/fastify/blob/master/docs/Reply.md#code\r\n> If not settled via `reply.code`, the resulting statusCode will be `200` or `204` if there is not content to send.\r\n\r\nI don't think this is the case, but I might be missing something. \r\n\r\n[_reply.js #37_](https://github.com/fastify/fastify/blob/master/lib/reply.js#L37)\r\n```javascript\r\nif (payload === undefined) {\r\n  if (!this.res.statusCode) {\r\n    this.res.statusCode = 204\r\n  }\r\n```\r\n\r\nFrom what I can tell, `res.statusCode` will already be set to `200` (its default value). So calling `reply.send()` will send status `200` and _not_ `204`.\r\n\r\nIf the above is correct, I believe the relevant portion of the documentation should be removed.",
+      "labels": [
+        "bug",
+        "help wanted"
+      ],
+      "sha": "5d1767c798cc59785d0b8a22e8ff8271dd123cf8",
+      "parent": "b3dc5d98aa54c031595858c9c34957ce24f3b301",
+      "files": [
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              37,
+              39
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 245,
+      "title": "Unable to send a boolean",
+      "body": "Hi,\r\n\r\nI'm playing around with this great lib but I went into a bit of trouble while migrating: I can't send correctly a boolean.\r\n```javascript\r\nfastify.get('/is-everything-great', {\r\n  schema: {\r\n    response: {\r\n      200: { type: 'boolean'}\r\n    }\r\n  }\r\n}, async(req, res) => {\r\n   // Get a boolean\r\n  const isEverythingGreat = await getFeelings();\r\n  res.send(isEverythingGreat);\r\n}\r\n```\r\n\r\nThis returns an empty payload (surely because of https://github.com/fastify/fastify/blob/master/lib/reply.js#L33).\r\n\r\nIs this an accepted behavior? If so, what's the recommendations for this use case? Thank you",
+      "labels": [
+        "bug",
+        "question"
+      ],
+      "sha": "9ea0451c1e98f30bf0de02c3b354b0e324493a55",
+      "parent": "f620418d5df222f90e1e5f8706c6c61b7f95fcd7",
+      "files": [
+        {
+          "path": "lib/reply.js",
+          "ranges": [
+            [
+              33,
+              33
+            ],
+            [
+              76,
+              76
+            ],
+            [
+              80,
+              80
+            ],
+            [
+              91,
+              91
+            ],
+            [
+              95,
+              97
+            ],
+            [
+              160,
+              160
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "fastify/fastify",
+      "issue": 211,
+      "title": "logger option genReqId not working after lifecycle refactor.",
+      "body": "",
+      "labels": [
+        "bug"
+      ],
+      "sha": "526e3a5fc243984270ab4cf22609c79c5de409ba",
+      "parent": "3307770465262a9c61202f47e3c05f8647cc238d",
+      "files": [
+        {
+          "path": "fastify.js",
+          "ranges": [
+            [
+              43,
+              43
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    7339,
+    7026,
+    6987,
+    6278,
+    7216,
+    7208,
+    7082,
+    6988,
+    6974,
+    6995,
+    6857,
+    6490,
+    6222,
+    6135,
+    5113,
+    4192,
+    4870,
+    4748,
+    4241,
+    4120,
+    3953,
+    3792,
+    3652,
+    3720,
+    3648,
+    3558,
+    3110,
+    3116,
+    3099,
+    229,
+    2805,
+    2572,
+    2223,
+    1973,
+    2116,
+    2098,
+    1592,
+    2065,
+    2075,
+    1656,
+    1733,
+    1776,
+    1871,
+    1884,
+    1612,
+    1557,
+    1537,
+    1518,
+    1419,
+    1400,
+    1321,
+    1278,
+    1311,
+    1249,
+    1266,
+    1241,
+    1054,
+    1029,
+    931,
+    904,
+    880,
+    789,
+    817,
+    700,
+    686,
+    672,
+    670,
+    659,
+    589,
+    553,
+    514,
+    540,
+    492,
+    513,
+    334,
+    188,
+    129,
+    113,
+    60
+  ]
+}

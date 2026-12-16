@@ -282,6 +282,9 @@ export function geminiEmbedder(opts: {
  * private repos too. Default: Jina's code embeddings (English + 30
  * programming languages, 768 dims, mean pooling).
  */
+/** A variable, so builds don't need the (dev-only, heavy) package. */
+const TRANSFORMERS = '@huggingface/transformers';
+
 export function localEmbedder(
   opts: {
     model?: string;
@@ -299,14 +302,13 @@ export function localEmbedder(
   const load = () =>
     (extractor ??= (async () => {
       // Loaded only when semantic search is on (an optional, heavy dependency).
-      const { pipeline } =
-        (await import('@huggingface/transformers')) as unknown as {
-          pipeline: (
-            task: string,
-            model: string,
-            o: object,
-          ) => Promise<Extractor>;
-        };
+      const { pipeline } = (await import(TRANSFORMERS)) as unknown as {
+        pipeline: (
+          task: string,
+          model: string,
+          o: object,
+        ) => Promise<Extractor>;
+      };
       opts.log?.(`loading ${model} (first run downloads it once)`);
       return pipeline('feature-extraction', model, { dtype: 'q8' });
     })());

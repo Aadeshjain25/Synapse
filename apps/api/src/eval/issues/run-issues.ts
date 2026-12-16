@@ -69,6 +69,21 @@ export function questionOf(c: Pick<IssueCase, 'title' | 'body'>): string {
   return `${c.title}\n${reportText(c.body)}`.slice(0, 3000);
 }
 
+/** path → files whose code uses something defined in it. */
+export function fileCallersOf(snap: Snapshot): Map<string, string[]> {
+  const pathOf = new Map(snap.files.map((f) => [f.id, f.path]));
+  const out = new Map<string, Set<string>>();
+  for (const sym of snap.symbols) {
+    const path = pathOf.get(sym.fileId);
+    const from = snap.callers.get(sym.id);
+    if (!path || !from) continue;
+    const set = out.get(path) ?? new Set<string>();
+    for (const c of from) if (c !== path) set.add(c);
+    out.set(path, set);
+  }
+  return new Map([...out].map(([p, s]) => [p, [...s]]));
+}
+
 export function scoreIssue(
   dir: string,
   c: IssueCase,
@@ -93,6 +108,16 @@ export function scoreIssue(
     deadCode: new Map(),
     history: historyAt(dir, c.parent),
     semantic: opts.semantic,
+    semanticWeight: process.env.SEMANTIC_WEIGHT
+      ? Number(process.env.SEMANTIC_WEIGHT)
+      : undefined,
+    semanticGate: process.env.SEMANTIC_GATE
+      ? Number(process.env.SEMANTIC_GATE)
+      : undefined,
+    fileCallers: process.env.CALLERS_WEIGHT ? fileCallersOf(snap) : undefined,
+    callersWeight: process.env.CALLERS_WEIGHT
+      ? Number(process.env.CALLERS_WEIGHT)
+      : undefined,
     limit: 10,
   });
   const ranked = plan.files.map((f) => f.path);
@@ -247,7 +272,7 @@ async function main(): Promise<void> {
       const semantic = await semanticList(
         embedder,
         cache,
-        questionOf(c),
+        questionOf(c).slice(0, Number(env.SEMANTIC_QUERY_CHARS || 3000)),
         snap.files,
         snap.symbols,
         stats,
@@ -255,7 +280,10 @@ async function main(): Promise<void> {
       // Query-time cost: embed the report (cached after the first run, so
       // timed separately with a fresh call) and rank.
       const t = Date.now();
-      await embedder.embed([questionOf(c).slice(0, 3000)], 'query');
+      await embedder.embed(
+        [questionOf(c).slice(0, Number(env.SEMANTIC_QUERY_CHARS || 3000))],
+        'query',
+      );
       queryMs.push(Date.now() - t);
       s = scoreIssue(dir, c, { snap, semantic });
       // The vector list alone, before fusion: does meaning find the file?
