@@ -121,6 +121,25 @@ export interface PlanInput {
   /** Past merged changes (PR title + files it touched), newest first. */
   history?: { title: string; paths: string[] }[];
   limit?: number;
+  /**
+   * Files ranked by meaning (embeddings, see semantic.ts), best first. One
+   * more list for rank fusion; absent when semantic search is off.
+   */
+  semantic?: string[];
+  /** How much the semantic list counts in fusion (1 = like the others). */
+  semanticWeight?: number;
+  /**
+   * Use the semantic list only when keywords are unsure: when the best
+   * file matches fewer than this many of the task's words. Unset: always.
+   */
+  semanticGate?: number;
+  /** path → files whose code calls into it (from the code graph). */
+  fileCallers?: Map<string, string[]>;
+  /**
+   * Weight of the "callers" list: files that call into the two best
+   * matches (the bug is often in the caller). 0 or unset: off.
+   */
+  callersWeight?: number;
   /** Eval only: return the ranked lists before fusion. */
   debug?: boolean;
 }
@@ -463,12 +482,16 @@ const FUSED_CUTOFF = 0.5;
  * sum ranks files that several independent signals agree on, without
  * weighing one signal's scores against another's.
  */
-export function fuseRanks(lists: string[][]): Map<string, number> {
+export function fuseRanks(
+  lists: string[][],
+  weights: number[] = [],
+): Map<string, number> {
   const out = new Map<string, number>();
-  for (const list of lists)
+  lists.forEach((list, l) =>
     list.forEach((path, i) =>
-      out.set(path, (out.get(path) ?? 0) + 1 / (RRF_K + i + 1)),
-    );
+      out.set(path, (out.get(path) ?? 0) + (weights[l] ?? 1) / (RRF_K + i + 1)),
+    ),
+  );
   return out;
 }
 
@@ -973,8 +996,18 @@ export function buildPlan(input: PlanInput): Plan {
     structural.map((f) => f.path),
     text.map((t) => t.path),
     pastList.filter((p) => known.has(p)),
+    (input.semantic ?? []).filter((p) => known.has(p) && !isTestPath(p)),
   ];
-  const fused = fuseRanks(lists);
+  // Keywords sure (the best file matches several task words): meaning
+  // only adds noise. Unsure (symptom words): let meaning in.
+  const semanticOn =
+    input.semanticGate === undefined || bestCoverage < input.semanticGate;
+  const fused = fuseRanks(lists, [
+    1,
+    1,
+    1,
+    semanticOn ? (input.semanticWeight ?? 1) : 0,
+  ]);
   // A file the report names (a stack-trace frame) outranks any word match.
   const baseCount = new Map<string, number>();
   for (const f of input.files) {
@@ -986,6 +1019,29 @@ export function buildPlan(input: PlanInput): Plan {
     // "index.ts" names nothing; "insomniaColl.ts" names one file.
     if (mentioned.has(b) && (baseCount.get(b) ?? 0) <= 2)
       fused.set(f.path, (fused.get(f.path) ?? 0) + 3 / (RRF_K + 1));
+  }
+  // Callers of the two best matches: a bug reported against one module is
+  // often fixed in the code that calls it (session.save() in the request
+  // context, not in the session class).
+  if (input.callersWeight && input.fileCallers) {
+    const top = [...fused]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([p]) => p);
+    const count = new Map<string, number>();
+    for (const p of top)
+      for (const c of input.fileCallers.get(p) ?? [])
+        if (!top.includes(c) && known.has(c) && !isTestPath(c))
+          count.set(c, (count.get(c) ?? 0) + 1);
+    [...count]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .forEach(([p], i) =>
+        fused.set(
+          p,
+          (fused.get(p) ?? 0) + input.callersWeight! / (RRF_K + i + 1),
+        ),
+      );
   }
   // Files that changed together with the two best matches: related files,
   // added after the matches rather than competing with them.

@@ -1,0 +1,646 @@
+{
+  "cases": [
+    {
+      "repo": "axios/axios",
+      "issue": 6546,
+      "title": "url.indexOf is not a function",
+      "body": "### Describe the bug\n\nTrying to send a simple get request using Axios by doing:\r\n\r\n```\r\nconst url = new URL(document.location.href);\r\n\r\ntry {\r\n  const response = await axios.get(url, { params: { test: \"Hi\" } });\r\n} catch (err) {\r\n  console.log(err);\r\n}\r\n```\r\n\r\nError on the console about `url.indexOf is not a function`.\r\n\r\nAs soon as I change it to `url.toString()`, Axios performs the request.\r\n\r\nIt's getting stuck at `var hashmarkIndex = url.indexOf(\"#\");` (Line 1753 of dist/axios.js).\n\n### To Reproduce\n\n_No response_\n\n### Code snippet\n\n_No response_\n\n### Expected behavior\n\n_No response_\n\n### Axios Version\n\n_No response_\n\n### Adapter Version\n\n_No response_\n\n### Browser\n\n_No response_\n\n### Browser Version\n\n_No response_\n\n### Node.js Version\n\n_No response_\n\n### OS\n\n_No response_\n\n### Additional Library Versions\n\n_No response_\n\n### Additional context/Screenshots\n\n_No response_",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "847d89b43654405d9a231e0b669832c2092b621f",
+      "parent": "40948863677bb793bfff0293cce7e7b4f8a1b212",
+      "files": [
+        {
+          "path": "index.d.cts",
+          "ranges": [
+            [
+              179,
+              179
+            ],
+            [
+              183,
+              183
+            ],
+            [
+              187,
+              187
+            ],
+            [
+              191,
+              191
+            ],
+            [
+              195,
+              195
+            ],
+            [
+              200,
+              200
+            ],
+            [
+              205,
+              205
+            ],
+            [
+              210,
+              210
+            ],
+            [
+              215,
+              215
+            ],
+            [
+              220,
+              220
+            ],
+            [
+              225,
+              225
+            ],
+            [
+              476,
+              476
+            ],
+            [
+              664,
+              664
+            ]
+          ]
+        },
+        {
+          "path": "lib/core/Axios.js",
+          "ranges": [
+            [
+              14,
+              14
+            ],
+            [
+              34,
+              34
+            ],
+            [
+              85,
+              85
+            ],
+            [
+              87,
+              87
+            ],
+            [
+              91,
+              91
+            ],
+            [
+              234,
+              234
+            ]
+          ]
+        },
+        {
+          "path": "lib/core/dispatchRequest.js",
+          "ranges": [
+            [
+              9,
+              9
+            ],
+            [
+              34,
+              34
+            ],
+            [
+              45,
+              45
+            ]
+          ]
+        },
+        {
+          "path": "lib/helpers/buildURL.js",
+          "ranges": [
+            [
+              31,
+              31
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 6935,
+      "title": "AxiosError.response is undefined when HTTP stream is aborted after headers are received (Node.js)",
+      "body": "### Describe the bug\n\nIn Node.js, if the server sends headers but aborts the stream before completing the body, Axios throws an error **without populating `err.response`**, even though response metadata like `status`, `statusText`, and `headers` was already received. Axios currently discards this information entirely, making it inaccessible to the application. As a result, consumers cannot programmatically handle these errors based on the response metadata, which can be critical for debugging, retry logic, or user messaging.\n\n### To Reproduce\n\n1. Create a Node.js server that sends headers and then immediately closes the connection.\n2. Use Axios to make a request to this server.\n3. Catch the error and inspect `err.response`.\n\n### Code snippet\n\n```js\n// test-server.cjs\nconst http = require('http');\n\nhttp.createServer((req, res) => {\n  console.log('[SERVER] Got request');\n  res.writeHead(404, { 'Content-Type': 'text/plain' });\n  res.write('Partial response');\n\n  setTimeout(() => {\n    console.log('[SERVER] Destroying connection...');\n    // res.end(); // --> header is captured as expected.\n    res.destroy(); // --> (Bug) If aborted, header is not captured and not accessible.\n  }, 100); // 100ms delay\n}).listen(3000, () => {\n  console.log('Server running on http://localhost:3000');\n});\n```\n\n```js\n// test-client.cjs\nconst axios = require('axios');\n\naxios.get('http://localhost:3000')\n  .then(res => {\n    console.log('Success?', res.status);\n  })\n  .catch((err) => {\n    console.log('[CLIENT] err.message:', err.message);\n    console.log('[CLIENT] err.code:', err.code);\n    console.log('[CLIENT] err.response:', err.response); // Bug, it is undefined\n\n    if (err.response) {\n      console.log('[CLIENT] err.response.status:', err.response.status);\n      console.log('[CLIENT] err.response.data:', err.response.data);\n    }\n  });\n```\n\nThen run both servers\n\n```\nnode test-server.cjs\n```\n\n```\nnode test-client.cjs\n```\n\n### Expected behavior\n\n`err.response` should contain the response from the server in case of stream abort.\n\n### Axios Version\n\nv1.9.0\n\n### Node.js Version\n\nv22",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "cd0d44825fe1db7ab597bb139206d780ae94a8ce",
+      "parent": "f39203dcbee0632eff0c77cdfe350b08a241f838",
+      "files": [
+        {
+          "path": "lib/adapters/http.js",
+          "ranges": [
+            [
+              907,
+              907
+            ],
+            [
+              915,
+              915
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 7494,
+      "title": "Fetch Adapter: Content length header is missing in POST request",
+      "body": "using axios 1.13.6, it seems several headers are not included compared to the default adapter.\n\nthe headers below are auto generated when using the default adapter but not in the fetch adapter:\n\n- User-Agent\n- Content-Length\n- Accept-Encoding\n- Host\n- Connection",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "c918e85e91528da910836f0fa5c74ca3714daff1",
+      "parent": "694f1eca8cc3869e88b6434466f432b358962a42",
+      "files": [
+        {
+          "path": "lib/adapters/fetch.js",
+          "ranges": [
+            [
+              14,
+              14
+            ],
+            [
+              279,
+              279
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 7224,
+      "title": "Bug: Axios throws unclear error when JSON.parse fails on malformed responses",
+      "body": "### Describe the bug\n\n**Describe the bug** \nWhen Axios receives a response with malformed JSON, the\nerror thrown is not descriptive enough to identify the underlying issue.\nThe current error stack does not indicate that the failure originated\nfrom JSON.parse, making debugging harder for users.\n\n**To Reproduce**\n Steps to reproduce the behavior: 1. Set up a mock server\nthat returns an invalid JSON response (e.g., a trailing comma or missing\nbrace). 2. Perform a GET request using Axios: `\n``js\naxios.get(‘http://localhost:3000/bad-json’)\n```\n 3. Observe the thrown error message.\n\nExpected behavior Axios should: - Detect that the error is caused by a\nJSON.parse failure. - Show a clearer error message, such as: “Failed to\nparse JSON response. Response was not valid JSON.”\n\nEnvironment \n- Windows 11 \n- Node.js v20+ \n- Axios latest version\n\nAdditional context Improving error clarity for malformed JSON responses\nwould help developers diagnose backend issues faster.\n\n### To Reproduce\n\n_No response_\n\n### Code snippet\n\n```js\n\n```\n\n### Expected behavior\n\n_No response_\n\n### Axios Version\n\n_No response_\n\n### Adapter Version\n\n_No response_\n\n### Browser\n\n_No response_\n\n### Browser Version\n\n_No response_\n\n### Node.js Version\n\n_No response_\n\n### OS\n\n_No response_\n\n### Additional Library Versions\n\n```bash\n\n```\n\n### Additional context/Screenshots\n\n```bash\n\n```",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "bd3816bf9eaff677c3e278df9b03bcd302e9177b",
+      "parent": "f2dc4495472071d3ed9a5637f35660226c8e44c6",
+      "files": [
+        {
+          "path": "lib/core/dispatchRequest.js",
+          "ranges": [
+            [
+              52,
+              53
+            ],
+            [
+              65,
+              69
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 6485,
+      "title": "Add ECONNREFUSED error code to AxiosError typings",
+      "body": "### Is your feature request related to a problem? Please describe.\n\nI can't use `ECONNREFUSED` as a constant\n\n### Describe the solution you'd like\n\nSelf-explanatory\n\n### Describe alternatives you've considered\n\nHardcoding `\"ECONNREFUSED\"`\n\n### Additional context/Screenshots\n\n_No response_",
+      "labels": [
+        "issue::enhancement"
+      ],
+      "sha": "a501f100a774f8b382b0844fb7cdd168b90c4a31",
+      "parent": "640458daaf097dede696508a9fb223d41fbe1217",
+      "files": [
+        {
+          "path": "index.d.cts",
+          "ranges": [
+            [
+              164,
+              164
+            ]
+          ]
+        },
+        {
+          "path": "lib/core/AxiosError.js",
+          "ranges": [
+            [
+              80,
+              80
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 7054,
+      "title": "Axios fetch adapter: Missing boundary when Content-Type is set manually with FormData",
+      "body": "### Describe the bug\n\nWhen using the fetch adapter with FormData, if I manually set the Content-Type: multipart/form-data header, Axios does not include the boundary, which causes the server to reject the request.\n\nThis is inconsistent with native fetch, which automatically appends the boundary even if the header is set manually.\n\n### To Reproduce\n\n`import axios from \"axios\";\n\nconst http = axios.create({ adapter: \"fetch\" });\n\nconst form = new FormData();\nform.append(\"file\", new Blob([\"test content\"], { type: \"text/plain\" }), \"test.txt\");\n\n// Manually set Content-Type\nconst { data } = await http.post(\"/upload\", form, {\n  headers: { \"Content-Type\": \"multipart/form-data\" },\n});\n`\n\n### Code snippet\n\n```js\nContent-Type: multipart/form-data   <-- missing boundary\n```\n\n### Expected behavior\n\nAxios should either:\n\n- Automatically append the correct boundary to multipart/form-data, or\n- Warn developers not to override Content-Type when using FormData.\n\n\n\n### Axios Version\n\n1.12.0\n\n### Adapter Version\n\nfetch\n\n### Browser\n\nChrome 139.0.7258.67\n\n### Browser Version\n\n_No response_\n\n### Node.js Version\n\n22.17.1\n\n### OS\n\nWindows 11\n\n### Additional Library Versions\n\n```bash\nReact 19.1.1, Next.js 15.4.6, Hono 4.9.0\n```\n\n### Additional context/Screenshots\n\n```bash\nThis can cause confusion because the default Axios adapter and native fetch both handle this correctly. It would help if Axios either normalized this behavior or documented it clearly.\n```",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "62f62816608823e1b152b27d3209092adc77b454",
+      "parent": "c44f4d728b89584cbabbc6f92a5aec543a489b8b",
+      "files": [
+        {
+          "path": "lib/adapters/fetch.js",
+          "ranges": [
+            [
+              223,
+              223
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 7404,
+      "title": "issue in runWhen types",
+      "body": "We were recently trying to update from using axios 1.13.2 to axios 1.13.5.\n\nafter the update out build failed with the following Error:\n\n```\n      TS2719: Type 'import(\"node_modules/axios/index\").AxiosInstance' is not assignable to type 'import(\"node_modules/axios/index\").AxiosInstance'. Two different types with this name exist, but they are unrelated.\n  The types of 'interceptors.request.handlers' are incompatible between these types.\n    Type 'import(\"node_modules/axios/index\").AxiosInterceptorHandler<import(\"node_modules/axios/index\").InternalAxiosRequestConfig<any>>[] | undefined' is not assignable to type 'AxiosInterceptorHandler<import(\"node_modules/axios/index\").InternalAxiosRequestConfig<any>>[] | undefined'.\n      Type 'import(\"node_modules/axios/index\").AxiosInterceptorHandler<import(\"node_modules/axios/index\").InternalAxiosRequestConfig<any>>[]' is not assignable to type 'AxiosInterceptorHandler<import(\"node_modules/axios/index\").InternalAxiosRequestConfig<any>>[]'.\n        Type 'import(\"node_modules/axios/index\").AxiosInterceptorHandler<import(\"node_modules/axios/index\").InternalAxiosRequestConfig<any>>' is not assignable to type 'AxiosInterceptorHandler<import(\"node_modules/axios/index\").InternalAxiosRequestConfig<any>>'.\n          Types of property 'runWhen' are incompatible.\n            Type '((config: AxiosRequestConfig<any>) => boolean) | undefined' is not assignable to type '(config: AxiosRequestConfig<any>) => boolean | null'.\n              Type 'undefined' is not assignable to type '(config: AxiosRequestConfig<any>) => boolean | null'.\n```\n\nwhich lead us to the discovery of the types of runWhen being different:\nhttps://github.com/axios/axios/blob/v1.x/index.d.ts#L641C1\nrunWhen?: (config: InternalAxiosRequestConfig) => boolean;\nvs.\nhttps://github.com/axios/axios/blob/v1.x/index.d.ts#L662C1\nrunWhen: (config: AxiosRequestConfig) => boolean | null;\n\nfixing that locally resolved our issue (locally)\n\nEdit: just for clarification i'm aware of the relation between those 2 types. The first one is what get's provided when registering an Request AxiosInterceptorHandler and the second one is what's being stored in the [InterceptorManager](https://github.com/axios/axios/blob/v1.x/lib/core/InterceptorManager.js).\n\nSo in my opinion the `second type` should (as of now) be the `first type | null`",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "9f992a8eb9ce67f589c3e9b56ae1d00279b3623a",
+      "parent": "9df2cd3df7d02b883a48761440a899b2599ff905",
+      "files": [
+        {
+          "path": "index.d.cts",
+          "ranges": [
+            [
+              632,
+              632
+            ],
+            [
+              653,
+              653
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 7364,
+      "title": "`status` is missing in AxiosError on and after v1.13.3",
+      "body": "Here is a test case in test/unit/regression/bugs.js:\n\n```\ndescribe('9999', function () {\n  it('should have status code in axios error', async function () {\n    const instance = axios.create({\n      baseURL: \"https://postman-echo.com\",\n      adapter: \"fetch\",\n    });\n    try {\n      await instance.get(\"/status/400\");\n    } catch (error) {\n      assert.equal(error.name, \"AxiosError\");\n      assert.equal(error.isAxiosError, true);\n      assert.equal(error.status, 400);\n    }\n  });\n});\n```\n\nIt is passed in commit 08b84b52d5835d0c7b81049c365c3d271ade8bff v1.13.2 tag. However, it is failed in ab06109b40e129e43096f9c75aaa21bc74ef9fc8 v1.13.3 and 9336cf9a3393790ec8ca91fe3862e83fcdbe6b9d v1.13.4 tag.\n```\n$ npx mocha test/unit/regression/bugs.js\n\n\n  issues\n    4999\n      ✔ should not fail with query parsing (235ms)\n    5028\n      ✔ should handle set-cookie headers as an array\n    9999\n      1) should have status code in axios error\n\n\n  2 passing (750ms)\n  1 failing\n\n  1) issues\n       999\n         should have status code in axios error:\n     AssertionError [ERR_ASSERTION]: undefined == 400\n      at Context.<anonymous> (file:///Users/herman/Documents/github/axios/test/unit/regression/bugs.js:55:16)\n      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\n```",
+      "labels": [
+        "issue::bug"
+      ],
+      "sha": "d51accbea1faef6e3b74c7dfa636704a2332bfbb",
+      "parent": "3e30bbf1b33c8b6213c793eb0cf6b61b0edc72f1",
+      "files": [
+        {
+          "path": "lib/core/AxiosError.js",
+          "ranges": [
+            [
+              9,
+              9
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 4999,
+      "title": "After upgrade to 1.0 GET request with parameters in the url fail",
+      "body": "Working request with Axios v1.0.0-alpha.1: \r\n```\r\naxios.get('https://git.somegit.com/api/v3/search/commits?q=sort:committer-date-desc merge:false repo:org/reponame&per_page=50&page=1\r\n```\r\n\r\nSame request with 1.0.0 fails with a 404. 1.0.0 was promoted today. \r\n\r\nWhen I print the failed response it looks like something is parsed/encoded incorrectly. \r\n\r\n```\r\n   request: <ref *1> ClientRequest {\r\n      _events: [Object: null prototype],\r\n      _eventsCount: 7,\r\n       .....\r\n       ..... \r\n      _headerSent: true,\r\n      socket: [TLSSocket],\r\n      _header: 'GET /api/v3/search/commitsq=sort%3Acommitter-date-desc+merge%3Afalse+repo%3Aorg%2Freponame&per_page=50&page=1 HTTP/1.1\\r\\n' +\r\n        'Accept: application/vnd.github.cloak-preview+json;application/vnd.github.v3+json\\r\\n' +\r\n        'User-Agent: axios/1.0.0\\r\\n' +\r\n        'Accept-Encoding: gzip, deflate, br\\r\\n' +\r\n        'Host: git.somegit.com\\r\\n' +\r\n        'Connection: close\\r\\n' +\r\n        '\\r\\n',\r\n\r\n```\r\nTo me the `?` is missing in between `commits` and `q`. \r\n\r\nWhen I don't parse the parameters on the URL and use `config.params` it works with Axios `1.0.0`. \r\n\r\n```\r\n    config.params = {\r\n        q: `sort:committer-date-desc merge:false repo:org/reponame`,\r\n        per_page: 50,\r\n        page: 1\r\n    }\r\n```\r\n\r\nThe success response then shows this `_header`: \r\n```\r\n _header: 'GET /api/v3/search/commits?q=sort:committer-date-desc+merge:false+repo:org%2Freponame&per_page=50&page=1 HTTP/1.1\\r\\n' +\r\n      'Accept: application/vnd.github.cloak-preview+json;application/vnd.github.v3+json\\r\\n' +\r\n      'User-Agent: axios/1.0.0\\r\\n' +\r\n      'Accept-Encoding: gzip, deflate, br\\r\\n' +\r\n      'Host: git.somegit.com\\r\\n' +\r\n      'Connection: close\\r\\n' +\r\n      '\\r\\n',\r\n\r\n```\r\nIn the working version I do see the `?`. \r\n\r\nSo right now the workaround is either sticking with v1.0.0-alpha.1 or using config.params instead of passing them with the .get call. \r\n\r\n",
+      "labels": [],
+      "sha": "3e4d52171e03f438da36fa726fc828b48a329dcd",
+      "parent": "d61dbede9578e21f04d5506a79727b3adfe23704",
+      "files": [
+        {
+          "path": "lib/adapters/http.js",
+          "ranges": [
+            [
+              304,
+              304
+            ],
+            [
+              306,
+              306
+            ],
+            [
+              318,
+              318
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 4633,
+      "title": "Unexpected 'Unsupported protocol' error for relative URLs containing colon (:) character",
+      "body": "#### Describe the bug\r\nFor some REST API endpoints we use [Google Cloud API Custom Methods](https://cloud.google.com/apis/design/custom_methods) URL design like `/api/resource:customVerb`.\r\n\r\nThese worked with `axios` prior to **0.27.1** but now they result in an error like:\r\n\r\n`AxiosError { message: \"Unsupported protocol /api/resource:', code: \"ERR_BAD_REQUEST\", ... }`\r\n\r\n#### To Reproduce\r\nTry to have `axios` get a relative URL with a colon in it, e.g.\r\n```js\r\naxios.get(\"/api/resource:customVerb\");\r\n```\r\n\r\n#### Expected behavior\r\nShould continue working as it did before version **0.27.1**.\r\n\r\n#### Environment\r\n - Axios Version: 0.27.1\r\n - Browser: Microsoft Edge 100.0.1185.50\r\n - Node.js Version: 16.14.2\r\n - OS: Windows 10 Pro\r\n\r\n#### Additional context/Screenshots\r\nn/a\r\n",
+      "labels": [],
+      "sha": "b9e9fb4fa0ab1e0f4bc9ac8d8cf493f5f8507dc3",
+      "parent": "76432c18bee20e2cbd9e673af8a3bf43641ad115",
+      "files": [
+        {
+          "path": "lib/adapters/xhr.js",
+          "ranges": [
+            [
+              12,
+              12
+            ],
+            [
+              210,
+              211
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 1628,
+      "title": "Interceptor-(Request/Response/Error)-Config-Object: Base Url is included in url. ",
+      "body": "#### Summary\r\n\r\nI create an axios instance with a default baseURL. `axios.defaults.baseURL = '/base/'`;\r\nThen i create an response- interceptor, which should retry the request if the first try resolves as an Error.\r\n\r\nIn the interceptor i run `axios.request(err.config)`. Tis requests leads in too 404 because it trys to route to `/base/base/Something` instead of routing to `/base/Something`.\r\n\r\nThe config object of the first try looks like: `{baseURL: '/base', url: '/base/Something'}`. \r\nIn my Opinion `'/base'` should not be included in the `url`.\r\n\r\nBy now i need to replace the baseUrl by hand before i can do the retry. \r\n\r\n#### Context\r\n\r\n- axios version: *v0.16.2*\r\n- Environment: *node v8.9.1, chrome 67.0.3396.79, Ubuntu 16.04*\r\n",
+      "labels": [],
+      "sha": "6fe506fda290ba935c2641f68f1fcba7f4a16cd3",
+      "parent": "98e4acd893fe024ae9e6074894c6164802b3af63",
+      "files": [
+        {
+          "path": "lib/adapters/http.js",
+          "ranges": [
+            [
+              4,
+              4
+            ],
+            [
+              67,
+              67
+            ]
+          ]
+        },
+        {
+          "path": "lib/adapters/xhr.js",
+          "ranges": [
+            [
+              5,
+              5
+            ],
+            [
+              28,
+              28
+            ],
+            [
+              103,
+              103
+            ]
+          ]
+        },
+        {
+          "path": "lib/core/dispatchRequest.js",
+          "ranges": [
+            [
+              7,
+              8
+            ],
+            [
+              28,
+              32
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 378,
+      "title": "error.response.data is string, while it is a json",
+      "body": "``` javascript\naxios.post('/api/account/signup', { username, password }, { headers: {'Accept': 'application/json'} })\n        .then((response) => {\n            console.log(response);\n        }).catch((error) => {\n            console.log(error.response);\n        });\n```\n\nREQ HEADER\n\n```\nPOST /api/account/signup HTTP/1.1\nHost: localhost:4000\nConnection: keep-alive\nContent-Length: 29\nAccept: application/json\nOrigin: http://localhost:4000\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36\nContent-Type: application/json;charset=UTF-8\nReferer: http://localhost:4000/register\nAccept-Encoding: gzip, deflate\nAccept-Language: ko-KR,ko;q=0.8,en-US;q=0.6,en;q=0.4\nCookie: connect.sid=s%3AHzDwLfc4dEwawg6OIw9-_Or7AtNNgmRa.nwXRVQiydaGr%2BAs2rnoXsh9JtHTNXhcLkqj3UK7xQqc; key=eyJpc0xvZ2dlZEluIjp0cnVlLCJ1c2VybmFtZSI6InZlbG9wZXJ0In0=\n```\n\nRES HEADER\n\n```\nHTTP/1.1 400 Bad Request\nx-powered-by: Express\ncontent-type: application/json; charset=utf-8\ncontent-length: 33\netag: W/\"21-l17ts1r+4em82fMYBvsO0w\"\ndate: Sat, 16 Jul 2016 08:32:20 GMT\nconnection: close\n```\n\nThis is what I get in the console: \n\n```\nObject {data: \"{\"error\":\"BAD USERNAME\",\"code\":1}\", status: 400, statusText: \"Bad Request\", headers: Object, config: Object…}\n```\n\nAs you see, data is not a json and it is a string type, so I have to JSON.parse when I have to get the data. \n\nWhen I was using 0.12, the data was json but now, it is not.\nDo I always have to use JSON.parse for the error? or is this something that needs to be fixed?\n\nThanks!\n",
+      "labels": [],
+      "sha": "98d489558e6ac0829d9eb8e6ca3a4d6800fd7a7a",
+      "parent": "ff919487e13430098d3da37a37cc04c3f24b59c4",
+      "files": [
+        {
+          "path": "lib/core/dispatchRequest.js",
+          "ranges": [
+            [
+              62,
+              62
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 241,
+      "title": "0.9.x versions are not working in the IE8",
+      "body": "0.9.x versions are not working in the IE8. They send request well, but could not receive responses. I think it occurred by below commit. https://github.com/mzabriskie/axios/commit/986647be59259125750fd44dbb429658d67dc156 This commit removed 'onreadystatechange' from loadEvent.\n\nI know that IE8 doesn't support 'onload' for XMLHttpRequest.\nTo support IE8 as before, this changes has to be reversed.\n\nThx :)\n",
+      "labels": [],
+      "sha": "ca0617061e77f8fca502cacd0cced92242b3712e",
+      "parent": "235f34312ca2aa09e8e3830dd05242fc99169383",
+      "files": [
+        {
+          "path": "lib/adapters/xhr.js",
+          "ranges": [
+            [
+              18,
+              18
+            ],
+            [
+              23,
+              23
+            ],
+            [
+              39,
+              40
+            ],
+            [
+              42,
+              42
+            ],
+            [
+              45,
+              45
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 204,
+      "title": "Axios doesn't resolve/reject on network level errors (i.e. onerror)",
+      "body": "I've noticed that on current chrome (unsure how other browsers treat this) axios doesn't resolve or reject if I forget to start my api server. I believe it's because at the network level, onload never gets called on a request, but onerror does instead, and looking at https://github.com/mzabriskie/axios/blob/master/lib/adapters/xhr.js we don't handle onerror at all.\n\n![localhost 3000 2016-01-22 15-16-05](https://cloud.githubusercontent.com/assets/78225/12514400/17ac83d6-c11b-11e5-8aa5-c48fbd3310f1.png)\n\nAny reason not to add a `onerror` handler? Happy to attempt a PR if not.\n",
+      "labels": [],
+      "sha": "252876c2c0a1976861497a0c315a929a710094ff",
+      "parent": "a473744e050ebfd0ae785ba16fbd7a5bd264a93d",
+      "files": [
+        {
+          "path": "lib/adapters/xhr.js",
+          "ranges": [
+            [
+              65,
+              65
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 116,
+      "title": "axios(url) doesn't work",
+      "body": "These should be synonymous:\n\n``` js\naxios('example/url');\n\naxios('example/url', {\n  method: 'GET'\n});\n\naxios.get({\n  url: 'example/url'\n});\n```\n",
+      "labels": [],
+      "sha": "95f0f00c778ea503b94dd07c2eec91f2b5b5bb43",
+      "parent": "eca2ac88ebd28db1ebff3757574974a6fcdd0bf6",
+      "files": [
+        {
+          "path": "lib/axios.js",
+          "ranges": [
+            [
+              8,
+              8
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 57,
+      "title": "Remove deprecated success/error aliases",
+      "body": "",
+      "labels": [],
+      "sha": "0e33680f400a135e80530b1b48e9e4ebff0376f1",
+      "parent": "8c1694e821bcee2d7968612b1a75e1b49c8092a9",
+      "files": [
+        {
+          "path": "lib/axios.js",
+          "ranges": [
+            [
+              5,
+              5
+            ],
+            [
+              46,
+              65
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 29,
+      "title": "Standalone build possibly broken",
+      "body": "Hello there,\n\nI'm trying to use axios.standalone.js in Chrome 39 (which has built-in Promise) and have been getting the following error:\n\n```\nUncaught TypeError: Cannot read property 'Promise' of undefined\n```\n\nWhich traces back to https://github.com/mzabriskie/axios/blob/master/dist/axios.standalone.js#L54, as follows:\n\n``` js\n    /* WEBPACK VAR INJECTION */(function(process) {var Promise = __webpack_require__(2).Promise;\n```\n\nHowever, `__webpack_require__(2)` is `undefined`, as https://github.com/mzabriskie/axios/blob/master/dist/axios.standalone.js#L161 suggests,\n\n```\n/***/ function(module, exports, __webpack_require__) {\n\n    module.exports = undefined;\n\n/***/ },\n```\n\nCan this possibly be a bug?\n\nRegards,\n\nxkxx\n",
+      "labels": [],
+      "sha": "1b2cc9ffe34643333a3d4a6f2fda88bd7db49663",
+      "parent": "b9fb9fec49b1f63bd5ed166eea6bd84df8db5209",
+      "files": [
+        {
+          "path": "Gruntfile.js",
+          "ranges": [
+            [
+              114,
+              114
+            ],
+            [
+              122,
+              122
+            ],
+            [
+              131,
+              131
+            ],
+            [
+              135,
+              135
+            ],
+            [
+              142,
+              142
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "axios/axios",
+      "issue": 18,
+      "title": "unhandled 'error' event in node",
+      "body": "When making a request to a url that doesn't exist, axios crashes the server on an unhandled 'error' event.\n\n``` JavaScript\nvar axios = require('axios');\n\naxios.post('http://google.com').then(function(response) {\n    console.log('woo a response', response);\n  })\n  .catch(function(response) {\n    console.log('hrrm, an error', repsonse);\n  });\n\n// needed to prevent node from immediately exiting without actually making the request\nsetTimeout(function() {\n  console.log('what in the world, why isn\\'t this waiting to exit')\n}, 5000);\n```\n\nIt looks like the problem is no `req.on('error')` handler on https://github.com/mzabriskie/axios/blob/1d6430f667486ca9de390ccec242114b36c41377/lib/adapters/http.js#L80.\n\nI'm not sure the best way to handle an error here though, since it doesn't fit the expected `{data, status, headers, config}` type of message the `reject` handler expects.\n",
+      "labels": [],
+      "sha": "5fce14d9ec99d0b70dc0b15776ec0a70880a98cb",
+      "parent": "1d6430f667486ca9de390ccec242114b36c41377",
+      "files": [
+        {
+          "path": "lib/adapters/http.js",
+          "ranges": [
+            [
+              78,
+              78
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "skipped": [
+    10815,
+    10817,
+    10807,
+    10808,
+    7209,
+    10809,
+    5465,
+    5330,
+    10610,
+    7253,
+    7289,
+    7208,
+    7200,
+    800,
+    4959,
+    4873,
+    4260,
+    3140,
+    3580,
+    4109,
+    3448,
+    2049,
+    2226,
+    2203,
+    2234,
+    1098,
+    1158,
+    1286,
+    1100,
+    635,
+    615,
+    490,
+    457,
+    217,
+    341,
+    352,
+    343,
+    320,
+    323,
+    180,
+    124,
+    70,
+    98,
+    68,
+    87,
+    56,
+    89,
+    69,
+    53,
+    55,
+    46,
+    47,
+    45,
+    38
+  ]
+}

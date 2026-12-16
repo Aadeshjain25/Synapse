@@ -1,0 +1,573 @@
+[
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 3214,
+    "title": "Better error message when view return type is not supported",
+    "expected": [
+      "flask/app.py"
+    ],
+    "ranked": [
+      "flask/app.py",
+      "flask/helpers.py",
+      "flask/cli.py",
+      "flask/json/tag.py",
+      "setup.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.032258064516129004,
+    "random3": 0.09677419354838701,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/app.py",
+      "symbol": "Flask.make_response",
+      "focus": [
+        1982,
+        2011
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2526,
+    "title": "Invalid range with send_file() and xsendfile causes ValueError",
+    "expected": [
+      "flask/helpers.py"
+    ],
+    "ranked": [
+      "flask/views.py",
+      "flask/helpers.py",
+      "flask/app.py"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.02564102564102566,
+    "random3": 0.07692307692307687,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/views.py",
+      "symbol": "View.dispatch_request",
+      "focus": [
+        65,
+        70
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2267,
+    "title": "Flask error handler caching leads to inconsistent behavior",
+    "expected": [
+      "flask/app.py"
+    ],
+    "ranked": [
+      "flask/views.py",
+      "flask/app.py",
+      "flask/blueprints.py",
+      "flask/cli.py",
+      "flask/json/tag.py"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.022727272727272707,
+    "random3": 0.06818181818181823,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/views.py",
+      "symbol": "http_method_funcs",
+      "focus": [
+        15,
+        16
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 1348,
+    "title": "sessions not saved when streaming",
+    "expected": [
+      "flask/ctx.py"
+    ],
+    "ranked": [
+      "flask/helpers.py",
+      "flask/app.py",
+      "flask/sessions.py",
+      "flask/cli.py",
+      "setup.py"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.022727272727272707,
+    "random3": 0.06818181818181823,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/helpers.py",
+      "symbol": "_PackageBoundObject.get_send_file_max_age",
+      "focus": [
+        909,
+        933
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        true
+      ]
+    ],
+    "issue": 1837,
+    "title": "Setting error handler for unknown code fails",
+    "expected": [
+      "flask/app.py"
+    ],
+    "ranked": [
+      "flask/app.py",
+      "flask/blueprints.py",
+      "flask/cli.py",
+      "flask/helpers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.023255813953488413,
+    "random3": 0.06976744186046524,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/app.py",
+      "symbol": "Flask._get_error_handlers",
+      "focus": [
+        563,
+        567
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2033,
+    "title": "failing test for safe_join in windows",
+    "expected": [
+      "flask/helpers.py"
+    ],
+    "ranked": [
+      "flask/helpers.py",
+      "flask/app.py",
+      "tests/test_helpers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.02564102564102566,
+    "random3": 0.07692307692307687,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "flask/helpers.py",
+      "symbol": "safe_join",
+      "focus": [
+        605,
+        633
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2007,
+    "title": "Prevent setting `SERVER_NAME` and `SESSION_COOKIE_DOMAIN` to an IP address",
+    "expected": [
+      "flask/helpers.py",
+      "flask/sessions.py"
+    ],
+    "ranked": [
+      "flask/app.py",
+      "flask/sessions.py"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04761904761904767,
+    "random3": 0.13937282229965176,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/app.py",
+      "symbol": "Flask.name",
+      "focus": [
+        574,
+        589
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 1286,
+    "title": "send_file fails when filename contains unicode symbols",
+    "expected": [
+      "flask/helpers.py",
+      "setup.py"
+    ],
+    "ranked": [
+      "flask/helpers.py",
+      "flask/wrappers.py",
+      "flask/app.py",
+      "flask/debughelpers.py",
+      "flask/json.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04761904761904767,
+    "random3": 0.13937282229965176,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/helpers.py",
+      "symbol": "send_file",
+      "focus": [
+        451,
+        482
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2208,
+    "title": "Do not swallow exceptions if CLI fails to load",
+    "expected": [
+      "flask/cli.py"
+    ],
+    "ranked": [
+      "flask/cli.py",
+      "flask/app.py",
+      "flask/debughelpers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.023809523809523836,
+    "random3": 0.07142857142857151,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/cli.py",
+      "symbol": "cli",
+      "focus": [
+        482,
+        500
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2118,
+    "title": "config.from_pyfile crashes on Python 3 when source isn't encoded in default encoding",
+    "expected": [
+      "flask/config.py"
+    ],
+    "ranked": [
+      "flask/config.py",
+      "flask/app.py",
+      "flask/debughelpers.py",
+      "flask/json.py",
+      "flask/cli.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.02564102564102566,
+    "random3": 0.07692307692307687,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "flask/config.py",
+      "symbol": "Config.from_pyfile",
+      "focus": [
+        111,
+        137
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1911,
+    "title": "Wrong import json library",
+    "expected": [
+      "flask/json.py"
+    ],
+    "ranked": [
+      "flask/json.py",
+      "flask/wrappers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.027027027027026973,
+    "random3": 0.08108108108108114,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/json.py",
+      "symbol": "JSONEncoder",
+      "focus": [
+        52,
+        76
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 170,
+    "title": "jsonify doesn't accept a list",
+    "expected": [
+      "flask/json.py"
+    ],
+    "ranked": [
+      "flask/json.py",
+      "flask/sessions.py",
+      "flask/wrappers.py",
+      "flask/app.py",
+      "flask/debughelpers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.02631578947368418,
+    "random3": 0.07894736842105254,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/json.py",
+      "symbol": "dumps",
+      "focus": [
+        114,
+        129
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 781,
+    "title": "test_appcontext_signals() fails with blinker installed",
+    "expected": [
+      "flask/testsuite/signals.py"
+    ],
+    "ranked": [
+      "flask/signals.py",
+      "flask/testsuite/signals.py",
+      "flask/testsuite/__init__.py"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.012499999999999956,
+    "random3": 0.03749999999999987,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/signals.py",
+      "symbol": "_signals",
+      "focus": [
+        42,
+        42
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 759,
+    "title": "Broken `g.var is defined` behaviour",
+    "expected": [
+      "flask/ctx.py",
+      "flask/testsuite/basic.py"
+    ],
+    "ranked": [
+      "flask/app.py",
+      "flask/helpers.py",
+      "flask/testsuite/basic.py",
+      "flask/testsuite/templating.py",
+      "flask/debughelpers.py"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.025000000000000022,
+    "random3": 0.07405063291139247,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/app.py",
+      "symbol": "Flask.template_test",
+      "focus": [
+        1125,
+        1148
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 661,
+    "title": "@app.teardown_request function doesn't called in debug mode [NOT-A-BUG]",
+    "expected": [
+      "flask/app.py"
+    ],
+    "ranked": [
+      "flask/app.py",
+      "flask/testsuite/basic.py",
+      "flask/testsuite/testing.py",
+      "flask/blueprints.py",
+      "flask/helpers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.012987012987012991,
+    "random3": 0.038961038961038974,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "flask/app.py",
+      "symbol": "Flask.teardown_request",
+      "focus": [
+        1227,
+        1255
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 253,
+    "title": "Reports of sessions not working when SERVER_NAME set with port",
+    "expected": [
+      "flask/app.py"
+    ],
+    "ranked": [
+      "flask/app.py",
+      "flask/session.py",
+      "flask/helpers.py",
+      "flask/testing.py",
+      "flask/wrappers.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.040000000000000036,
+    "random3": 0.11999999999999988,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "flask/app.py",
+      "symbol": "Flask.save_session",
+      "focus": [
+        592,
+        607
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 164,
+    "title": "Wrong \"Date\" http header, breaks clientside caching for static files, lots of 304 responses",
+    "expected": [
+      "flask/helpers.py"
+    ],
+    "ranked": [
+      "flask/helpers.py",
+      "flask/app.py",
+      "flask/wrappers.py",
+      "flask/module.py",
+      "flask/testing.py"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04761904761904767,
+    "random3": 0.14285714285714302,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "flask/helpers.py",
+      "symbol": "_PackageBoundObject.send_static_file",
+      "focus": [
+        469,
+        476
+      ]
+    }
+  }
+]

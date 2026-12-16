@@ -1,0 +1,2073 @@
+[
+  {
+    "oracle": [],
+    "issue": 5554,
+    "title": "4.19.0 breaks passing new URL() into res.redirect(...)",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/router/index.js",
+      "lib/application.js",
+      "examples/error/index.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017857142857142905,
+    "random3": 0.0535714285714286,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "toString",
+      "focus": [
+        27,
+        27
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ]
+    ],
+    "issue": 4913,
+    "title": "Combinations of middleware series with \"app.all\" is broken since 4.18.0",
+    "expected": [
+      "lib/router/route.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/application.js",
+      "examples/route-separation/post.js",
+      "examples/web-service/index.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route._handles_method",
+      "focus": [
+        58,
+        70
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 4899,
+    "title": "The `max sync stack` is breaking routing",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/router/index.js",
+      "lib/application.js",
+      "examples/web-service/index.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route",
+      "focus": [
+        43,
+        51
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3935,
+    "title": "A Cookie `maxAge` of `undefined` causes incorrect behavior.",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/router/index.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.cookie",
+      "focus": [
+        854,
+        883
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 4834,
+    "title": "res.download building a wrong path when root options is set",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "examples/downloads/index.js",
+      "lib/router/index.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.download",
+      "focus": [
+        549,
+        567
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 4204,
+    "title": "Router with a regexp doesn't handle request in the correct layer",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/layer.js",
+      "lib/router/index.js",
+      "lib/application.js",
+      "lib/response.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/layer.js",
+      "symbol": "Layer.handle_request",
+      "focus": [
+        86,
+        99
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3968,
+    "title": "4.17.0 breaks contract of `response.status`",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "lib/router/index.js",
+      "lib/router/layer.js",
+      "lib/router/route.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.status",
+      "focus": [
+        66,
+        73
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3698,
+    "title": "wrong JSDoc for .Router()",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/router/index.js",
+      "lib/application.js",
+      "examples/multi-router/index.js",
+      "examples/view-constructor/index.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route._options",
+      "focus": [
+        77,
+        91
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 3403,
+    "title": "TypeError: this.engine is not a function",
+    "expected": [
+      "lib/view.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/application.js",
+      "lib/response.js",
+      "lib/view.js",
+      "examples/route-separation/site.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route.dispatch",
+      "focus": [
+        109,
+        138
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3382,
+    "title": "Error 404 for public directory in examples/ejs",
+    "expected": [
+      "examples/ejs/index.js"
+    ],
+    "ranked": [
+      "examples/error-pages/index.js",
+      "examples/ejs/index.js",
+      "examples/static-files/index.js",
+      "lib/view.js",
+      "lib/application.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "examples/error-pages/index.js",
+      "symbol": "GET /404",
+      "focus": [
+        32,
+        37
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 3303,
+    "title": "res.set() throws unexpected error when content-type is an array",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/utils.js",
+      "lib/router/index.js",
+      "lib/express.js",
+      "lib/application.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.json",
+      "focus": [
+        229,
+        257
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 3037,
+    "title": "TypeError: res.set is not a function",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/index.js",
+      "lib/response.js",
+      "lib/router/route.js",
+      "examples/route-separation/site.js",
+      "lib/express.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017241379310344862,
+    "random3": 0.051724137931034586,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/index.js",
+      "symbol": "sendOptionsResponse",
+      "focus": [
+        633,
+        641
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2668,
+    "title": "app.render callbacks twice",
+    "expected": [
+      "lib/view.js"
+    ],
+    "ranked": [
+      "lib/express.js",
+      "lib/application.js",
+      "lib/view.js",
+      "examples/ejs/index.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017857142857142905,
+    "random3": 0.0535714285714286,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2491,
+    "title": "if optional term in the route, params are shifted in req.params (ROR)",
+    "expected": [
+      "lib/router/layer.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/application.js",
+      "examples/jade/index.js",
+      "lib/router/index.js",
+      "lib/router/layer.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route",
+      "focus": [
+        33,
+        40
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2617,
+    "title": "req.params not in correct order when use a * before",
+    "expected": [
+      "lib/router/layer.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/application.js",
+      "lib/router/index.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route.all",
+      "focus": [
+        153,
+        170
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2571,
+    "title": "sendFile \"Error: read ECONNRESET\", express >= 4.9",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/router/index.js",
+      "lib/router/layer.js",
+      "lib/utils.js",
+      "lib/express.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.sendFile",
+      "focus": [
+        376,
+        403
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2561,
+    "title": "`Cannot redefine property: name` in createApplication since v4.10",
+    "expected": [
+      "lib/express.js"
+    ],
+    "ranked": [
+      "lib/express.js",
+      "lib/router/index.js",
+      "lib/application.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/express.js",
+      "symbol": "EventEmitter",
+      "focus": [
+        5,
+        5
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2569,
+    "title": ".set('trust proxy', 3) doesn't work as documented. Will never trust proxies even if `hops` is specified. ",
+    "expected": [
+      "lib/request.js"
+    ],
+    "ranked": [
+      "lib/utils.js",
+      "lib/application.js",
+      "test/utils.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/utils.js",
+      "symbol": "compileTrust",
+      "focus": [
+        373,
+        392
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2550,
+    "title": "Regression: \"trust proxy\" setting not inherited by mounted app",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/application.js",
+      "lib/response.js",
+      "lib/utils.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/application.js",
+      "symbol": "app.listen",
+      "focus": [
+        552,
+        555
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2459,
+    "title": "Add HEAD to Allow header in response to OPTIONS when a GET is supported",
+    "expected": [
+      "lib/router/route.js"
+    ],
+    "ranked": [
+      "lib/router/index.js",
+      "lib/response.js",
+      "lib/request.js",
+      "lib/express.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/index.js",
+      "symbol": "sendOptionsResponse",
+      "focus": [
+        575,
+        583
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2494,
+    "title": "default OPTIONS handler crashes",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/router/index.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route._options",
+      "focus": [
+        55,
+        59
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2458,
+    "title": "Allow header in response to OPTIONS contains duplicate methods",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/request.js",
+      "examples/route-separation/post.js",
+      "lib/express.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route._options",
+      "focus": [
+        55,
+        59
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2481,
+    "title": "Callback of res.download always throws \"Request aborted\" error  on Chrome ",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/router/layer.js",
+      "lib/router/index.js",
+      "lib/express.js",
+      "lib/request.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.download",
+      "focus": [
+        493,
+        511
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2467,
+    "title": "res.send calls res.end twice for HEAD requests",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/request.js",
+      "lib/router/index.js",
+      "lib/middleware/init.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016129032258064502,
+    "random3": 0.048387096774193616,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route.all",
+      "focus": [
+        133,
+        150
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2433,
+    "title": "sendFile \"Error: write EPIPE\", express >= 4.9",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "examples/error/index.js",
+      "lib/request.js",
+      "lib/router/index.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016129032258064502,
+    "random3": 0.048387096774193616,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.sendFile",
+      "focus": [
+        371,
+        398
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2399,
+    "title": "Unhandled exception in express routing",
+    "expected": [
+      "lib/router/layer.js"
+    ],
+    "ranked": [
+      "lib/application.js",
+      "lib/router/index.js",
+      "lib/router/layer.js",
+      "lib/request.js",
+      "lib/router/match.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/application.js",
+      "symbol": "app.path",
+      "focus": [
+        350,
+        354
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2389,
+    "title": "Router parameter is not extracted if array of paths provided on route",
+    "expected": [
+      "lib/router/layer.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/router/index.js",
+      "examples/route-separation/user.js",
+      "lib/application.js",
+      "lib/middleware/query.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route",
+      "focus": [
+        23,
+        30
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2362,
+    "title": "Empty string no longer a valid path for app.use in 4.9.1",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/router/index.js",
+      "lib/application.js",
+      "lib/request.js",
+      "lib/express.js",
+      "lib/router/match.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/index.js",
+      "symbol": "toString",
+      "focus": [
+        12,
+        12
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2356,
+    "title": "app.use() array argument fails on default mount path",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/application.js",
+      "lib/router/index.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/application.js",
+      "symbol": "app.use",
+      "focus": [
+        154,
+        183
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2340,
+    "title": "Using .end() causes Firefox No Element Found error",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "lib/request.js",
+      "lib/router/index.js",
+      "lib/utils.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.status",
+      "focus": [
+        41,
+        44
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2284,
+    "title": "4.8 res.download produces deprecated warning about res.sendfile",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "lib/middleware/query.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.sendfile",
+      "focus": [
+        463,
+        464
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2233,
+    "title": "app.mountpath incorrectly set when path not specified",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/application.js",
+      "lib/express.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.016393442622950838,
+    "random3": 0.0491803278688524,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/application.js",
+      "symbol": "app.use",
+      "focus": [
+        150,
+        178
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2163,
+    "title": "router will voids req.params in following handle",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/index.js",
+      "lib/application.js",
+      "lib/express.js",
+      "lib/middleware/query.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/router/index.js",
+      "symbol": "proto.handle",
+      "focus": [
+        111,
+        135
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 2170,
+    "title": "app.param doesn't work for POST requests",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/application.js",
+      "lib/router/index.js",
+      "lib/response.js",
+      "lib/express.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route.all",
+      "focus": [
+        138,
+        160
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2149,
+    "title": "bad .param(name, fn) behaviour when a parameter and route is matched more than once",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/application.js",
+      "test/app.param.js",
+      "lib/router/index.js",
+      "lib/express.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/application.js",
+      "symbol": "app.param",
+      "focus": [
+        277,
+        290
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2133,
+    "title": "Routes execution order not honored",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/router/index.js",
+      "lib/application.js",
+      "lib/request.js",
+      "lib/express.js",
+      "lib/middleware/query.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/index.js",
+      "symbol": "proto.route",
+      "focus": [
+        401,
+        414
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2121,
+    "title": "Repeated call parameters and context changes id",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/index.js",
+      "lib/application.js",
+      "lib/router/route.js",
+      "examples/mvc/controllers/main/index.js",
+      "lib/express.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/router/index.js",
+      "symbol": "proto.handle",
+      "focus": [
+        192,
+        222
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2116,
+    "title": "wrong method calling on HEAD request",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/express.js",
+      "examples/mvc/index.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route.all",
+      "focus": [
+        138,
+        160
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ]
+    ],
+    "issue": 2016,
+    "title": "res.format error is not catchable by Router error middleware",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/response.js",
+      "lib/application.js",
+      "examples/error/index.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route",
+      "focus": [
+        22,
+        29
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ]
+    ],
+    "issue": 2104,
+    "title": "res.jsonp throws when callback is object",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/router/index.js",
+      "lib/request.js",
+      "lib/view.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017241379310344862,
+    "random3": 0.051724137931034586,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.jsonp",
+      "focus": [
+        215,
+        244
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 2102,
+    "title": "req.host does not work with IPv6 literal addresses",
+    "expected": [
+      "lib/request.js"
+    ],
+    "ranked": [
+      "lib/request.js",
+      "examples/route-separation/site.js",
+      "lib/express.js",
+      "examples/vhost/index.js",
+      "examples/cookies/app.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017241379310344862,
+    "random3": 0.051724137931034586,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/request.js",
+      "symbol": "req",
+      "focus": [
+        18,
+        20
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 2029,
+    "title": "thrown error in Route not handled by error handler in route",
+    "expected": [
+      "lib/router/route.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/router/index.js",
+      "lib/view.js",
+      "examples/error/index.js",
+      "lib/application.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route.dispatch",
+      "focus": [
+        48,
+        72
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 1995,
+    "title": "Route gets called twice when using params and throwing error",
+    "expected": [
+      "lib/router/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "lib/application.js",
+      "lib/router/index.js",
+      "lib/express.js",
+      "examples/error-pages/index.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01666666666666672,
+    "random3": 0.050000000000000044,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route",
+      "focus": [
+        22,
+        29
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1804,
+    "title": "incorrect relative paths with res.location",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "examples/view-constructor/index.js",
+      "examples/route-separation/post.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017241379310344862,
+    "random3": 0.051724137931034586,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.location",
+      "focus": [
+        635,
+        660
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1826,
+    "title": "res.redirect('toString') fails with 500",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "lib/utils.js",
+      "examples/hello-world/index.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.redirect",
+      "focus": [
+        704,
+        725
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1744,
+    "title": ".format() doesn't set charset.",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "lib/request.js",
+      "examples/content-negotiation/index.js",
+      "examples/view-constructor/github-view.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/response.js",
+      "symbol": "res.format",
+      "focus": [
+        458,
+        483
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1370,
+    "title": "In view-locals, is `/locals` supposed to fail?",
+    "expected": [
+      "examples/view-locals/index.js"
+    ],
+    "ranked": [
+      "lib/router/route.js",
+      "examples/view-locals/index.js",
+      "lib/response.js",
+      "examples/jade/index.js",
+      "lib/view.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.017857142857142905,
+    "random3": 0.0535714285714286,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/router/route.js",
+      "symbol": "Route",
+      "focus": [
+        30,
+        39
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 1226,
+    "title": "More specific error objects",
+    "expected": [
+      "lib/application.js"
+    ],
+    "ranked": [
+      "lib/view.js",
+      "examples/error/index.js",
+      "lib/response.js",
+      "examples/web-service/index.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.01754385964912286,
+    "random3": 0.052631578947368585,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/view.js",
+      "symbol": "View",
+      "focus": [
+        34,
+        44
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 1128,
+    "title": "Easy bug fix for JSONP callback when callback contains \"[]\" ex.: callback=callbacks[123]",
+    "expected": [
+      "lib/response.js"
+    ],
+    "ranked": [
+      "lib/response.js",
+      "lib/application.js",
+      "client.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.01851851851851849,
+    "random3": 0.05555555555555558,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 809,
+    "title": "Consider error-handling middleware for route-specifics etc",
+    "expected": [
+      "lib/router/index.js",
+      "lib/view.js"
+    ],
+    "ranked": [
+      "examples/web-service/app.js",
+      "lib/router/index.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.033333333333333326,
+    "random3": 0.09830508474576272,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "examples/web-service/app.js",
+      "symbol": "USE /api/v1",
+      "focus": [
+        21,
+        33
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        false,
+        true
+      ]
+    ],
+    "issue": 733,
+    "title": "remove app.error() in 3.x",
+    "expected": [
+      "lib/http.js"
+    ],
+    "ranked": [
+      "lib/http.js",
+      "lib/response.js",
+      "examples/web-service/app.js",
+      "lib/view.js",
+      "lib/request.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.018181818181818188,
+    "random3": 0.054545454545454564,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/http.js",
+      "symbol": "app.error",
+      "focus": [
+        368,
+        371
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "issue": 720,
+    "title": "Error: failed to locate view \"layout\"",
+    "expected": [
+      "lib/view.js"
+    ],
+    "ranked": [
+      "lib/view.js",
+      "lib/view/view.js",
+      "examples/jade/app.js",
+      "index.js",
+      "examples/layout-control/app.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.018867924528301883,
+    "random3": 0.05660377358490565,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/view.js",
+      "symbol": "res.render",
+      "focus": [
+        306,
+        327
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 637,
+    "title": "View cache breaks with vhosts (somewhere between 2.2.0 and 2.2.1)",
+    "expected": [
+      "lib/http.js",
+      "lib/view.js"
+    ],
+    "ranked": [
+      "index.js",
+      "lib/view.js",
+      "examples/vhost/app.js",
+      "lib/http.js",
+      "lib/view/view.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04255319148936165,
+    "random3": 0.12488436632747435,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 631,
+    "title": "Partial lookup should check _ first",
+    "expected": [
+      "lib/view.js"
+    ],
+    "ranked": [
+      "lib/view.js",
+      "lib/view/partial.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.021276595744680882,
+    "random3": 0.06382978723404265,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/view.js",
+      "symbol": "res.partial",
+      "focus": [
+        179,
+        201
+      ]
+    }
+  },
+  {
+    "oracle": [
+      [
+        true,
+        false
+      ]
+    ],
+    "issue": 610,
+    "title": "app.put() doesn't get the \"data\" from curl",
+    "expected": [
+      "lib/view.js"
+    ],
+    "ranked": [
+      "lib/http.js",
+      "lib/response.js",
+      "lib/express.js",
+      "lib/https.js",
+      "lib/request.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.021276595744680882,
+    "random3": 0.06382978723404265,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/http.js",
+      "symbol": "Server",
+      "focus": [
+        27,
+        30
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 459,
+    "title": "Rename \"pages\" example to \"error-pages\"",
+    "expected": [
+      "examples/pages/app.js"
+    ],
+    "ranked": [
+      "examples/pages/app.js",
+      "examples/error/app.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.03125,
+    "random3": 0.09375,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 402,
+    "title": "Multiple Set-Cookie headers",
+    "expected": [
+      "lib/express/response.js"
+    ],
+    "ranked": [
+      "lib/express/server.js",
+      "examples/form/app.js",
+      "lib/express/request.js",
+      "lib/express/view.js",
+      "lib/express/index.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.04166666666666663,
+    "random3": 0.12499999999999989,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/express/server.js",
+      "symbol": "Server.set",
+      "focus": [
+        214,
+        221
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 387,
+    "title": "Allow error() handlers to be defined anywhere",
+    "expected": [
+      "lib/express/server.js"
+    ],
+    "ranked": [
+      "examples/error/app.js",
+      "lib/express/server.js",
+      "examples/pages/app.js",
+      "examples/flash/app.js",
+      "examples/form/app.js"
+    ],
+    "file1": false,
+    "file3": true,
+    "file5": true,
+    "random1": 0.04347826086956519,
+    "random3": 0.13043478260869568,
+    "function3": true,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false
+  },
+  {
+    "oracle": [],
+    "issue": 345,
+    "title": "Defer routing middleware",
+    "expected": [
+      "lib/express/server.js"
+    ],
+    "ranked": [
+      "lib/express/server.js",
+      "lib/express/index.js",
+      "lib/express/request.js",
+      "lib/express/response.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.052631578947368474,
+    "random3": 0.15789473684210542,
+    "function3": true,
+    "shownIsFixed": true,
+    "focusHit": true,
+    "headHit": true,
+    "shown": {
+      "path": "lib/express/server.js",
+      "symbol": "Server",
+      "focus": [
+        26,
+        54
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 292,
+    "title": "session.length not working properly with Opera",
+    "expected": [
+      "examples/chat/app.js",
+      "lib/express/plugins/session.js",
+      "spec/spec.plugins.session.js"
+    ],
+    "ranked": [
+      "spec/spec.plugins.session.js",
+      "examples/chat/app.js",
+      "lib/express/utils.js",
+      "lib/express/plugins/session.js",
+      "examples/coffee-upload/public/javascripts/app.js"
+    ],
+    "file1": true,
+    "file3": true,
+    "file5": true,
+    "random1": 0.05084745762711862,
+    "random3": 0.14731305177027898,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "spec/spec.plugins.session.js",
+      "symbol": "result",
+      "focus": [
+        65,
+        65
+      ]
+    }
+  },
+  {
+    "oracle": [],
+    "issue": 286,
+    "title": "problem with param",
+    "expected": [
+      "lib/express/request.js",
+      "spec/spec.request.js"
+    ],
+    "ranked": [
+      "lib/express/plugins/hooks.js",
+      "lib/express/utils.js",
+      "lib/express/dsl.js",
+      "lib/express/pages/show-exceptions.js",
+      "lib/express/http.js"
+    ],
+    "file1": false,
+    "file3": false,
+    "file5": false,
+    "random1": 0.03389830508474578,
+    "random3": 0.09994155464640564,
+    "function3": false,
+    "shownIsFixed": false,
+    "focusHit": false,
+    "headHit": false,
+    "shown": {
+      "path": "lib/express/plugins/hooks.js",
+      "symbol": "before",
+      "focus": [
+        17,
+        19
+      ]
+    }
+  }
+]

@@ -2,16 +2,53 @@
 
 [![CI](https://github.com/Aadeshjain25/Synapse/actions/workflows/ci.yml/badge.svg)](https://github.com/Aadeshjain25/Synapse/actions/workflows/ci.yml)
 
-**Ask your codebase anything. Get answers with receipts.** Synapse builds a persistent, evidence-backed understanding of a
-software system — its code, history, changes and (later) production behaviour — and answers questions
-about it with citations.
+**Codebase memory for Claude Code and Cursor.** Synapse maps your repository (code graph, PR and commit
+history, the decisions behind the code) and gives AI coding agents the few files, lines and reasons they
+need before they edit, over MCP.
 
-> Status: live with open sign-ups and paid plans. AI agents (Claude Code, Cursor, Claude) connect over MCP.
-> Languages: TypeScript, JavaScript and Python. More every week. History of the early phases: [`docs/baseline.md`](docs/baseline.md).
+> Status: live with open sign-ups and paid plans. Languages: TypeScript, JavaScript, Python, Vue and Svelte.
+> History of the early phases: [`docs/baseline.md`](docs/baseline.md).
 
 **Try it on any public repo, no signup:** [asksynapse.in/github](https://asksynapse.in/github). Ask where a feature lives, how a flow works, which tests cover it or what's unused.
 
-**Live:** [asksynapse.in](https://asksynapse.in) · Security reports: [`/.well-known/security.txt`](https://asksynapse.in/.well-known/security.txt)
+**Live:** [asksynapse.in](https://asksynapse.in) · Changelog: [`CHANGELOG.md`](CHANGELOG.md) · Security reports: [`/.well-known/security.txt`](https://asksynapse.in/.well-known/security.txt)
+
+## What it does
+
+| Surface | What you get |
+| --- | --- |
+| **MCP server** (Claude Code, Cursor) | `plan_change`: an edit map for a task (files and line ranges, callers, the pattern to copy, decisions not to break, tests to run). `why`: the decisions behind a line, dated, with a warning when the lines changed after the decision. `blast_radius`, `check_change`, `tests_for`, `find_existing`, `read_code`, `repo_map`. |
+| **PR bot** | One context comment per pull request: what it touches, decisions involved, cleanup nearby, and an X-ray chart when a change breaks a call. |
+| **Cleanup scan** | Dead code, duplicates and wasteful calls (database calls in loops), each with a confidence level. Published packages' public API and framework conventions aren't flagged. |
+| **Public repo pages** | `/github/<owner>/<repo>`: map, Ask, cleanup and files for any public repo. |
+
+Everything at query time is deterministic: no LLM call, so answers are fast and cost nothing per query.
+
+## How it finds the right code
+
+1. **Scan:** each file is parsed into symbols (functions, classes, methods with line ranges), imports and call edges, then joined into a code graph in Postgres.
+2. **History:** merged PRs and commits are mapped to the files and lines they touched; decisions are extracted from PR descriptions and kept with git blame dates.
+3. **Rank:** a task is matched by several independent signals (names and paths, BM25 full text over identifiers, comments and strings, past changes and files that change together) and combined with reciprocal rank fusion.
+
+### Evaluation: can it find the fixed file from a bug report?
+
+Frozen benchmark of real closed GitHub issues whose fix commit says "Fixes #N". Given only the report, is the
+file the fix changed in Synapse's top results? The graph is rebuilt at the fix's parent commit. Code:
+[`apps/api/src/eval/issues`](apps/api/src/eval/issues).
+
+Test set: 190 reports from hoppscotch, hono, zod, express and flask, frozen before any embedding work and never
+used for tuning. Dev set (tuning only): 65 reports from fastify, axios and requests.
+
+| Test set (190) | Top 1 | Top 3 | Top 5 |
+| --- | --- | --- | --- |
+| Random file | 1–3% | 3–9% | |
+| Keyword + graph + history (shipped) | 37.4% | 60.0% | 67.4% |
+| + local code embeddings (fused) | 38.9% | 64.7% | 71.1% |
+| Embeddings alone | 42.1% | 60.0% | |
+
+Embeddings (open-source `jina-embeddings-v2-base-code`, run locally, one chunk per function) helped on
+symptom-style reports but not on the dev set (top 3: 69.2% → 67.7%), so they stay behind the
+`SEMANTIC_SEARCH` flag, off by default.
 
 ## Architecture
 
@@ -97,7 +134,8 @@ Dependabot opens weekly update PRs, which go through the same checks.
 
 ```
 apps/
-  api/              NestJS API (modules: auth, workspaces, github, repositories, waitlist, health)
+  api/              NestJS API (modules: auth, workspaces, github, repositories, scans, history,
+                    mcp, pr-bot, public-repos, billing) + src/eval (benchmarks)
   web/              Next.js app (landing, auth, workspace app)
 packages/
   database/         Prisma schema, migrations, generated client
@@ -105,7 +143,6 @@ packages/
   eslint-config/    Shared lint config
   typescript-config/
 infra/docker/       docker-compose for local Postgres / Neo4j / Redis
-workers/            Ingestion + indexing workers (Phase 2)
 docs/               Baseline, ADRs (docs/adr), deploy guide, part notes
 ```
 
