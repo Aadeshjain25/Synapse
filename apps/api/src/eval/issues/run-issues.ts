@@ -16,8 +16,8 @@
  *    changed lines more often than its first 30 lines?
  * No database, no LLM.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 import { buildPlan } from '../../modules/mcp/plan';
 import {
@@ -26,7 +26,15 @@ import {
   reportWords,
 } from '../../modules/public-repos/answer-check';
 import { isRankableSource } from '../cases';
-import { historyAt, snapshotAt } from '../engine';
+import { historyAt, snapshotAt, type Snapshot } from '../engine';
+import {
+  EmbeddingCache,
+  geminiEmbedder,
+  localEmbedder,
+  semanticList,
+  type EmbedStats,
+} from '../../modules/mcp/semantic';
+import { benchEnv } from '../review/runner';
 import { repoArgs } from '../args';
 import { randomHit } from '../mistakes/run-locate';
 import { isFixable, overlaps, type IssueCase } from './issue-cases';
@@ -61,8 +69,12 @@ export function questionOf(c: Pick<IssueCase, 'title' | 'body'>): string {
   return `${c.title}\n${reportText(c.body)}`.slice(0, 3000);
 }
 
-export function scoreIssue(dir: string, c: IssueCase): Score | null {
-  const snap = snapshotAt(dir, c.parent);
+export function scoreIssue(
+  dir: string,
+  c: IssueCase,
+  opts: { snap?: Snapshot; semantic?: string[] } = {},
+): Score | null {
+  const snap = opts.snap ?? snapshotAt(dir, c.parent);
   const existing = new Set(snap.files.map((f) => f.path));
   const fixed = new Map(
     c.files
@@ -80,6 +92,7 @@ export function scoreIssue(dir: string, c: IssueCase): Score | null {
     importers: snap.importers,
     deadCode: new Map(),
     history: historyAt(dir, c.parent),
+    semantic: opts.semantic,
     limit: 10,
   });
   const ranked = plan.files.map((f) => f.path);
@@ -168,7 +181,7 @@ export function scoreIssue(dir: string, c: IssueCase): Score | null {
 const pct = (n: number, d: number) =>
   d ? `${((100 * n) / d).toFixed(1)}%` : 'n/a';
 
-function main(): void {
+async function main(): Promise<void> {
   const [dirRaw, casesPath] = repoArgs(process.argv.slice(2));
   if (!dirRaw || !casesPath) {
     console.error(
@@ -180,9 +193,80 @@ function main(): void {
   const { cases } = JSON.parse(readFileSync(casesPath, 'utf8')) as {
     cases: IssueCase[];
   };
+  // SEMANTIC_SEARCH=1: add the embeddings list (Gemini, cached on disk).
+  const env = benchEnv();
+  const semanticOn = !!env.SEMANTIC_SEARCH && env.SEMANTIC_SEARCH !== '0';
+  // EMBED_PROVIDER=gemini uses the API (free tier: ~100 texts a minute);
+  // the default is a local model.
+  const embedder = !semanticOn
+    ? null
+    : env.EMBED_PROVIDER !== 'gemini'
+      ? localEmbedder({
+          model: env.EMBED_MODEL || undefined,
+          log: (l) => console.log(l),
+        })
+      : env.GEMINI_API_KEY
+        ? geminiEmbedder({
+            apiKey: env.GEMINI_API_KEY,
+            model: env.EMBED_MODEL || undefined,
+            dims: env.EMBED_DIMS ? Number(env.EMBED_DIMS) : undefined,
+            requestsPerMinute: env.EMBED_RPM
+              ? Number(env.EMBED_RPM)
+              : undefined,
+            log: (l) => console.log(l),
+          })
+        : null;
+  if (semanticOn && !embedder) {
+    console.error('EMBED_PROVIDER=gemini needs GEMINI_API_KEY');
+    process.exit(1);
+  }
+  const cache = embedder
+    ? new EmbeddingCache(
+        env.EMBED_CACHE ||
+          resolve(
+            dir,
+            '..',
+            '.embed-cache',
+            `${embedder.model.replace(/[^\w.-]+/g, '_')}-${embedder.dims}.jsonl`,
+          ),
+      )
+    : null;
+  if (cache)
+    console.log(
+      `semantic search on: ${embedder?.model}, ${embedder?.dims} dims, ${cache.size} cached vectors`,
+    );
+  const stats: EmbedStats = { cached: 0, embedded: 0 };
+  const queryMs: number[] = [];
+  const semAlone: [boolean, boolean][] = [];
+
   const scores: Score[] = [];
   for (const c of cases) {
-    const s = scoreIssue(dir, c);
+    let s: Score | null;
+    if (embedder) {
+      const snap = snapshotAt(dir, c.parent);
+      const semantic = await semanticList(
+        embedder,
+        cache,
+        questionOf(c),
+        snap.files,
+        snap.symbols,
+        stats,
+      );
+      // Query-time cost: embed the report (cached after the first run, so
+      // timed separately with a fresh call) and rank.
+      const t = Date.now();
+      await embedder.embed([questionOf(c).slice(0, 3000)], 'query');
+      queryMs.push(Date.now() - t);
+      s = scoreIssue(dir, c, { snap, semantic });
+      // The vector list alone, before fusion: does meaning find the file?
+      if (s) {
+        const fixed = new Set(s.expected);
+        semAlone.push([
+          semantic.slice(0, 1).some((p) => fixed.has(p)),
+          semantic.slice(0, 3).some((p) => fixed.has(p)),
+        ]);
+      }
+    } else s = scoreIssue(dir, c);
     if (!s) continue;
     scores.push(s);
     const mark = (b: boolean) => (b ? '✓' : '·');
@@ -241,8 +325,26 @@ function main(): void {
   console.log(
     `focus (answer named the fixed function; ${oracle.length} long ones): focused ${pct(oracle.filter(([f]) => f).length, oracle.length)}, first 30 lines ${pct(oracle.filter(([, h]) => h).length, oracle.length)}`,
   );
+  if (embedder) {
+    const sorted = [...queryMs].sort((a, b) => a - b);
+    const p = (q: number) =>
+      sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+    console.log(
+      `vectors alone (no fusion): file@1 ${pct(semAlone.filter(([a]) => a).length, semAlone.length)}, file@3 ${pct(semAlone.filter(([, b]) => b).length, semAlone.length)}`,
+    );
+    console.log(
+      `semantic: ${stats.embedded} chunks embedded now, ${stats.cached} from cache; query embedding p50 ${p(0.5)} ms, p90 ${p(0.9)} ms`,
+    );
+  }
   const out = arg('out', '');
-  if (out) writeFileSync(out, JSON.stringify(scores, null, 2));
+  if (out) {
+    mkdirSync(dirname(resolve(out)), { recursive: true });
+    writeFileSync(out, JSON.stringify(scores, null, 2));
+  }
 }
 
-if (require.main === module) main();
+if (require.main === module)
+  main().catch((e: unknown) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });

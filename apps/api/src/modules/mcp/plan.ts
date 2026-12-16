@@ -121,6 +121,11 @@ export interface PlanInput {
   /** Past merged changes (PR title + files it touched), newest first. */
   history?: { title: string; paths: string[] }[];
   limit?: number;
+  /**
+   * Files ranked by meaning (embeddings, see semantic.ts), best first. One
+   * more list for rank fusion; absent when semantic search is off.
+   */
+  semantic?: string[];
   /** Eval only: return the ranked lists before fusion. */
   debug?: boolean;
 }
@@ -973,6 +978,7 @@ export function buildPlan(input: PlanInput): Plan {
     structural.map((f) => f.path),
     text.map((t) => t.path),
     pastList.filter((p) => known.has(p)),
+    (input.semantic ?? []).filter((p) => known.has(p) && !isTestPath(p)),
   ];
   const fused = fuseRanks(lists);
   // A file the report names (a stack-trace frame) outranks any word match.
