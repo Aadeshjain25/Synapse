@@ -2,6 +2,10 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-12-17
+
+- Bug-report benchmark: 190 frozen test cases (5 repos) and a 65-case dev set; local code embeddings and a callers signal evaluated behind flags, off by default (#158)
+
 ## 2026-12-11
 
 - Cleanup tab never drops sure findings on repos with more than 500 findings (#152)
