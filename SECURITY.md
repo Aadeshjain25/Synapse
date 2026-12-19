@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report security issues privately by email to **aadeshjain2004@gmail.com**, not in a public issue or pull request.
+Please report security issues privately by email to **support@asksynapse.in**, not in a public issue or pull request.
 
 Include what you found, how to reproduce it, and what it affects. You'll get a reply within 3 working days, and a fix or a plan within 14 days for confirmed issues.
 
