@@ -2,6 +2,10 @@
 
 What shipped, newest first. Each line links to its pull request.
 
+## 2026-12-20
+
+- Open-source prep: new README (retrieval design, MCP tools, internal evaluations), API README, AGPL-3.0 license, gitleaks config
+
 ## 2026-12-17
 
 - Bug-report benchmark: 190 frozen test cases (5 repos) and a 65-case dev set; local code embeddings and a callers signal evaluated behind flags, off by default (#158)
