@@ -10,7 +10,7 @@ import type {
   WorkspaceDto,
 } from '../src/modules/workspaces/dto/workspace.dto';
 import { createTestApp } from './utils/create-test-app';
-import { verifyAllEmails } from './utils/verify-emails';
+import { verifyEmails } from './utils/verify-emails';
 
 /**
  * Tenant isolation + roles against the real database.
@@ -50,7 +50,7 @@ describe('Workspaces, roles & isolation (e2e)', () => {
         .post('/api/v1/auth/signup')
         .send({ email, password: 'e2e-password-123', name: who })
         .expect(201);
-      await verifyAllEmails(app);
+      await verifyEmails(app, [email]);
       const body = res.body as AuthResponseDto;
       users[who] = { id: body.user.id, token: body.accessToken };
     }

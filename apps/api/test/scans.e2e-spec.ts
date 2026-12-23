@@ -9,7 +9,7 @@ import type { RepositoryEntity } from '../src/modules/repositories/entities/repo
 import type { ScanDto } from '../src/modules/scans/dto/scan.dto';
 import type { WorkspaceDto } from '../src/modules/workspaces/dto/workspace.dto';
 import { createTestApp } from './utils/create-test-app';
-import { verifyAllEmails } from './utils/verify-emails';
+import { verifyEmails } from './utils/verify-emails';
 
 /**
  * "Scan now" against the real database. Jobs are disabled in tests, so scans
@@ -41,7 +41,7 @@ describe('Scans (e2e)', () => {
         .post('/api/v1/auth/signup')
         .send({ email, password: 'e2e-password-123', name: who })
         .expect(201);
-      await verifyAllEmails(app);
+      await verifyEmails(app, [email]);
       const token = (res.body as AuthResponseDto).accessToken;
       const list = await http()
         .get('/api/v1/workspaces')
