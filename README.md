@@ -16,7 +16,7 @@ Live: [asksynapse.in](https://asksynapse.in)
 
 1. **Code graph.** An AST pipeline (TypeScript, JavaScript, Python, Vue, Svelte) extracts symbols, imports and calls into a code graph in PostgreSQL. Tests are matched to the code they cover.
 2. **Signals.** A task is ranked by several independent lists: names and paths, BM25 full text (identifiers split, plus comments and strings), and git history (past changes and files that change together).
-3. **Fusion.** The lists are combined with reciprocal rank fusion. The MCP query path is deterministic: no LLM call, so results are fast and debuggable.
+3. **Fusion.** The lists are combined with reciprocal rank fusion. Retrieval is deterministic: no LLM call, so results are fast and debuggable. One MCP tool, `review_change`, does call an LLM (an AI review of a diff).
 4. **Optional vector search.** Function-level chunks embedded locally with `jina-embeddings-v2-base-code` (transformers.js / ONNX), fused as one more list. Behind the `SEMANTIC_SEARCH` feature flag, off by default (see results).
 
 ## MCP server
@@ -26,7 +26,7 @@ OAuth 2.1 for clients. Listed on the MCP Registry as `io.github.Aadeshjain25/syn
 
 ## Results (internal evaluations)
 
-- **180 real bugs:** the buggy function ranked in the top 3 of the functions a change touched 78% of the time (random baseline: 23%).
+- **180 real bugs:** pointing at 3 of the functions a change touched finds the buggy one 76% of the time, against 50% for 3 random picks. Simply taking the 3 biggest edits does equally well (77%), so this is a useful heuristic, not evidence for the code graph. Details: [`docs/accuracy-baseline.md`](docs/accuracy-baseline.md).
 - **Agent benchmark** with headless Claude Code (Sonnet; 7 tasks, 2 runs each): −58% tokens / −48% cost on a small untuned repo, −28% / −25% on a larger repo.
 - **Vector search** on 190 held-out bug reports (hoppscotch, hono, zod, express, flask): fixed file in the top 3 went from 60.0% (keyword) to 64.7% (hybrid). On a separate 65-case dev set (fastify, axios, requests) there was no gain, so it stays off by default. Code: [`apps/api/src/eval/issues`](apps/api/src/eval/issues).
 - **Git-history replay** over 8 repos (17.6k file changes): files fixed 2+ times in 180 days were 2.7× more likely to need another fix within 60 days. That's used as a warning in the MCP done-check.
