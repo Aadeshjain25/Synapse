@@ -15,7 +15,7 @@ Live: [asksynapse.in](https://asksynapse.in)
 ## How retrieval works
 
 1. **Code graph.** An AST pipeline (TypeScript, JavaScript, Python, Vue, Svelte) extracts symbols, imports and calls into a code graph in PostgreSQL. Tests are matched to the code they cover.
-2. **Signals.** A task is ranked by several independent lists: names and paths, BM25 full text (identifiers split, plus comments and strings), and git history (past changes and files that change together).
+2. **Signals.** A task is ranked by several independent lists: names and paths, BM25 full text, computed in the API (identifiers split, plus comments and strings), and git history (past changes and files that change together).
 3. **Fusion.** The lists are combined with reciprocal rank fusion. Retrieval is deterministic: no LLM call, so results are fast and debuggable. One MCP tool, `review_change`, does call an LLM (an AI review of a diff).
 4. **Optional vector search.** Function-level chunks embedded locally with `jina-embeddings-v2-base-code` (transformers.js / ONNX), fused as one more list. Behind the `SEMANTIC_SEARCH` feature flag, off by default (see results).
 
@@ -40,7 +40,7 @@ flowchart LR
   A[Claude Code / Cursor] -->|MCP · OAuth 2.1| API
   GH[GitHub App] -->|webhooks| API
   API -->|PR comments| GH
-  API --> PG[(PostgreSQL: data + full-text search)]
+  API --> PG[(PostgreSQL: code graph, history, accounts)]
   API --> Q[pg-boss job queue in PostgreSQL]
   Q --> S[Scan workers: parse, code graph, history]
   S --> PG
