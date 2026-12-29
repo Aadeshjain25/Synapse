@@ -321,7 +321,7 @@ function confidenceOf(
 ): 'high' | 'medium' | 'low' {
   const top = files[0];
   if (!top) return 'low';
-  const past = top.matched.includes('similar past PRs');
+  const past = top.matched.includes('similar past changes');
   if (named || top.coverage >= 2 || (past && top.coverage >= 1)) return 'high';
   return top.coverage === 1 || past ? 'medium' : 'low';
 }
