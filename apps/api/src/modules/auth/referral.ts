@@ -12,7 +12,7 @@ export const REF_COOKIE = 'synapse_ref';
 export const REFERRAL_CLAIM_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 /** Creators earn this share of what their referrals pay. */
-export const CREATOR_SHARE = 0.2;
+export const CREATOR_SHARE = 0.3;
 
 const REF = /^[a-z0-9][a-z0-9_-]{1,39}$/;
 

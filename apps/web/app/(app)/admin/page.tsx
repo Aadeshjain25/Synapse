@@ -264,7 +264,7 @@ function Referrals({ rows }: { rows: ReferralRow[] }) {
         <h2 className="text-sm font-semibold">Creator links</h2>
         <p className="text-xs text-muted-foreground">
           Share asksynapse.in/?ref=name. A creator shows up here after their
-          first signup. Share = 20% of what their referrals paid.
+          first signup. Share = 30% of what their referrals paid.
         </p>
       </div>
       {rows.length === 0 ? (
