@@ -140,6 +140,33 @@ function Scanning({ state }: { state: PublicRepoState | undefined }) {
 /* Tabs                                                                      */
 /* ------------------------------------------------------------------------ */
 
+/** How long an answer can take before we explain the wait. */
+const SLOW_ANSWER_MS = 6_000;
+
+/** Shown while an answer loads. The first one after a quiet spell is slow. */
+function AskWaiting() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSlow(true), SLOW_ANSWER_MS);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <div className="flex flex-col gap-3">
+      <p
+        role="status"
+        className="flex items-center gap-2 text-xs text-muted-foreground"
+      >
+        <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
+        {slow
+          ? "Waking up the server. The first question can take up to a minute, the next ones are faster."
+          : "Finding the code, then reading it to check…"}
+      </p>
+      <Skeleton className="h-28 w-full" />
+      <Skeleton className="h-16 w-full" />
+    </div>
+  );
+}
+
 function AskTab({ owner, name }: { owner: string; name: string }) {
   const full = `${owner}/${name}`;
   const [draft, setDraft] = useState("");
@@ -216,14 +243,7 @@ function AskTab({ owner, name }: { owner: string; name: string }) {
           Every answer says whether it was checked.
         </p>
       ) : answer.isPending ? (
-        <div className="flex flex-col gap-3">
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 aria-hidden className="size-3.5 animate-spin" />
-            Finding the code, then reading it to check…
-          </p>
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </div>
+        <AskWaiting />
       ) : answer.isError ? (
         <p className="text-sm text-destructive">{errorMessage(answer.error)}</p>
       ) : answer.data.kind !== "change" ? (
