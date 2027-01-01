@@ -18,6 +18,7 @@ import { PlansService } from '../plans/plans.service';
 
 const WORKSPACE_ID = '0b5f8f9e-6d4f-4a43-9a8e-0f6a3f2a1c11';
 const REPO_ID = '7d1c2b3a-1e2f-4a5b-8c9d-0e1f2a3b4c5d';
+const INSTALLATION_ID = '3c9e1f52-8b7a-4d6c-a1e0-5f4b3c2d1e0f';
 
 const makeRepository = (overrides: Partial<Repository> = {}): Repository => ({
   id: REPO_ID,
@@ -68,6 +69,7 @@ describe('RepositoriesService', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
+    githubInstallation: { findFirst: jest.fn() },
     $transaction: jest.fn((operations: Promise<unknown>[]) =>
       Promise.all(operations),
     ),
@@ -127,6 +129,52 @@ describe('RepositoriesService', () => {
       await expect(
         service.create(WORKSPACE_ID, createDto),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('installation ownership', () => {
+    it('refuses to create with another workspace’s installation', async () => {
+      prisma.githubInstallation.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.create(WORKSPACE_ID, {
+          ...createDto,
+          installationId: INSTALLATION_ID,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.githubInstallation.findFirst).toHaveBeenCalledWith({
+        where: { id: INSTALLATION_ID, workspaceId: WORKSPACE_ID },
+        select: { id: true },
+      });
+      expect(prisma.repository.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses to move a repository to another workspace’s installation', async () => {
+      prisma.repository.findFirst.mockResolvedValue(makeRepository());
+      prisma.githubInstallation.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.update(WORKSPACE_ID, REPO_ID, {
+          installationId: INSTALLATION_ID,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.repository.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts an installation linked to this workspace', async () => {
+      prisma.githubInstallation.findFirst.mockResolvedValue({
+        id: INSTALLATION_ID,
+      });
+      prisma.repository.create.mockResolvedValue(makeRepository());
+
+      await service.create(WORKSPACE_ID, {
+        ...createDto,
+        installationId: INSTALLATION_ID,
+      });
+
+      expect(prisma.repository.create).toHaveBeenCalledTimes(1);
     });
   });
 

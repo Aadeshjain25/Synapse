@@ -34,6 +34,7 @@ export class RepositoriesService {
     workspaceId: string,
     dto: CreateRepositoryDto,
   ): Promise<Repository> {
+    await this.assertOwnInstallation(workspaceId, dto.installationId);
     await this.plans.assertRepositories(workspaceId, [dto.visibility]);
     try {
       return await this.prisma.repository.create({
@@ -110,6 +111,7 @@ export class RepositoriesService {
     dto: UpdateRepositoryDto,
   ): Promise<Repository> {
     const existing = await this.findOne(workspaceId, id);
+    await this.assertOwnInstallation(workspaceId, dto.installationId);
     if (dto.prBotEnabled === true) await this.plans.assertPrBot(existing);
     const owner = dto.owner ?? existing.owner;
     const name = dto.name ?? existing.name;
@@ -131,6 +133,27 @@ export class RepositoriesService {
       await this.prisma.repository.delete({ where: { id: existing.id } });
     } catch (error) {
       this.handleWriteError(error);
+    }
+  }
+
+  /**
+   * A repository is read with its installation's GitHub token, so it may only
+   * point at an installation linked to this workspace. Another workspace's id
+   * gets the same answer as one that doesn't exist.
+   */
+  private async assertOwnInstallation(
+    workspaceId: string,
+    installationId: string | null | undefined,
+  ): Promise<void> {
+    if (!installationId) return;
+    const own = await this.prisma.githubInstallation.findFirst({
+      where: { id: installationId, workspaceId },
+      select: { id: true },
+    });
+    if (!own) {
+      throw new BadRequestException(
+        'The referenced installation does not exist.',
+      );
     }
   }
 
